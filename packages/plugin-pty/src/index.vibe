@@ -1,5 +1,5 @@
 // spec/pty/policy.md, "Story: Gate interactive and vendor PTY access"; spec/pty/policy.md, "Story: Enforce session capacity, confinement, and safe teardown"
-import { ptySessionAction } from "./action.vibe"
+import { ptySessionAction } from "./action.eliza.vibe"
 import { ptyRoutes } from "./routes.vibe"
 import { PtyService } from "./service.vibe"
 import type { PtyPlugin } from "./types.vibe"
@@ -51,7 +51,7 @@ export {
   type PtyTimerHandle,
 } from "./session-store.vibe"
 export { ptyRoutes } from "./routes.vibe"
-export { ptySessionAction } from "./action.vibe"
+export { ptySessionAction } from "./action.eliza.vibe"
 export type {
   BoundedOutputOptions,
   BoundedOutputResult,

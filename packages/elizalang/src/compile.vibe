@@ -1,0 +1,22 @@
+// spec/elizalang/index.md, "A source with an ontology mistake writes nothing"
+import { written } from "../gen/elizalang.effect.vibe"
+import { lower } from "./lower.vibe"
+
+export error OntologyRejected {
+  problems: readonly string[]
+}
+
+export effect function compileDirectory(directory: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const sources = (try fs.readDirectory(directory, { recursive: true })).filter((file) => file.endsWith(".eliza")).toSorted()
+  const problems: string[] = []
+  for (const file of sources) {
+    const source = path.join(directory, file)
+    const lowered = lower(try fs.readFileString(source))
+    problems.push(...lowered.problems.map((problem) => `${source}:${problem.line} ${problem.message}`))
+    if (written(lowered.problems.length)) try fs.writeFileString(`${source}.vibe`, lowered.code)
+  }
+  if (problems.length > 0) throw new OntologyRejected({ problems })
+  return sources.map((file) => `${path.join(directory, file)}.vibe`)
+}

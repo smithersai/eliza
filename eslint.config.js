@@ -337,6 +337,7 @@ if (import.meta.main) {
       "packages/plugin-network",
       "packages/plugin-openai",
       "packages/plugin-pdf",
+      "packages/elizalang",
       "packages/plugin-pty",
       "packages/plugin-relationships",
       "packages/plugin-reminders",

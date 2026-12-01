@@ -7,11 +7,13 @@
   "license": "MIT",
   "scripts": {
     "build": "vibelang -p tsconfig.build.json",
+    "gen": "node --import vibelang/register ../elizalang/src/bin.vibe src",
     "test": "vitest run",
     "typecheck": "vibelang --noEmit -p ."
   },
   "dependencies": {
     "@elizaos/core": "workspace:*",
+    "@elizaos/elizalang": "workspace:*",
     "@lydell/node-pty": "^1.1.0",
     "effect": "4.1.1",
     "vibelang-runtime": "0.0.13"

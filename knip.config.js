@@ -15,6 +15,7 @@
 //   design-system eslint, eslint-plugin-better-tailwindcss, typescript-eslint  loaded by name in vibestack/design/test/design.test.ts
 //   plugin root duplicate exports          named and default entry points for the same factory
 //   network @mockoon/cli                   spawned in the VibeLang relay test
+//   pty @elizaos/elizalang                 imported by the src/action.eliza.vibe that `gen` lowers from src/action.eliza, which Git ignores
 import vibelang from "vibelang/knip"
 
 export default {
@@ -219,6 +220,9 @@ export default {
     },
     "packages/plugin-notes-client": {
       "entry": ["src/**/*.{schema,contract}.{ts,vibe}"]
+    },
+    "packages/plugin-pty": {
+      "ignoreDependencies": ["@elizaos/elizalang"]
     },
     "packages/plugin-wallet-client": {
       "entry": ["src/**/*.{schema,contract}.{ts,vibe}"]

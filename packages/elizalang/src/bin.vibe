@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+// spec/elizalang/index.md, "Story: Declare a plugin's ontology"
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { compileDirectory, OntologyRejected } from "./compile.vibe"
+
+module node {
+  export const directory = process.argv[2] ?? "src"
+}
+import { directory } from node
+
+effect function main() {
+  compileDirectory(directory) catch effect (failure) => {
+    for (const problem of failure instanceof OntologyRejected ? failure.problems : [failure.message]) try Console.error(problem)
+    throw failure
+  }
+}
+
+NodeRuntime.runMain(Effect.provide(main(), NodeServices.layer), { disableErrorReporting: true })

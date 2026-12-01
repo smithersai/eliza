@@ -1,0 +1,13 @@
+export { compileDirectory, OntologyRejected } from "./compile.vibe"
+export { lower, type Declaration, type DeclarationKind, type Lowered, type Problem } from "./lower.vibe"
+export {
+  defineAction,
+  type ActionDeclaration,
+  type ActionImplementation,
+  type DefinedAction,
+  type EffectDeclaration,
+  type OntologyLink,
+  type OntologyObject,
+  type ParameterDeclaration,
+  type ReceiptStamp,
+} from "./model.vibe"

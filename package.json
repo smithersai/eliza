@@ -72,7 +72,8 @@
     "vision": "packages/plugin-vision",
     "wallet": "packages/plugin-wallet",
     "webSearch": "packages/plugin-web-search",
-    "x": "packages/plugin-x"
+    "x": "packages/plugin-x",
+    "elizalang": "packages/elizalang"
   },
   "specCompanions": {
     "agent": ["packages/agent-host"],

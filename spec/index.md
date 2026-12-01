@@ -96,6 +96,7 @@ The optional integrations and native bridge contracts are specified below.
 | `@elizaos/plugin-vision` | [Vision](./vision/) |
 | `@elizaos/plugin-wallet` | [Wallet](./wallet/) |
 | `@elizaos/plugin-web-search` | [Web search](./webSearch/) |
+| `@elizaos/elizalang` | [elizalang](./elizalang/) |
 | `@elizaos/plugin-x` | [X](./x/) |
 
 Eliza has no shared user interface, training, benchmark, testing or script
