@@ -32,7 +32,7 @@ pure def alwaysActionNamesUnique(s: Planning): bool = s.registry.every(d => d.na
 
 ### Only a registered action with valid arguments and a permitted role is invoked
 
-A planned call carries the caller's resolved gate role, one of Guest, User, Admin and Owner (`packages/core/src/runtime/action-gate.ts`): the agent's own message resolves to Owner, a sender with no stored role to Guest, and a failed role lookup plans no call. A planned call is validated before anything runs. An unknown action, a caller below the action's role, or arguments that fail the action's parameter schema reject the call with that reason. A rejected call never invokes a handler.
+A planned call carries the caller's resolved gate role, one of Guest, User, Admin and Owner (`packages/core/src/runtime/action-gate.vibe`): the agent's own message resolves to Owner, a sender with no stored role to Guest, and a failed role lookup plans no call. A planned call is validated before anything runs. An unknown action, a caller below the action's role, or arguments that fail the action's parameter schema reject the call with that reason. A rejected call never invokes a handler.
 
 ```quint
 pure val idValues = Set(1, 2, 3)
@@ -74,6 +74,46 @@ pure def canInvokeCall(s: Planning, id: int): bool = knownCall(s, id) and callAt
 pure def invokeCall(s: Planning, id: int): Planning = { ...s, calls: s.calls.listMap(c => if (c.id == id) { ...c, phase: Invoked } else c) }
 pure def stepInvokedOnlyAfterValidation(before: Planning, after: Planning): bool =
   after.calls.every(c => c.phase != Invoked or before.calls.some(b => b.id == c.id and (b.phase == Validated or b.phase == Invoked)))
+```
+
+### An object parameter with no declared properties accepts any keys, and one with declared properties accepts no others unless it says so
+
+An object parameter schema that declares no properties is an open object: its
+JSON schema allows any additional keys, so arguments carrying keys are valid. An
+object that declares properties is closed: keys it does not declare fail
+validation. An explicit `additionalProperties` on the schema always wins.
+
+```quint
+type ExtraKeysChoice = ExtraKeysUnset | ExtraKeysAllowed | ExtraKeysRefused
+pure def acceptsExtraKeys(declaredCount: int, choice: ExtraKeysChoice): bool = match choice {
+  | ExtraKeysAllowed => true
+  | ExtraKeysRefused => false
+  | ExtraKeysUnset => declaredCount == 0
+}
+pure def lawDeclaredPropertiesCloseByDefault(declaredCount: int): bool =
+  declaredCount > 0 implies not(acceptsExtraKeys(declaredCount, ExtraKeysUnset))
+pure def lawEmptyObjectOpenByDefault(declaredCount: int): bool =
+  declaredCount == 0 implies acceptsExtraKeys(declaredCount, ExtraKeysUnset)
+pure def lawExplicitChoiceWins(declaredCount: int): bool =
+  acceptsExtraKeys(declaredCount, ExtraKeysAllowed) and not(acceptsExtraKeys(declaredCount, ExtraKeysRefused))
+pure val declaredCountValues = Set(0, 1, 3)
+```
+
+### A promoted subaction keeps its umbrella's summarize and model class unless it sets its own
+
+A subaction promoted to its own action takes the umbrella's `summarize` and
+`modelClass` when its override sets none, and its override's own when it does.
+
+```quint
+type PromotedField = Unset | SetTo({ value: str })
+pure def promotedValue(override: PromotedField, umbrella: PromotedField): PromotedField =
+  if (override != Unset) override else umbrella
+pure def lawOverrideWins(value: str, umbrella: PromotedField): bool =
+  promotedValue(SetTo({ value: value }), umbrella) == SetTo({ value: value })
+pure def lawUmbrellaFillsUnsetOverride(umbrella: PromotedField): bool =
+  promotedValue(Unset, umbrella) == umbrella
+pure val valueValues = Set("TEXT_SMALL", "TEXT_LARGE")
+pure val umbrellaValues = Set(Unset, SetTo({ value: "TEXT_SMALL" }), SetTo({ value: "TEXT_LARGE" }))
 ```
 
 ### A subaction stays within its parent's authority

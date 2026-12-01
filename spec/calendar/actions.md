@@ -2,8 +2,8 @@
 
 The agent reads and changes the owner's calendars through one Calendar
 action. A read answers from the active account's own listed calendars.
-A change to the resident calendar runs at once for the owner who asked;
-a change to a provider calendar waits for the owner's approval. Both run
+The resident calendar can apply changes immediately where the write rules
+allow it; a change to a provider calendar waits for the owner's approval. Both run
 through the [mutation ledger](./mutationLedger.md) with exactly the
 fields that were reviewed.
 
@@ -36,8 +36,8 @@ as readable for each connected Google account are listed calendars of the
 account in use, beside the resident calendar. Searches, lookups, free-time
 questions, trip questions, the agent's context and the client's feed read
 them, through the Cloud for the exact calendar and window. Each answer
-lists every calendar it read with whether that read was fresh, held only
-kept events (stale), or failed. A Cloud read that fails answers from the
+lists every calendar it read with whether that read was fresh, incomplete
+or held only kept events (stale), or failed. A Cloud read that fails answers from the
 events the last good read of that calendar kept, and the answer is never
 complete. A change to one of them waits for the owner's approval like any
 provider calendar, goes to Google only at the revision that was read, and
@@ -146,6 +146,35 @@ pure def lawAnUnrealDateIsNeverRead(dateSent: bool, endDateSent: bool, instantsS
 pure def lawWholeDaysAreBounded(dateSent: bool, endDateSent: bool, datesReal: bool, instantsSent: bool, dayCount: int): bool =
   dayRead(dateSent, endDateSent, datesReal, instantsSent, dayCount) == ReadWholeDays implies dayCount >= 1 and dayCount <= dayReadLimit
 pure val dayCountValues = Set(0, 1, 370, 371)
+```
+
+### A read with no connected calendar account says that none is connected, never only that the calendar is empty
+
+The agent's own resident calendar is always listed, named Eliza
+Calendar, and its events carry that name; a connected account
+(the managed Google calendar, another provider, the phone's own calendar)
+lists calendars beside it. When the active account lists no calendar but
+the resident one and no provider failed to list its calendars, a read,
+lookup, trip question or free-time question, and the next-24-hours
+calendar context the agent is given, answer with
+`connection: "none"` in their data, and their text says that no calendar
+account is connected and only the agent's own calendar was read, beside
+whatever that calendar holds. So the model tells the owner that Calendar
+isn't connected, in its own words, rather than that nothing is on it or
+that they are free. Any other read answers with `connection: "connected"`.
+
+```quint
+type CalendarConnection = AccountConnected | NoAccountConnected
+pure def calendarConnection(otherListed: int, unlisted: int): CalendarConnection =
+  if (otherListed == 0 and unlisted == 0) NoAccountConnected else AccountConnected
+pure val otherListedValues = Set(0, 1, 2)
+pure val unlistedValues = Set(0, 1)
+pure def lawAListedAccountIsConnected(otherListed: int, unlisted: int): bool =
+  otherListed > 0 implies calendarConnection(otherListed, unlisted) == AccountConnected
+pure def lawAnUnlistedProviderIsNeverCalledDisconnected(otherListed: int, unlisted: int): bool =
+  unlisted > 0 implies calendarConnection(otherListed, unlisted) == AccountConnected
+pure def lawOnlyTheResidentCalendarIsNotConnected(otherListed: int, unlisted: int): bool =
+  calendarConnection(otherListed, unlisted) == NoAccountConnected iff (otherListed == 0 and unlisted == 0)
 ```
 
 ## Story: Ask when I am free and get openings from my real calendar

@@ -27,6 +27,25 @@ model words the reply from it: the owner sees the result's card as it is,
 and its sentences only as the model put them. Only the question Maps asks
 before it shares a place is shown in its own words, with its choices.
 
+```quint
+type MapsRecognition = ModelRecognized | PreModelRouted
+type MapsDispatch = RunMapsAction | RejectPreModelRoute
+type MapsHandler = MapsActionHandler | MapsViewHandler
+type MapsReplyKind = MapsResultReply | MapsShareQuestion
+type MapsReplyWording = ModelWordedReply | MapsOwnWordsReply
+pure def mapsDispatch(recognition: MapsRecognition): MapsDispatch =
+  if (recognition == ModelRecognized) RunMapsAction else RejectPreModelRoute
+pure def answersMapsRequest(handler: MapsHandler): bool = handler == MapsActionHandler
+pure def mapsReplyWording(kind: MapsReplyKind): MapsReplyWording =
+  if (kind == MapsShareQuestion) MapsOwnWordsReply else ModelWordedReply
+pure def lawPreModelMapsRoutingIsNeverAdmitted(recognition: MapsRecognition): bool =
+  mapsDispatch(recognition) == RunMapsAction iff recognition == ModelRecognized
+pure def lawOpeningMapsViewNeverAnswersAMapsRequest(handler: MapsHandler): bool =
+  answersMapsRequest(handler) iff handler == MapsActionHandler
+pure def lawOnlyShareQuestionUsesMapsOwnWords(kind: MapsReplyKind): bool =
+  mapsReplyWording(kind) == MapsOwnWordsReply iff kind == MapsShareQuestion
+```
+
 ### A place named with its locality is taken only from that locality, and otherwise Maps asks which one
 
 A typed place is looked up and taken when exactly one result fits it, or
@@ -385,21 +404,22 @@ pure def coverageAnswer(served: bool): CoverageAnswer = if (served) ReportedCove
 
 ## Story: Hear Maps answer in its own words
 
-> As the owner, I want what Maps found said to me as Maps wrote it, with
-> its card, nearest places first, and a failure that tells me whether
-> asking again can help.
+> As the owner, I want Maps results returned with their cards, nearest
+> places first, verbatim only where the wording rules require it, and a
+> failure that tells me whether asking again can help.
 
-### Every Maps answer is the action's own text, and a failure says whether asking again can help
+### A Maps failure tells the reply model whether asking again can help
 
-A Maps action's answer, its numbered question and its card are shown to
-the owner as the action wrote them, never reworded by the model. Only the
-coaching refusal of a screen selection handle (above) stays out of what
-the owner sees. A failure carries Cloud's own sentence and whether the
-same request can be tried again: only when Maps was unreachable, timed
-out or asked the owner to wait. Every Maps action declares the Maps
-context, registered with its label, beside the general context every
-owner turn is planned in, so it runs on any owner turn and the owner sees
-"Using Maps" while it does ([planning](../agent/conversation/planning.md)).
+A Maps action supplies its result text and card to the reply model (using
+its own text verbatim only for a share-permission question per Rule 1 above;
+ordinary replies are worded by the model). Only the coaching refusal of a
+screen selection handle (above) stays out of what the owner sees. A failure
+carries Cloud's own sentence and whether the same request can be tried
+again: only when Maps was unreachable, timed out or asked the owner to
+wait. Every Maps action declares the Maps context, registered with its
+label, beside the general context every owner turn is planned in, so it
+runs on any owner turn and the owner sees "Using Maps" while it does
+([planning](../agent/conversation/planning.md)).
 
 ```quint
 pure val mapsContext = "maps"

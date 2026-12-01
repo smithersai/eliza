@@ -7,7 +7,7 @@ import { decodeState as decodeFamily, elapse, initial as noFamily, signIn, type 
 import { sendLimits, sendPerDestination, smsBudgetRefusal, smsSendBudget, verifyPerDestination, verifyPerIp } from "../../gen/cloud__identity__codeChallenges.effect.vibe"
 import { refused, Refused, type Refusal } from "../http/refusal.vibe"
 import { authenticate, type Caller } from "../http/request-auth.vibe"
-import { json, jsonBody, type Route, type RouteContext } from "../http/routes.vibe"
+import { json, sessionReply, jsonBody, type Route, type RouteContext } from "../http/routes.vibe"
 import { Deployment } from "@elizaos/cloud"
 import { deliverSms } from "../providers/sms.vibe"
 import { admitAll, admitCheck, perWindow } from "../shared/rate-limit.vibe"
@@ -263,9 +263,13 @@ export effect function factorChallenge(tx: Tx, landed: Landed, clientId: string,
   return { status: "mfa_required", challengeId, methods: confirmedMethods(opened), expiresAt: opened.challenge.expiresAt } satisfies MfaRequired
 }
 
-export effect function hasAccountSecondFactor(tx: Tx, userId: string, now: number) {
+export effect function accountFactors(tx: Tx, userId: string, now: number) {
   const who = try owner(tx, userId)
-  return hasFactor((try current(tx, who, signInCaller(now, who.personEpoch))).factors)
+  return (try current(tx, who, signInCaller(now, who.personEpoch))).factors
+}
+
+export effect function hasAccountSecondFactor(tx: Tx, userId: string, now: number) {
+  return hasFactor(try accountFactors(tx, userId, now))
 }
 
 export effect function afterFirstFactor(tx: Tx, landed: Landed, clientId: string, now: number) {
@@ -302,7 +306,7 @@ effect function completeMfa(context: RouteContext) {
     const session = try issueSession(tx, { userId: who.userId, organizationId: who.organizationId, assurance: started.assurance, accountCreated: false, now: context.now })
     return { kind: "done", value: session } as const
   })
-  return json(try settled(outcome))
+  return sessionReply(context, try settled(outcome))
 }
 
 effect function sendChallengeCode(context: RouteContext, challengeId: string) {

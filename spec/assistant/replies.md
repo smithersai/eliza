@@ -3,7 +3,10 @@
 What a reply says the assistant did is held to what this turn's results
 prove. Each result names the action that produced it, the record it
 targeted, and how it ended: applied, refused by the store or provider,
-ended with the provider's acceptance unknown, or only previewed.
+ended with the provider's acceptance unknown, or only previewed. A result
+tells the model what happened in its own sentence, and the model words the
+reply from it: the owner never hears that sentence beside the model's
+words, so a saved routine or a changed to-do is told once.
 
 ## Story: Hear what this turn proves about my request
 
@@ -23,10 +26,11 @@ pure def committedTo(results: List[TurnResult], target: str): bool =
 
 ### A claim that something was not done needs a cited result that failed and was not superseded
 
-A failure is superseded by a later result that applied the same record,
-or, for a failure that named no record, by a result of the same action
-that applied. A failure whose acceptance is unknown proves neither
-outcome, and a success of another record supersedes nothing.
+A failure is superseded by a result in the same turn that applied the same
+record, or, for a failure that named no record, by a result of the same
+action that applied (target matching against the cited result is checked by
+the shell). A failure whose acceptance is unknown proves neither outcome,
+and a success of another record supersedes nothing.
 
 ```quint
 pure def supersedes(later: TurnResult, failed: TurnResult): bool =

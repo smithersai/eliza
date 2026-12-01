@@ -242,7 +242,7 @@ it.live('Plan directions and keep me in control of guidance: an agent request wa
   }))
 })
 
-it.live('Navigate again when the phone never received my request: a lost delivery is delivered again to the same offer after its lease lapses, the phone runs it once and answers once, the agent bundle reaches the phone that opened its relay for the turn\'s conversation, showing Maps while it works, and a request made once its turn has ended never reaches the phone (spec/maps/relay.md, "Story: Navigate again when the phone never received my request"; spec/maps/navigation.md, "A resident relay delivers each command at most once within its offer"; spec/maps/navigation.md, "A valid agent request prepares a route and never turns on guidance itself"; spec/agent/conversation/planning.md, "A tool\'s progress names its app only when one labelled app applies, and never its arguments or results")', effect () => {
+it.live(`Navigate again when the phone never received my request: a lost delivery is delivered again to the same offer after its lease lapses, the phone runs it once and answers once, the agent bundle reaches the phone that opened its relay for the turn's conversation, showing Maps while it works, and a request made once its turn has ended never reaches the phone (spec/maps/relay.md, "Story: Navigate again when the phone never received my request"; spec/maps/navigation.md, "A resident relay admits each command for execution at most once within its offer"; spec/maps/navigation.md, "A valid agent request prepares a route and never turns on guidance itself"; spec/agent/conversation/planning.md, "A tool's progress names its app only when one labelled app applies, and never its arguments or results")`, effect () => {
   const relay = try mapsNavigationRelay({ leaseMs: 40, commandMs: 3_000, liveMs: 2_000, idleMs: 30_000, pollMs: 20 })
   const conversationId = "11111111-2222-4333-8444-555555555555"
   const agent = relay.navigation("phone-scope", conversationId, () => true)
@@ -301,7 +301,7 @@ it.live('Navigate again when the phone never received my request: a lost deliver
   }, { available: true, status: "awaiting-confirmation", route: 720, runs: ["start", "stop"], afterItsTurn: false, stopped: [true, "stopped"], label: "Using Maps" }))
 })
 
-it.live('A command delivered to an offer that is then replaced is abandoned rather than replayed, and a queued one reaches the new offer (spec/maps/relay.md, "A queued command waits for the phone\'s current offer and survives a new offer it never reached")', effect () => {
+it.live(`A command delivered to an offer that is then replaced is abandoned rather than replayed, and a queued one reaches the new offer (spec/maps/relay.md, "A queued command waits for the phone's current offer and survives a new offer it never reached")`, effect () => {
   const relay = try mapsNavigationRelay({ leaseMs: 1_000, commandMs: 3_000, liveMs: 2_000, idleMs: 30_000, pollMs: 20 })
   const conversationId = "11111111-2222-4333-8444-555555555555"
   const first = "aaaaaaaa-2222-4333-8444-555555555555"
@@ -540,15 +540,18 @@ function linkFake(offered: unknown = offer) {
           if (query === "Union Station, Washington, DC") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [chicagoUnion, washingtonUnion] } }
           if (query === "Union Square") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [place("union-nyc", "Union Square", { latitude: 40.7359, longitude: -73.9911 }, "New York, NY 10003, USA"), place("union-sf", "Union Square", { latitude: 37.788, longitude: -122.4075 }, "San Francisco, CA 94108, USA")] } }
           if (query === "Union Station in Washington") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [chicagoUnion] } }
+          if (query === "Central Plaza") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [place("plaza-sf", "Central Plaza", ferry, "San Francisco, CA, USA"), place("plaza-seattle", "Central Plaza Hotel", { latitude: 47.6062, longitude: -122.3321 }, "Seattle, WA, USA")] } }
+          if (query === "Roastery") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [place("reserve-roastery", "Starbucks Reserve Roastery", ferry, "1 Market St, San Francisco, CA, USA"), place("roastery-bar", "Roastery", tower, "1 Telegraph Hill Blvd, San Francisco, CA, USA")] } }
           if (query === "the Ferry Plaza") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [place("plaza", "Ferry Plaza", ferry, "San Francisco, CA, USA"), place("plaza-market", "Ferry Plaza Farmers Market", { latitude: 37.7956, longitude: -122.3935 }, "1 Ferry Building, San Francisco, CA, USA"), place("plaza-seafood", "Ferry Plaza Seafood", tower, "1 Telegraph Hill Blvd, San Francisco, CA, USA")] } }
           if (query === "Nowhere Plaza") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [] } }
+          if (query === "midnight" || query === "my current location") return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [] } }
           if (query === "Broken Plaza") return { kind: "answered", status: 200, body: { providerId: "google", places: [] } }
           return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", places: [place("tower", "Coit Tower", tower)] } }
         }
         case "/api/v1/maps/places/details": {
           const id = (request.body as { readonly id: string }).id
           if (id === "refused-id") return { kind: "refused", status: 400, body: { error: "invalid_request" } }
-          const known = [place("far", "Far Pharmacy", tower), place("near", "Near Pharmacy", ferry), place("tower", "Coit Tower", tower), place("union-sf", "Union Square", { latitude: 37.788, longitude: -122.4075 }, "San Francisco, CA 94108, USA")].find((item) => item.id === id)
+          const known = [place("ferry", "Ferry Building", ferry), place("market", "Starbucks", ferry, "1 Market St, San Francisco, CA, USA"), washingtonUnion, place("far", "Far Pharmacy", tower), place("near", "Near Pharmacy", ferry), place("tower", "Coit Tower", tower), place("union-sf", "Union Square", { latitude: 37.788, longitude: -122.4075 }, "San Francisco, CA 94108, USA")].find((item) => item.id === id)
           return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", place: known ?? null } }
         }
         case "/api/v1/maps/reverse": {
@@ -557,7 +560,8 @@ function linkFake(offered: unknown = offer) {
           return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google", place: at.latitude === 40.7128 ? sun : at.latitude === 0 ? place("sea", "Gulf of Guinea", { latitude: 0, longitude: 0 }, "12345") : null } }
         }
         case "/api/v1/maps/routes": {
-          const planned = (id: string, minutes: number) => ({ providerId: "google", id, from: ferry, to: tower, mode: "walk", geometry: [ferry, tower], distanceMeters: minutes * 80, durationSeconds: minutes * 60, steps: [], attribution: "Google", fetchedAt: at, traffic: "none" })
+          const mode = (request.body as { readonly mode?: string }).mode ?? "walk"
+          const planned = (id: string, minutes: number) => ({ providerId: "google", id, from: ferry, to: tower, mode, geometry: [ferry, tower], distanceMeters: minutes * 80, durationSeconds: minutes * 60, steps: [], attribution: "Google", fetchedAt: at, traffic: "none" })
           return { kind: "answered", status: 200, body: { providerId: "google", attribution: "Google Maps Platform via Eliza Cloud", routes: [planned("best", 20), planned("other", 24)] } }
         }
         default: return { kind: "refused", status: 404, body: { error: "not_found" } }
@@ -582,7 +586,7 @@ function messageWith(location: unknown, text = "coffee near me"): Memory {
   return { entityId: "00000000-0000-4000-8000-000000000001", roomId: "00000000-0000-4000-8000-000000000002", content: { text, metadata: { observation } } } as unknown as Memory
 }
 
-it.live('Search near me with where my phone is now: a recent reported position searches around the phone at any accuracy, an old one asks the phone for its location, routes keep their alternatives and attribution, a route from here goes to the phone with its destination, a place named with its locality is never a namesake elsewhere, a landmark and its same-named area are one place while same-named branches still ask, a kind of place near a named place is searched around the place the planner names while the owner\'s words alone never move the search, a place not found or not one is said or asked, coordinates are looked up or searched around, a destination is searched around the start, a first result named as asked is taken with the parts of its site around it, a route planned without traffic is warned on its card, every answer is the action\'s own text and an unreachable Maps says asking again can help, and the card stays recognizable outside a fence (spec/maps/phonePosition.md, "Story: Search near me with where my phone is now"; spec/maps/phonePosition.md, "A kind of place near a named place is searched around that place, never around the phone"; spec/maps/phonePosition.md, "A reported position never becomes a route origin"; spec/maps/phonePosition.md, "Coordinates the owner names are looked up or searched around as given, never the phone\'s position"; spec/maps/attribution.md, "Story: Show the right copyright for the map I am looking at"; spec/maps/routing.md, "A place named with its locality is taken only from that locality, and otherwise Maps asks which one"; spec/maps/routing.md, "A route\'s destination that names no locality is taken from within 100 km of its start when any result is there"; spec/maps/routing.md, "Same-named areas close together are one place, and same-named street addresses still ask"; spec/maps/routing.md, "Only the owner\'s next turn answers an open question, with a listed place\'s id the model passes, within ten minutes"; spec/maps/routing.md, "A first result named as asked is taken when the others are parts of it or mostly around it"; spec/maps/routing.md, "Every Maps answer is the action\'s own text, and a failure says whether asking again can help"; spec/maps/routing.md, "Places found around a point are listed nearest first with how far each is"; spec/maps/routing.md, "A route planned without any traffic says so on its card")', effect () => {
+it.live(`Search near me with where my phone is now: a recent reported position searches around the phone at any accuracy, an old one asks the phone for its location, routes keep their alternatives and attribution, a route from here goes to the phone with its destination, a place named with its locality is never a namesake elsewhere, a landmark and its same-named area are one place while same-named branches still ask, a kind of place near a named place is searched around the place the planner names while the owner's words alone never move the search, a place not found or not one is said or asked, coordinates are looked up or searched around, a destination is searched around the start, a first result named as asked is taken with the parts of its site around it, a route planned without traffic is warned on its card, every answer is the action's own text and an unreachable Maps says asking again can help, and the card stays recognizable outside a fence (spec/maps/phonePosition.md, "Story: Search near me with where my phone is now"; spec/maps/phonePosition.md, "A kind of place near a named place is searched around that place, never around the phone"; spec/maps/phonePosition.md, "A reported position never becomes a route origin"; spec/maps/phonePosition.md, "Coordinates the owner names are looked up or searched around as given, never the phone's position"; spec/maps/attribution.md, "Story: Show the right copyright for the map I am looking at"; spec/maps/routing.md, "A place named with its locality is taken only from that locality, and otherwise Maps asks which one"; spec/maps/routing.md, "A route's destination that names no locality is taken from within 100 km of its start when any result is there"; spec/maps/routing.md, "Same-named areas close together are one place, and same-named street addresses still ask"; spec/maps/routing.md, "Only the owner's next turn answers an open question, with a listed place's id the model passes, within ten minutes"; spec/maps/routing.md, "A first result named as asked is taken when the others are parts of it or mostly around it"; spec/maps/routing.md, "A Maps failure tells the reply model whether asking again can help"; spec/maps/routing.md, "Places found around a point are listed nearest first with how far each is"; spec/maps/routing.md, "A route planned without any traffic says so on its card")`, effect () => {
   const { link, bodies } = linkFake({ ...offer, capabilities: { ...offer.capabilities, distanceRank: true } })
   const older = linkFake()
   const pluginOver = (cloud: MapsCloudLink) => createMapsPlugin({ cloud: () => cloud, navigation: () => sync(() => undefined), savedPlaces: () => undefined })
@@ -732,7 +736,36 @@ it.live('A kind of place near me goes to the phone, a kind of place near the pla
   }))
 })
 
-it.live('Ask where I am: a recent precise position names the place there, a rough one names only its area with no card, and an old one looks nothing up (spec/maps/phonePosition.md, "Story: Ask where I am"; spec/maps/phonePosition.md, "Where I am is the place at my phone\'s recent position, and only its area when that position is rough")', effect () => {
+it.live('A place to search near or a start that the planner wrongly passes is looked up as a place it named: not found is said with no search, a namesake is named in the answer, and the phone\'s position is never searched around or routed from (spec/maps/phonePosition.md, "A kind of place near a named place is searched around that place, never around the phone"; spec/maps/phonePosition.md, "A reported position never becomes a route origin")', effect () => {
+  const { link, bodies } = linkFake()
+  const plugin = createMapsPlugin({ cloud: () => link, navigation: () => sync(() => undefined), savedPlaces: () => undefined })
+  const act = actionRunner(plugin)
+  const recent = messageWith({ latitude: here.latitude, longitude: here.longitude, accuracyMeters: 25, capturedAt: Date.now() - 60_000 }, "find a pharmacy near me")
+  const searchedNear = (query: string) => bodies.filter((made) => made.path === "/api/v1/maps/places/search" && (made.body as { readonly query: string }).query === query)
+    .map((made) => (made.body as { readonly near?: unknown }).near)
+  const routed = () => bodies.filter((made) => made.path === "/api/v1/maps/routes").length
+  const midnight = try act("MAPS_PLACE", recent, { query: "pharmacy", near: "midnight" })
+  const pharmacyAfterMidnight = searchedNear("pharmacy").length
+  const me = try act("MAPS_PLACE", recent, { query: "pharmacy", near: "me" })
+  const routesBefore = routed()
+  const start = try act("MAPS_ROUTE", recent, { origin: "my current location", destination: "Coit Tower", travelMode: "walk" })
+  const startSearches = searchedNear("my current location").length
+  const marked = try act("MAPS_ROUTE", recent, { origin: "my current location", destination: "Coit Tower", travelMode: "walk", useCurrentLocation: true })
+  const kinds = (result: { readonly text?: string }) => recognizedMapsCards(result.text ?? "").map(({ card }) => card.kind)
+  try Effect.try(() => assert.deepStrictEqual({
+    midnight: [midnight.success, midnight.text, kinds(midnight), pharmacyAfterMidnight],
+    me: [me.success, (me.text ?? "").startsWith("Near Coit Tower:"), nearPlace(me), searchedNear("pharmacy")],
+    start: [start.success, start.text, kinds(start), routed() - routesBefore],
+    marked: [marked.success, locateCard(marked), searchedNear("my current location").length - startSearches],
+  }, {
+    midnight: [false, "I couldn't find “midnight” to search near. Name another place or area to search near.", [], 0],
+    me: [true, true, "Coit Tower", [tower]],
+    start: [false, "I couldn't find “my current location”.", [], 0],
+    marked: [false, ["route-origin", undefined, "Coit Tower", "walk"], 0],
+  }))
+})
+
+it.live(`Ask where I am: a recent precise position names the place there, a rough one names only its area with no card, and an old one looks nothing up (spec/maps/phonePosition.md, "Story: Ask where I am"; spec/maps/phonePosition.md, "Where I am is the place at my phone's recent position, and only its area when that position is rough")`, effect () => {
   const { link, bodies } = linkFake()
   const plugin = createMapsPlugin({ cloud: () => link, navigation: () => sync(() => undefined), savedPlaces: () => undefined })
   const action = plugin.actions?.find((found) => found.name === "MAPS_PLACE")
@@ -839,7 +872,7 @@ function ownerTurn(text: string, roomId = "00000000-0000-4000-8000-000000000002"
   return { ...(id === undefined ? {} : { id }), entityId: "00000000-0000-4000-8000-000000000001", roomId, content: { text, source: "device" } } as unknown as Memory
 }
 
-it.live('Save a place with my assistant once, and answer the question Maps asked: a repeat saves nothing, a superseded repeat is a new change, a reused key is refused, a saved place or named coordinates can be the destination, "the second one" continues the request that asked only on my next turn, a place\'s name answers too, a route keeps its destination for my next turn, and a plain Maps request owns the whole message so a view switch is refused (spec/maps/savedPlaces.md, "Story: Save a place with my assistant once"; spec/maps/savedPlaces.md, "A destination may be a place saved with the assistant, or coordinates the owner names"; spec/maps/routing.md, "Story: Send my directions request to Maps, not to a view"; spec/maps/routing.md, "Only the owner\'s next turn answers an open question, with a listed place\'s id the model passes, within ten minutes"; spec/maps/routing.md, "A route\'s settled end is kept for the owner\'s next turn, which may name only the other")', effect () => {
+it.live(`Save a place with my assistant once, and answer the question Maps asked: a repeat saves nothing, a superseded repeat is a new change, a reused key is refused, a saved place or named coordinates can be the destination, "the second one" continues the request that asked only on my next turn, a place's name answers too, a route keeps its destination for my next turn, and a plain Maps request owns the whole message so a view switch is refused (spec/maps/savedPlaces.md, "Story: Save a place with my assistant once"; spec/maps/savedPlaces.md, "A destination may be a place saved with the assistant, or coordinates the owner names"; spec/maps/routing.md, "Story: Send my directions request to Maps, not to a view"; spec/maps/routing.md, "Only the owner's next turn answers an open question, with a listed place's id the model passes, within ten minutes"; spec/maps/routing.md, "A route's settled end is kept for the owner's next turn, which may name only the other")`, effect () => {
   const { link } = linkFake()
   const store = memoryStore()
   const plugin = createMapsPlugin({ cloud: () => link, navigation: () => sync(() => undefined), savedPlaces: () => store })
@@ -918,7 +951,7 @@ it.live('Save a place with my assistant once, and answer the question Maps asked
   }))
 })
 
-it.live('Share a place only once I agree, and hear where Maps works: the asking turn shares nothing, my later yes shares its map links, a no shares nothing, and coverage states only what Cloud reports (spec/maps/routing.md, "Story: Share a place only once I agree, and hear where Maps works"; spec/maps/routing.md, "A place\'s location is shared only after the owner\'s own later yes to sharing that place"; spec/maps/routing.md, "Asked where Maps works, the reply states only what Cloud Maps reports")', effect () => {
+it.live(`Share a place only once I agree, and hear where Maps works: the asking turn shares nothing, my later yes shares its map links, a no shares nothing, and coverage states only what Cloud reports (spec/maps/routing.md, "Story: Share a place only once I agree, and hear where Maps works"; spec/maps/routing.md, "A place's location is shared only after the owner's own later yes to sharing that place"; spec/maps/routing.md, "Asked where Maps works, the reply states only what Cloud Maps reports")`, effect () => {
   const { link } = linkFake()
   const plugin = createMapsPlugin({ cloud: () => link, navigation: () => sync(() => undefined), savedPlaces: () => undefined })
   const cache = new Map<string, unknown>()
@@ -961,7 +994,7 @@ it.live('Share a place only once I agree, and hear where Maps works: the asking 
   }))
 })
 
-it.live('Ask for directions to the place on my phone\'s map: a selection handle alone is sent back to the planner with nothing looked up, a handle beside the place\'s name is found by name, a place id Cloud refuses falls back to the name, a choice continues only with a listed place id the model passes while an unlisted id or a selection handle is sent back unless the call names a place, "where am I" with a handle still answers, the place shown on the phone carries its provider id, and an answer Maps cannot use names the place (spec/maps/routing.md, "Story: Ask for directions to the place on my phone\'s map"; spec/maps/routing.md, "A Maps screen selection asks the planner to name the place"; spec/maps/routing.md, "A place id Cloud refuses or no longer knows falls back to the place\'s name"; spec/maps/routing.md, "An answer Maps cannot use is said in the owner\'s words, naming the place a start could not look up"; spec/maps/routing.md, "Only the owner\'s next turn answers an open question, with a listed place\'s id the model passes, within ten minutes")', effect () => {
+it.live(`Ask for directions to the place on my phone's map: a selection handle alone is sent back to the planner with nothing looked up, a handle beside the place's name is found by name, a place id Cloud refuses falls back to the name, a choice continues only with a listed place id the model passes while an unlisted id or a selection handle is sent back unless the call names a place, "where am I" with a handle still answers, the place shown on the phone carries its provider id, and an answer Maps cannot use names the place (spec/maps/routing.md, "Story: Ask for directions to the place on my phone's map"; spec/maps/routing.md, "A Maps screen selection asks the planner to name the place"; spec/maps/routing.md, "A place id Cloud refuses or no longer knows falls back to the place's name"; spec/maps/routing.md, "An answer Maps cannot use is said in the owner's words, naming the place a start could not look up"; spec/maps/routing.md, "Only the owner's next turn answers an open question, with a listed place's id the model passes, within ten minutes")`, effect () => {
   const { link, bodies } = linkFake()
   const handle = "maps_3b0f6a52-6a4e-4c1b-9d55-0d1f2e3a4b5c"
   const phone: MapsDeviceNavigation = {
@@ -1041,5 +1074,70 @@ it.live('Ask for directions to the place on my phone\'s map: a selection handle 
     brokenSearch: [false, "Maps got an answer it couldn't use. Try again in a moment."],
     placedOtherwise: [false, false, false],
     whereAmI: [false, "Your phone didn't report a recent position with this message, so I can't tell where you are."],
+  }))
+})
+
+
+it.live(`Keep a settled start across an asked destination, match kept ends by the owner's words, and require every result to match before treating namesakes as one landmark (spec/maps/routing.md, "Same-named areas close together are one place, and same-named street addresses still ask"; spec/maps/routing.md, "A first result named as asked is taken when the others are parts of it or mostly around it"; spec/maps/routing.md, "A route's settled end is kept for the owner's next turn, which may name only the other")`, effect () => {
+  const { link, bodies } = linkFake()
+  const plugin = createMapsPlugin({ cloud: () => link, navigation: () => sync(() => undefined), savedPlaces: () => undefined })
+  const runtime = { contexts: { tryRegister: () => true } } as unknown as IAgentRuntime
+  try promise(async () => await plugin.init?.({}, runtime))
+  const act = actionRunner(plugin, runtime)
+  const searchesOf = (query: string) => bodies.filter((made) => made.path === "/api/v1/maps/places/search" && (made.body as { readonly query: string }).query === query).length
+  const destinationId = (result: { readonly data?: unknown }) => (result.data as { readonly destination?: { readonly providerPlaceId: string } }).destination?.providerPlaceId
+  const originId = (result: { readonly data?: unknown }) => (result.data as { readonly origin?: { readonly providerPlaceId: string } }).origin?.providerPlaceId
+  const modeOf = (result: { readonly data?: unknown }) => (result.data as { readonly travelMode?: string }).travelMode
+  const farNamesake = try act("MAPS_SELECT", ownerTurn("show Central Plaza", "00000000-0000-4000-8000-0000000000c1"), { query: "Central Plaza" })
+  const secondExact = try act("MAPS_SELECT", ownerTurn("show Roastery", "00000000-0000-4000-8000-0000000000c2"), { query: "Roastery" })
+  const room = "00000000-0000-4000-8000-0000000000c3"
+  const turn = (hex: string) => ownerTurn(`turn-${hex}`, room, `00000000-0000-4000-8000-0000000000${hex}`)
+  const askedDest = try act("MAPS_ROUTE", turn("d1"), { origin: "Ferry Building", destination: "Starbucks", travelMode: "walk" })
+  const ferryBeforeReplaced = searchesOf("Ferry Building")
+  const replacedDest = try act("MAPS_ROUTE", turn("d2"), { destination: "Coit Tower" })
+  const ferrySearchesReplaced = searchesOf("Ferry Building") - ferryBeforeReplaced
+  const askedDestAgain = try act("MAPS_ROUTE", turn("d3"), { origin: "Ferry Building", destination: "Starbucks", travelMode: "walk" })
+  const ferryBeforeUnlisted = searchesOf("Ferry Building")
+  const unlistedDest = try act("MAPS_ROUTE", turn("d4"), { destinationPlaceId: "made-up", destination: "Coit Tower" })
+  const ferrySearchesUnlisted = searchesOf("Ferry Building") - ferryBeforeUnlisted
+  try act("MAPS_ROUTE", turn("d5"), { origin: "Ferry Building", destination: "Starbucks", travelMode: "walk" })
+  try act("MAPS_ROUTE", turn("d6"), { origin: "Coit Tower", destination: "Starbucks" })
+  const replacedStartPicked = try act("MAPS_ROUTE", turn("d7"), { destinationPlaceId: "market" })
+  const askedOrigin = try act("MAPS_ROUTE", turn("d8"), { origin: "Starbucks", destination: "Coit Tower", travelMode: "walk" })
+  const afterUnsettledOrigin = try act("MAPS_ROUTE", turn("d9"), { destination: "Ferry Building" })
+  const missingDest = try act("MAPS_ROUTE", turn("da"), { origin: "Union Station, Washington, DC", destination: "Nowhere Plaza", travelMode: "walk" })
+  const dcBeforeSameOrigin = searchesOf("Union Station, Washington, DC")
+  const sameOriginWords = try act("MAPS_ROUTE", turn("db"), { origin: "Union Station, Washington, DC", destination: "Coit Tower" })
+  const dcSearchesSameOrigin = searchesOf("Union Station, Washington, DC") - dcBeforeSameOrigin
+  const fromHereDc = try act("MAPS_ROUTE", turn("dc"), { destination: "Union Station, Washington, DC", travelMode: "walk", useCurrentLocation: true })
+  const dcBeforeSameDest = searchesOf("Union Station, Washington, DC")
+  const sameDestWords = try act("MAPS_ROUTE", turn("dd"), { origin: "Ferry Building", destination: "Union Station, Washington, DC" })
+  const dcSearchesSameDest = searchesOf("Union Station, Washington, DC") - dcBeforeSameDest
+  try act("MAPS_ROUTE", turn("de"), { destination: "Coit Tower", travelMode: "walk", useCurrentLocation: true })
+  const keyedOverride = try act("MAPS_ROUTE", turn("df"), { origin: "Ferry Building", destination: "Coit Tower", destinationLatitude: 37.8, destinationLongitude: -122.4, travelMode: "walk" })
+  try Effect.try(() => assert.deepStrictEqual({
+    farNamesake: [farNamesake.success, (farNamesake.data as { readonly choice?: string }).choice],
+    secondExact: [secondExact.success, (secondExact.data as { readonly choice?: string }).choice],
+    askedDest: [askedDest.success, (askedDest.data as { readonly choice?: string }).choice],
+    replacedDest: [replacedDest.success, originId(replacedDest), destinationId(replacedDest), modeOf(replacedDest), ferrySearchesReplaced],
+    askedDestAgain: askedDestAgain.success,
+    unlistedDest: [unlistedDest.success, originId(unlistedDest), destinationId(unlistedDest), modeOf(unlistedDest), ferrySearchesUnlisted],
+    replacedStartMode: [replacedStartPicked.success, originId(replacedStartPicked), destinationId(replacedStartPicked), modeOf(replacedStartPicked)],
+    unsettledOrigin: [askedOrigin.success, locateCard(afterUnsettledOrigin)],
+    sameOriginWords: [missingDest.success, sameOriginWords.success, originId(sameOriginWords), modeOf(sameOriginWords), dcSearchesSameOrigin],
+    sameDestWords: [fromHereDc.success, sameDestWords.success, destinationId(sameDestWords), modeOf(sameDestWords), dcSearchesSameDest],
+    keyedOverride: [keyedOverride.success, destinationId(keyedOverride)],
+  }, {
+    farNamesake: [false, "place"],
+    secondExact: [false, "place"],
+    askedDest: [false, "destination"],
+    replacedDest: [true, "ferry", "tower", "walk", 0],
+    askedDestAgain: false,
+    unlistedDest: [true, "ferry", "tower", "walk", 0],
+    replacedStartMode: [true, "tower", "market", "drive"],
+    unsettledOrigin: [false, ["route-origin", undefined, "Ferry Building", undefined]],
+    sameOriginWords: [false, true, "union-dc", "walk", 0],
+    sameDestWords: [false, true, "union-dc", "walk", 0],
+    keyedOverride: [true, "coordinates:37.8,-122.4"],
   }))
 })

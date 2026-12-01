@@ -25,8 +25,7 @@ const imports = {
 }
 const noReact = { patterns: [...imports.patterns, { regex: "^react(?:-dom)?(?:/|$)", message: `Tool and domain code does not import React: ${monorepo}.` }] }
 // What no tsconfig.json includes, so the type-aware rules cannot see it.
-const browserPageReader = "packages/plugin-native-browser-surface/resources/read-page.js"
-const untyped = [browserPageReader, "*.{js,ts}", "**/.storybook/**", "packages/design-system/**", "vibestack/design/test/**", "vibestack/stories/test/**"]
+const untyped = ["*.{js,ts}", "**/alchemy.run.ts", "**/deploy/**", "**/.storybook/**", "packages/design-system/**", "vibestack/design/test/**", "vibestack/stories/test/**"]
 // Every React interface: Studio's page is built on the same theme (vibestack/studio/vite.config.ts).
 const tsx = ["packages/ui/**/*.{ts,tsx}", "packages/cloud-worker/src/pages/**/*.{ts,tsx}", "apps/**/*.{ts,tsx}", "vibestack/studio/src/page/**/*.{ts,tsx}"]
 const design = "packages/design-system"
@@ -104,7 +103,7 @@ const commented = {
   "packages/core/src/retrieval.vibe": 21,
 }
 const scheduled = {
-  "packages/agent-host/src/access/socket.vibe": 3,
+  "packages/agent-host/src/access/socket.vibe": 2,
   "packages/agent-host/test/client-runtime.test.vibe": 2,
   "packages/agent-host/test/client-tasks.test.vibe": 1,
   "packages/agent-host/test/client-turns.test.vibe": 2,
@@ -134,9 +133,7 @@ const loose = Object.fromEntries(["no-explicit-any", "no-unsafe-argument", "no-u
 
 export default withWorkspaceBarrels(defineConfig(
   // Generated or disposable, .claude/worktrees holds other checkouts of this repository, and os ships the Android, AOSP, browser and Go trees it copies as files.
-  globalIgnores(["**/gen/", "!vibestack/gen/", "**/.vibe/", "**/dist/", "**/.cache/", "**/.spec-cache/", "**/generated/", "**/storybook-static/", "**/test/fixtures/", "packages/os/{android,aosp,browser,native}/", "vibestack/examples/", "vibestack/fixtures/", ".claude/", ".lemmascript/", ".studio/", ".turbo/", "_apalache-out/"]),
-  // The iOS host loads this native browser resource without the TypeScript pipeline.
-  globalIgnores(["packages/plugin-native-browser-surface/resources/read-page.js"]),
+  globalIgnores(["**/gen/", "!vibestack/gen/", "**/.vibe/", "**/dist/", "**/.cache/", "**/.spec-cache/", "**/.alchemy/", "**/.wrangler/", "**/generated/", "**/storybook-static/", "**/test/fixtures/", "packages/os/{android,aosp,browser,native}/", "packages/os/.cli-test-*/", "vibestack/examples/", "vibestack/fixtures/", ".claude/", ".lemmascript/", ".studio/", ".turbo/", "_apalache-out/"]),
   { linterOptions: { reportUnusedDisableDirectives: "error", reportUnusedInlineConfigs: "error" } },
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
@@ -175,7 +172,6 @@ export default withWorkspaceBarrels(defineConfig(
     },
   },
   { files: untyped, extends: [tseslint.configs.disableTypeChecked] },
-  { files: [browserPageReader], languageOptions: { globals: { document: "readonly", getComputedStyle: "readonly", location: "readonly", NodeFilter: "readonly" } } },
   // A ratchet at today's longest (Studio's server); a test's describe block holds its cases.
   { ignores: ["**/test/**", "vibestack/selftest.ts"], rules: { "max-lines-per-function": ["error", { max: 250, skipBlankLines: true, skipComments: true }] } },
   {
@@ -286,22 +282,26 @@ if (import.meta.main) {
     [
       "packages/agent",
       "packages/agent-host",
-      "packages/plugin-assistant",
-      "packages/plugin-assistant-client",
-      "packages/plugin-browser",
-      "packages/plugin-browser-client",
       "packages/cloud",
       "packages/cloud-worker",
       "packages/core",
       "packages/core-node",
-      "packages/plugin-localinference",
-      "packages/plugin-localinference-client",
+    ],
+    [
       "packages/os",
       "packages/os-bridges",
+      "packages/plugin-assistant",
+      "packages/plugin-assistant-client",
+      "packages/plugin-browser",
+      "packages/plugin-browser-client",
+      "packages/plugin-localinference",
+      "packages/plugin-localinference-client",
     ],
     [
       "packages/plugin-calendar",
       "packages/plugin-calendar-client",
+      "packages/plugin-clock",
+      "packages/plugin-clock-client",
       "packages/plugin-files",
       "packages/plugin-files-client",
       "packages/plugin-inbox",
@@ -315,6 +315,46 @@ if (import.meta.main) {
       "packages/plugin-workflow-client",
       "packages/plugin-workflow-worker",
       "vibestack/studio",
+    ],
+    [
+      "packages/plugin-agent-orchestrator",
+      "packages/plugin-anthropic",
+      "packages/plugin-blocker",
+      "packages/plugin-coding-tools",
+      "packages/plugin-computeruse",
+      "packages/plugin-discord",
+      "packages/plugin-elizacloud",
+      "packages/plugin-embeddings",
+      "packages/plugin-form",
+      "packages/plugin-github",
+      "packages/plugin-goals",
+      "packages/plugin-google-workspace",
+      "packages/plugin-health",
+      "packages/plugin-imessage",
+      "packages/plugin-knowledge",
+      "packages/plugin-mcp",
+      "packages/plugin-meetings",
+      "packages/plugin-network",
+      "packages/plugin-openai",
+      "packages/plugin-pdf",
+      "packages/plugin-pty",
+      "packages/plugin-relationships",
+      "packages/plugin-reminders",
+      "packages/plugin-reminders-client",
+      "packages/plugin-scheduling",
+      "packages/plugin-slack",
+      "packages/plugin-sql",
+      "packages/plugin-sqlite",
+      "packages/plugin-telegram",
+      "packages/plugin-telegram-client",
+      "packages/plugin-todos",
+      "packages/plugin-trajectory-logger",
+      "packages/plugin-video",
+      "packages/plugin-vision",
+      "packages/plugin-wallet",
+      "packages/plugin-wallet-client",
+      "packages/plugin-web-search",
+      "packages/plugin-x",
     ],
   ]
   const ignoreVibe = ["--ignore-pattern", vibeFiles]

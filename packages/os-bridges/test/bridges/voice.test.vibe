@@ -11,16 +11,21 @@ module android {
   export interface Phone {
     calls: string[]
     utterances: string[]
+    stoppedSessions: string[]
     sessionId: string | undefined
     listener: ((event: CloudStreamEvent) => void) | undefined
     cancelFails: boolean
+    stopFails: number
+    removeFails: number
     muteHangs: boolean
     stopped: Promise<void>
+    started: Promise<void>
+    startError: unknown
   }
 
   /** @throws {never} */
   export function device(): Phone {
-    return { calls: [], utterances: [], sessionId: undefined, listener: undefined, cancelFails: false, muteHangs: false, stopped: Promise.resolve() }
+    return { calls: [], utterances: [], stoppedSessions: [], sessionId: undefined, listener: undefined, cancelFails: false, stopFails: 0, removeFails: 0, muteHangs: false, stopped: Promise.resolve(), started: Promise.resolve(), startError: undefined }
   }
 
   /** @throws {never} */
@@ -33,12 +38,19 @@ module android {
     return {
       startCloudSpeech: async (input) => {
         phone.calls.push(`start${input.muted ? " muted" : ""} ${input.environment} ${input.credentialId}`)
+        await phone.started
+        if (phone.startError !== undefined) throw phone.startError
         phone.sessionId = input.sessionId
         return { sessionId: input.sessionId, sampleRate: 16000, echoCancelled: true }
       },
-      stopCloudSpeech: async () => {
+      stopCloudSpeech: async (input) => {
         phone.calls.push("stop")
+        phone.stoppedSessions.push(input.sessionId)
         await phone.stopped
+        if (phone.stopFails > 0) {
+          phone.stopFails -= 1
+          throw new Error("bridge gone")
+        }
       },
       setCloudSpeechMuted: async (input) => {
         phone.calls.push(input.muted ? "mute" : "unmute")
@@ -55,7 +67,15 @@ module android {
       },
       addListener: async (_event, callback) => {
         phone.listener = callback
-        return { remove: async () => { phone.listener = undefined; phone.calls.push("removed") } }
+        return { remove: async () => {
+          if (phone.removeFails > 0) {
+            phone.removeFails -= 1
+            phone.calls.push("remove rejected")
+            throw new Error("listener removal rejected")
+          }
+          phone.listener = undefined
+          phone.calls.push("removed")
+        } }
       },
     }
   }
@@ -488,6 +508,80 @@ it.live("Listening during replacement waits for the fresh muted session (spec/os
   }))
 })
 
+it.live("Closing a capture does not wait for the replacement session to open, while a reply, speaker mute or next listen waits for it (spec/os/voice/cloudSpeech.md, \"A confirmed mute whose turn has not ended in 2.5 seconds replaces the session with a fresh muted one, and the old session's late text is dropped\")", () => effect {
+  try promise(() => onFakeTimers(async () => {
+    const phone = device()
+    const streaming = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(phone))
+    const signal = new AbortController().signal
+    const first = await streaming.listen(heard(signal).handlers)
+    const old = phone.sessionId
+    const reopen = gate()
+    phone.started = reopen.passed
+    emit(phone, { type: "speech-start" })
+    const paused = first.close()
+    await vi.advanceTimersByTimeAsync(2500)
+    await paused
+    assert.strictEqual(phone.sessionId, old)
+    assert.deepStrictEqual(phone.calls, ["start production key-1", "unmute", "mute", "stop", "start muted production key-1"])
+
+    const cancelled = new AbortController()
+    const dropped = refusal(streaming.speak("Too early", cancelled.signal, () => {}))
+    cancelled.abort()
+    assert.strictEqual(((await dropped) as Error).name, "AbortError")
+    assert.strictEqual(phone.utterances.length, 0)
+
+    let started = 0
+    const reply = streaming.speak("Fast reply", new AbortController().signal, () => { started += 1 })
+    const muting = streaming.setOutputMuted(true)
+    await vi.advanceTimersByTimeAsync(0)
+    assert.strictEqual(phone.utterances.length, 0)
+    reopen.open()
+    await muting
+    await vi.advanceTimersByTimeAsync(0)
+    assert.notStrictEqual(phone.sessionId, old)
+    assert.strictEqual(phone.utterances.length, 1)
+    emit(phone, { type: "audio-start", utteranceId: phone.utterances[0] })
+    emit(phone, { type: "audio-end", utteranceId: phone.utterances[0] })
+    await reply
+    assert.strictEqual(started, 1)
+    assert.isTrue(phone.calls.includes("speaker off"))
+    await streaming.stop()
+
+    const failing = device()
+    const broken = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(failing))
+    const owned = new AbortController().signal
+    const open = await broken.listen(heard(owned).handlers)
+    const blocked = gate()
+    const boom = new CloudSpeechUnavailable({ code: "mint-failed", data: undefined })
+    failing.started = blocked.passed
+    failing.startError = boom
+    emit(failing, { type: "speech-start" })
+    const closing = open.close()
+    await vi.advanceTimersByTimeAsync(2500)
+    await closing
+    blocked.open()
+    await vi.advanceTimersByTimeAsync(0)
+    const failed = await refusal(broken.listen(heard(owned).handlers))
+    assert.strictEqual(failed, boom)
+    const after = await refusal(broken.speak("After failure", new AbortController().signal, () => {}))
+    assert.strictEqual((after as Error).name, "AbortError")
+
+    const stopping = device()
+    const held = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(stopping))
+    const active = await held.listen(heard(new AbortController().signal).handlers)
+    const slowReopen = gate()
+    stopping.started = slowReopen.passed
+    emit(stopping, { type: "speech-start" })
+    const ended = active.close()
+    await vi.advanceTimersByTimeAsync(2500)
+    await ended
+    await held.stop()
+    slowReopen.open()
+    await vi.advanceTimersByTimeAsync(0)
+    assert.strictEqual(stopping.calls.at(-1), "removed")
+  }))
+})
+
 it.live("A failure ends the session once and an owner's abort stops it (spec/os/voice/cloudSpeech.md, \"Every end of a session releases the microphone, settles the reply, revokes the session and reports a failure once\")", () => effect {
   const phone = device()
   const speech = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(phone))
@@ -517,6 +611,60 @@ it.live("A failure ends the session once and an owner's abort stops it (spec/os/
   owned.abort()
   try sleep("5 millis")
   assert.deepStrictEqual(other.calls, ["start production key-1", "unmute", "stop", "removed"])
+})
+
+it.live("A rejected stop is asked again by the next stop or cancel, and a confirmed stop is shared (spec/os/voice/cloudSpeech.md, \"Every end of a session releases the microphone, settles the reply, revokes the session and reports a failure once\")", () => effect {
+  const phone = device()
+  const speech = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(phone))
+  const capture = try promise(() => speech.listen(heard(new AbortController().signal).handlers))
+  phone.stopFails = 1
+  const stopping = begin(() => speech.stop())
+  const cancelling = begin(() => capture.cancel())
+  const rejected = try failure(() => stopping.settled)
+  assert.strictEqual((rejected as Error).message, "bridge gone")
+  const joined = try failure(() => cancelling.settled)
+  assert.strictEqual(joined, rejected)
+  assert.deepStrictEqual(phone.calls, ["start production key-1", "unmute", "stop", "removed"])
+  try promise(() => capture.cancel())
+  try promise(() => speech.stop())
+  try promise(() => capture.cancel())
+  assert.deepStrictEqual(phone.calls, ["start production key-1", "unmute", "stop", "removed", "stop"])
+
+  const removing = device()
+  const ended = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(removing))
+  const listener = try promise(() => ended.listen(heard(new AbortController().signal).handlers))
+  const original = removing.sessionId
+  removing.removeFails = 1
+  const removalError = try failure(() => ended.stop())
+  assert.strictEqual((removalError as Error).message, "listener removal rejected")
+  assert.ok(removing.listener !== undefined)
+  const retry = begin(() => ended.stop())
+  const joinedRetry = begin(() => listener.cancel())
+  try promise(() => retry.settled)
+  try promise(() => joinedRetry.settled)
+  try promise(() => ended.stop())
+  assert.deepStrictEqual(removing.calls, ["start production key-1", "unmute", "stop", "remove rejected", "removed"])
+  assert.deepStrictEqual(removing.stoppedSessions, [original])
+  assert.strictEqual(removing.listener, undefined)
+})
+
+it.live("A rejected stop of the old session during a replacement is asked again by the next stop (spec/os/voice/cloudSpeech.md, \"Every end of a session releases the microphone, settles the reply, revokes the session and reports a failure once\")", () => effect {
+  try promise(() => onFakeTimers(async () => {
+    const swapping = device()
+    const replacing = createCloudStreamingSpeech({ ...KEY, assertCurrent: () => {} }, cloudSpeech(swapping))
+    const open = await replacing.listen(heard(new AbortController().signal).handlers)
+    const previous = swapping.sessionId
+    emit(swapping, { type: "speech-start" })
+    swapping.stopFails = 1
+    const closing = refusal(open.close())
+    await vi.advanceTimersByTimeAsync(2500)
+    assert.strictEqual(((await closing) as Error).message, "bridge gone")
+    assert.deepStrictEqual(swapping.calls, ["start production key-1", "unmute", "mute", "stop", "removed"])
+    await replacing.stop()
+    await replacing.stop()
+    assert.deepStrictEqual(swapping.calls, ["start production key-1", "unmute", "mute", "stop", "removed", "stop"])
+    assert.deepStrictEqual(swapping.stoppedSessions, [previous, previous])
+  }))
 })
 
 it.live("A key change ends the open session (spec/os/voice/cloudSpeech.md, \"An open session and every waiting batch request run under the current key, and a key change ends them\")", () => effect {

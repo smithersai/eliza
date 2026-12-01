@@ -1,6 +1,7 @@
 // spec/agent/host/launch.md, "The launch document is accepted whole or refused whole"; spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error"; spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key"; spec/agent/host/launch.md, "Local embeddings boot only when the device serves them: no operator endpoint or chosen hosted service takes precedence, and the local inference plugin is listed"; spec/agent/host/launch.md, "Plugin settings never set a reserved key, and log retention bounds are positive"
 import { assert, it } from "@effect/vitest"
 import { AGENT_EXIT_CODES, exitClass, exitCode, parseLaunch } from "../src/host/launch.vibe"
+import { startAgent } from "../src/host/process.vibe"
 import { agentChild, boot, host, ready, scratch } from "./support/kernel.vibe"
 import { account, launchDocument, launchFrame, writeLaunch, type LaunchOptions } from "./support/scratch.ts"
 
@@ -16,10 +17,11 @@ effect function refusal(document: Record<string, unknown>, frame: unknown = laun
 const mutate = (options: LaunchOptions, change: (document: Record<string, unknown>) => Record<string, unknown>) => change(launchDocument(options))
 
 it.effect('A whole document is admitted and secrets stay Redacted (spec/agent/host/launch.md, "The launch document is accepted whole or refused whole")', effect () => {
-  const parsed = try parseLaunch(JSON.stringify(launchDocument({ backend: cloudBackend, callerRole: "owner", productPlugin: "@product/plugin", load: ["a", "b"], hostContextRevision: 3 })), JSON.stringify(launchFrame(keyed)))
+  const frame = { ...launchFrame(keyed), nativeWalletKey: "A".repeat(43) }
+  const parsed = try parseLaunch(JSON.stringify(launchDocument({ backend: cloudBackend, callerRole: "owner", productPlugin: "@product/plugin", load: ["a", "b"], hostContextRevision: 3 })), JSON.stringify(frame))
   try Effect.try(() => assert.deepStrictEqual(
-    [parsed.launch.callerRole, parsed.launch.policy.plugins.product, parsed.launch.hostContextRevision, String(parsed.authority.credential?.value)],
-    ["owner", "@product/plugin", 3, "<redacted>"]))
+    [parsed.launch.callerRole, parsed.launch.policy.plugins.product, parsed.launch.hostContextRevision, String(parsed.authority.credential?.value), String(parsed.authority.nativeWalletKey)],
+    ["owner", "@product/plugin", 3, "<redacted>", "<redacted>"]))
 })
 
 it.effect('A document with any bad part is refused whole (spec/agent/host/launch.md, "The launch document is accepted whole or refused whole")', effect () => {
@@ -35,6 +37,8 @@ it.effect('A document with any bad part is refused whole (spec/agent/host/launch
     launchDocument({ backend: { kind: "cloud", origin: "https://cloud.example/api/v1" } }),
     launchDocument({ backend: { kind: "cloud", origin: "http://cloud.example" } }),
     mutate({ backend: ownKeyBackend }, (d) => ({ ...d, model: { backend: "own-key", ownKeyBaseUrl: "https://own.example/v1" } })),
+    launchDocument({ backend: { ...ownKeyBackend, sampling: { large: "no-temperature" as "default-temperature-only" } } }),
+    mutate({ backend: ownKeyBackend }, (d) => ({ ...d, model: { ...(d.model as object), ownKeySampling: { large: "default-temperature-only", image: "takes-temperature" } } })),
     mutate({}, (d) => ({ ...d, embeddings: "local" })),
     mutate({}, (d) => ({ ...d, embeddings: "local", embeddingDimensions: 0 })),
     launchDocument({ environment: { NODE_OPTIONS: "--x" } }),
@@ -58,11 +62,22 @@ it.effect('Admitted documents include a path-less cloud origin, own key and loca
   const accepted = try Effect.forEach([
     launchDocument({ backend: cloudBackend }),
     launchDocument({ backend: ownKeyBackend }),
+    launchDocument({ backend: { ...ownKeyBackend, sampling: { small: "takes-temperature", large: "default-temperature-only" } } }),
     mutate({}, (d) => ({ ...d, embeddings: "local", embeddingDimensions: 384 })),
     launchDocument({ retention: { days: 0.25, maxRowsPerRoom: 200, intervalMinutes: 30 } }),
   ], (document) => parseLaunch(JSON.stringify(document), frame))
-  try Effect.try(() => assert.strictEqual(accepted.length, 4))
+  try Effect.try(() => assert.strictEqual(accepted.length, 5))
 })
+
+it.effect('A retention under a thousandth of a day still has a positive age and boots (spec/agent/host/launch.md, "Plugin settings never set a reserved key, and log retention bounds are positive")', effect () => {
+  const state = try scratch("launch-short-retention")
+  const parsed = try parseLaunch(JSON.stringify(launchDocument({ retention: { days: 0.0004, maxRowsPerRoom: 10, intervalMinutes: 5 } })), JSON.stringify(launchFrame()))
+  const running = try acquireRelease(
+    startAgent({ ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: state.file("agent.sock") } }),
+    (agent) => orDie(host("retire agent", () => agent.stop())),
+  )
+  try Effect.try(() => assert.strictEqual(running.runtime.character.name, "Eliza"))
+}, 120_000)
 
 it.effect('View declarations are exactly {id, label, path, aliases?} within their limits (spec/agent/views.md, "Views are declared once at boot with distinct ids, paths and names, and never change after")', effect () => {
   const frame = JSON.stringify(launchFrame(keyed))
@@ -81,11 +96,13 @@ it.effect('View declarations are exactly {id, label, path, aliases?} within thei
     [["notes", "chat"], refused.map(() => "LaunchDocumentRejected")]))
 })
 
-it.effect('A malformed frame, version 2 or epoch 0 is a Config refusal whatever the document (spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error")', effect () => {
+it.effect('A malformed frame, version 2 or epoch 0 is a Config refusal whatever the document (spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error"; spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key")', effect () => {
   const document = JSON.stringify(launchDocument({ backend: cloudBackend }))
   const frames = ["not json", JSON.stringify({ ...launchFrame(keyed), version: 2 }), JSON.stringify({ ...launchFrame(keyed), epoch: 0 }),
     JSON.stringify({ ...launchFrame(keyed), token: "" }), JSON.stringify({ ...launchFrame(), credential: { version: 0, value: "k" } }),
-    JSON.stringify({ ...launchFrame(keyed), extra: 1 })]
+    JSON.stringify({ ...launchFrame(keyed), extra: 1 }),
+    JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: "A".repeat(42) }),
+    JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: `${"A".repeat(42)}B` })]
   const refused = try Effect.forEach(frames, (frame) => Effect.map(Effect.flip(parseLaunch(document, frame)), (failed) => failed._tag))
   try Effect.try(() => assert.deepStrictEqual(refused, frames.map(() => "LaunchFrameRejected")))
 })
@@ -164,7 +181,7 @@ module node {
 }
 import { stateEntries } from node
 
-const localEmbeddingsRule = 'spec/agent/host/launch.md, "Local embeddings boot only when the device serves them: no operator endpoint or chosen hosted service takes precedence, and the local inference plugin is listed"; spec/agent/plugins/profile.md, "A load list names only plugins the bundle carries or the agent\'s own modules"'
+const localEmbeddingsRule = `spec/agent/host/launch.md, "Local embeddings boot only when the device serves them: no operator endpoint or chosen hosted service takes precedence, and the local inference plugin is listed"; spec/agent/plugins/profile.md, "A load list names only plugins the bundle carries or the agent's own modules"`
 
 it.effect(`Local embeddings without the local inference plugin, with an operator endpoint or with chosen hosted embeddings, and a hosted module the bundle does not carry, are Config refusals before any store opens (${localEmbeddingsRule})`, effect () => {
   const state = try scratch("local-embeddings")

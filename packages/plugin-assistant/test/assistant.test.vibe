@@ -3,7 +3,7 @@ import { assert, it } from "@effect/vitest"
 import { negotiatedOwnerTurn, type DeviceTurn, activityLabel } from "@elizaos/agent-host"
 import { readOperation, type CheckedOperation, admitRoute } from "@elizaos/agent"
 import { reminderProposalFamily } from "../src/device-proposals.vibe"
-import { canActionRun, ContextRegistry, readReminderPresentation, resolveActionContexts, type ActionResult, type IAgentRuntime, type Memory, type RegisteredEvaluator, type UUID } from "@elizaos/core"
+import { canActionRun, ContextRegistry, readReminderPresentation, resolveActionContexts, validateToolArgs, type ActionResult, type IAgentRuntime, type Memory, type RegisteredEvaluator, type UUID } from "@elizaos/core"
 import { composeBrief, recalibrateBrief } from "../src/brief.vibe"
 import { checkinKind, checkinSchedules, collectFacts, followOwnerClock, reconcileCheckins, runCheckin, checkinReport, setCheckinTimes } from "../src/checkin.vibe"
 import { ownerActivity, setDossier } from "../src/dossier.vibe"
@@ -13,6 +13,7 @@ import { runEvaluators } from "../src/evaluators/runner.vibe"
 import { followupIndex, followupTick } from "../src/followups.vibe"
 import { changeGoal, goalCheckinKind, listGoals, deliverGoalCheckin } from "../src/goals.vibe"
 import { answerReminder, checkOriginalMessage, createReminder, deliverReminder, escalateReminder, listReminders, moveReminder, ownerRemindersAction, reminderKind, reminderReply, remindersContext, renameReminder, retractRecentSave, setReminderIntensity } from "../src/reminders.vibe"
+import type { ReminderDue } from "../src/requests.schema.vibe"
 import { Model, onAgent } from "../src/host.vibe"
 import { deliverEscalation, escalationKind } from "../src/escalation.vibe"
 import { changeRoutine, createRoutine, deleteRoutine, deliverRoutine, routineKind, routineNudgeKind, routineRoutes, updateRoutine } from "../src/routines.vibe"
@@ -29,28 +30,93 @@ const outcomeOf = (result: ActionResult) => ({ success: result.success, text: re
 const equal = <A>(actual: A, expected: A) => Effect.try(() => assert.deepStrictEqual(actual, expected))
 const heard = (id: string, text: string) => ({ id: id as UUID, entityId: "owner-1" as UUID, roomId: "room-1" as UUID, content: { text } }) satisfies Memory
 
-it.effect('Create each reminder I asked for, once, at the planned time with the delivery the message chose, and with an alert when nobody stated one (spec/assistant/reminders.md, "Story: Create the reminder I asked for, and only that"; spec/assistant/reminders.md, "A known delivery choice is kept, and only an unknown one is taken from the message"; spec/assistant/reminders.md, "An alert nobody stated is an alert")', effect () => {
+it.effect('Create each reminder I asked for, once, at the planned time with the delivery the message chose, and with an alert when nobody stated one, from a plan in the shape the model is told (spec/assistant/reminders.md, "Story: Create the reminder I asked for, and only that"; spec/assistant/reminders.md, "A reminder intent is proposed with a plan and what the original message asked"; spec/assistant/reminders.md, "A known delivery choice is kept, and only an unknown one is taken from the message"; spec/assistant/reminders.md, "An alert nobody stated is an alert")', effect () => {
   const seen = ports()
-  seen.answers.push(check({ destination: "device", clock: "owner_local" }), check({ destination: "device" }), check({ alert: null }))
+  seen.answers.push(check({ destination: "device", clock: "owner_local" }), check({ destination: "device" }), check({ alert: null }), check({}))
   provide portsLayer(seen) {
     const first = try createReminder(asked("m1"))
     const again = try createReminder(asked("m1"))
     const second = reminderReply(try createReminder({ ...asked("m1"), plan: { ...plan, title: "Take out the trash", due: { kind: "in", minutes: 40 } } }))
-    try equal([second.success, second.userFacingText?.startsWith('I\'ll remind you: "Take out the trash" in 40 minutes')], [true, true])
+    try equal([second.success, second.text?.startsWith('I\'ll remind you: "Take out the trash" in 40 minutes'), second.userFacingText, second.verifiedUserFacing], [true, true, undefined, undefined])
     const reply = reminderReply(first)
-    try equal({ success: reply.success, heardInFull: reply.userFacingText?.startsWith('I\'ll remind you: "Call the dentist" in 20 minutes, at Sun, Nov 22, 10:20'), phase: first.kind === "settled" ? first.intent.reminderPhase : first.kind }, {
+    try equal({ success: reply.success, heardInFull: reply.text?.startsWith('I\'ll remind you: "Call the dentist" in 20 minutes, at Sun, Nov 22, 10:20'), phase: first.kind === "settled" ? first.intent.reminderPhase : first.kind }, {
       success: true, heardInFull: true, phase: "ReminderSaved",
     })
     try equal(reminderReply(again).success, true)
+    const told = (args: object) => validateToolArgs(ownerRemindersAction, args)
+    const stretch = try Effect.try(() => told({ op: "create", plan: { title: "Stretch", due: { kind: "in", minutes: 10 } } }))
+    const stretched = reminderReply(try createReminder({ ...asked("m2"), plan: stretch.args?.plan, text: "remind me in 10 minutes to stretch" }))
+    const dues = [{ kind: "at", instant: "2026-11-22T16:00:00Z" }, { kind: "local", date: "2026-11-23", time: "09:00" }, { kind: "day", date: "2026-11-25" }, { kind: "repeat", time: "07:30" }, { kind: "repeat", time: "07:30", days: ["mon", "fri"] }, { kind: "every", minutes: 30 }]
+    const refused = try Effect.try(() => dues.flatMap((due) => [
+      ...told({ op: "create", plan: { title: "Stretch", body: "Neck and back", due, destination: "chat", alert: null } }).errors,
+      ...told({ op: "move", target: "that", due }).errors,
+    ]))
+    try equal({ errors: stretch.errors, saved: [stretched.success, stretched.text?.startsWith('I\'ll remind you: "Stretch" in 10 minutes')], refused }, { errors: [], saved: [true, true], refused: [] })
     const rows = rowsOf(seen, reminderKind)
     try equal(rows.map((row) => ({ trigger: row.trigger, destination: row.metadata.destination, alert: row.metadata.alert, clock: row.metadata.clock })), [
       { trigger: { kind: "once", atIso: new Date(seen.now + 20 * 60_000).toISOString() }, destination: "device", alert: "alert", clock: "UtcClock" },
       { trigger: { kind: "once", atIso: new Date(seen.now + 40 * 60_000).toISOString() }, destination: "chat", alert: "alert", clock: "UtcClock" },
+      { trigger: { kind: "once", atIso: new Date(seen.now + 10 * 60_000).toISOString() }, destination: "chat", alert: "alert", clock: "UtcClock" },
     ])
   }
 })
 
-it.effect('Show Reminders while a reminder I asked for in chat is saved, and save it from any owner chat but never for another role (spec/agent/conversation/planning.md, "A tool\'s progress names its app only when one labelled app applies, and never its arguments or results"; spec/assistant/reminders.md, "A reminder intent is proposed with a plan and what the original message asked")', effect () => {
+it.effect(`Refuse a reminder for a day that is not on the calendar, distinguish dates that have passed, and save a real leap day (spec/assistant/reminders.md, "Story: Create the reminder I asked for, and only that"; spec/assistant/reminders.md, "Story: Move the reminder I just saved")`, effect () => {
+  const seen = ports()
+  const roomId = "room-4" as UUID
+  const said = (messageId: string) => ({ messageId, text: "actually make that the 30th of February", roomId, askedAt: seen.now })
+  const planned = (title: string, due: ReminderDue) => ({ ...asked("c"), roomId, plan: { title, due } })
+  const impossible: ReminderDue[] = [
+    { kind: "local", date: "2027-02-30", time: "09:00" },
+    { kind: "day", date: "2027-04-31" },
+    { kind: "local", date: "2027-13-01", time: "09:00" },
+    { kind: "local", date: "2027-00-10", time: "09:00" },
+    { kind: "local", date: "0099-12-31", time: "09:00" },
+    { kind: "at", instant: "2030-02-30T10:00:00Z" },
+    { kind: "at", instant: "2030-04-31T10:00:00-05:00" },
+    { kind: "at", instant: "2030-03-01T24:00:01Z" },
+    { kind: "at", instant: "2030-03-01T10:00+01:60" },
+  ]
+  provide portsLayer(seen) {
+    const admitted = try Effect.try(() => impossible.map((due) => validateToolArgs(ownerRemindersAction, { op: "create", plan: { title: "Pay the invoice", due } }).errors))
+    const refused: ActionResult[] = []
+    for (const due of impossible) {
+      seen.answers.push(check({}))
+      refused.push(reminderReply(try createReminder(planned("Pay the invoice", due))))
+    }
+    seen.answers.push(check({}))
+    const past = reminderReply(try createReminder(planned("Pay the invoice", { kind: "day", date: "0999-12-31" })))
+    seen.answers.push(check({}))
+    const pastInstant = reminderReply(try createReminder(planned("Pay the invoice", { kind: "at", instant: "0099-12-31T10:00:00Z" })))
+    const kept = rowsOf(seen, reminderKind)
+    try equal({ admitted, keptBefore: kept.length, refused: refused.map((result) => outcomeOf(result)), past: outcomeOf(past).outcome, pastInstant: outcomeOf(pastInstant).outcome }, {
+      admitted: impossible.map(() => []),
+      keptBefore: 0,
+      refused: impossible.map(() => ({ success: false, text: "I couldn't read that reminder time. When should I remind you?", outcome: "REMINDER_TIME_INVALID" })),
+      past: "REMINDER_TIME_PASSED",
+      pastInstant: "REMINDER_TIME_PASSED",
+    })
+    seen.answers.push(check({}))
+    const leap = reminderReply(try createReminder(planned("Renew the passport", { kind: "local", date: "2028-02-29", time: "09:00" })))
+    const [row] = rowsOf(seen, reminderKind)
+    const moved = try moveReminder({ target: "that", due: { kind: "local", date: "2027-02-30", time: "09:00" } }, said("m1"))
+    try equal({
+      leap: [leap.success, row.trigger, row.metadata.clock],
+      moved: outcomeOf(moved),
+      still: seen.tasks.get(row.taskId)?.trigger,
+      kept: rowsOf(seen, reminderKind).length,
+    }, {
+      leap: [true, { kind: "once", atIso: "2028-02-29T14:00:00.000Z" }, "OwnerLocalClock"],
+      moved: { success: false, text: `I couldn't read that time, so nothing changed on "Renew the passport". When should it go off?`, outcome: "REMINDER_TIME_INVALID" },
+      still: { kind: "once", atIso: "2028-02-29T14:00:00.000Z" },
+      kept: 1,
+    })
+    const endOfDay = try moveReminder({ target: "that", due: { kind: "at", instant: "2028-02-29T24:00:00.000-05:00" } }, said("m2"))
+    try equal([endOfDay.success, seen.tasks.get(row.taskId)?.trigger], [true, { kind: "once", atIso: "2028-03-01T05:00:00.000Z" }])
+  }
+})
+
+it.effect(`Show Reminders while a reminder I asked for in chat is saved, and save it from any owner chat but never for another role (spec/agent/conversation/planning.md, "A tool's progress names its app only when one labelled app applies, and never its arguments or results"; spec/assistant/reminders.md, "A reminder intent is proposed with a plan and what the original message asked")`, effect () => {
   const runtime = { contexts: try Effect.try(() => new ContextRegistry()) } as unknown as IAgentRuntime
   try Effect.try(() => runtime.contexts.tryRegister(remindersContext))
   const registered = { ...ownerRemindersAction, contexts: try Effect.try(() => resolveActionContexts(ownerRemindersAction)) }
@@ -93,7 +159,7 @@ it.effect('An answer to "when should I remind you?" finishes the reminder that d
     seen.now += 6 * 60_000
     replies.push(reminderReply(try createReminder(said("q6", "in ten minutes", { kind: "in", minutes: 10 }))))
     try equal({
-      replies: replies.map((reply) => reply.success ? reply.userFacingText?.startsWith('I\'ll remind you: "Call the dentist" in 30 minutes') : reply.data?.outcome),
+      replies: replies.map((reply) => reply.success ? reply.text?.startsWith('I\'ll remind you: "Call the dentist" in 30 minutes') : reply.data?.outcome),
       unasked: seen.answers.length,
       rows: rowsOf(seen, reminderKind).map((row) => [row.promptInstructions, row.metadata.alert, row.metadata.priority, row.metadata.requestMessageId]),
     }, {
@@ -121,7 +187,7 @@ it.effect('A save that failed and then succeeded is reported saved, and one that
     seen.schedulerFailures = 2
     const lost = reminderReply(try createReminder(asked("m6")))
     try equal([recovered.success, lost.success, lost.text], [true, false, "I couldn't confirm the reminder was saved. Check your reminders before relying on it."])
-    try equal(recovered.userFacingEffectReceiptIds?.length, 1)
+    try equal([recovered.userFacingText, recovered.text?.startsWith("I'll remind you:"), recovered.effectReceipts?.filter((receipt) => receipt.outcome === "applied").length], [undefined, true, 1])
   }
 })
 
@@ -212,7 +278,7 @@ it.effect('Move the reminder I just saved: a delay counts from my message, secon
   }
 })
 
-it.effect('Hear, rename, skip and snooze the reminders I keep: a list changes nothing, a rename changes only the title of the one reminder named, a day comes at 09:00, a repeat naming every weekday comes every day, a day, a repeat or an even interval is kept on my clock, a few words name one reminder, only a repeating one is skipped, and a snooze lasts until tonight or tomorrow morning (spec/assistant/reminders.md, "Story: Hear and rename the reminders I keep"; spec/assistant/reminders.md, "Listing reminders changes nothing, and a rename changes the title of the one reminder named"; spec/assistant/reminders.md, "A reminder intent is proposed with a plan and what the original message asked"; spec/assistant/reminders.md, "A reminder for a day comes at 09:00 that day, and a repeat at its time on the days it names, or every day when it names none"; spec/assistant/reminders.md, "A reminder repeats on an interval only when the interval divides the hour or the day evenly"; spec/assistant/reminders.md, "Story: Answer or put off a reminder I keep"; spec/assistant/reminders.md, "A skip passes over one occurrence of a repeating reminder, and a reminder that does not repeat is not skipped"; spec/assistant/reminders.md, "A snooze until tonight comes at 20:00, and one until tomorrow morning at 08:00, on the owner\'s clock"; spec/assistant/names.md, "A title that is the name wins, and otherwise the titles that hold the name\'s words are the candidates")', effect () => {
+it.effect(`Hear, rename, skip and snooze the reminders I keep: a list changes nothing, a rename changes only the title of the one reminder named, a day comes at 09:00, a repeat naming every weekday comes every day, a day, a repeat or an even interval is kept on my clock, a few words name one reminder, only a repeating one is skipped, and a snooze lasts until tonight or tomorrow morning (spec/assistant/reminders.md, "Story: Hear and rename the reminders I keep"; spec/assistant/reminders.md, "Listing reminders changes nothing, and a rename changes the title of the one reminder named"; spec/assistant/reminders.md, "A reminder intent is proposed with a plan and what the original message asked"; spec/assistant/reminders.md, "A reminder for a day comes at 09:00 that day, and a repeat at its time on the days it names, or every day when it names none"; spec/assistant/reminders.md, "A reminder repeats on an interval only when the interval divides the hour or the day evenly"; spec/assistant/reminders.md, "Story: Answer or put off a reminder I keep"; spec/assistant/reminders.md, "A skip passes over one occurrence of a repeating reminder, and a reminder that does not repeat is not skipped"; spec/assistant/reminders.md, "A snooze until tonight comes at 20:00, and one until tomorrow morning at 08:00, on the owner's clock"; spec/assistant/names.md, "A title that is the name wins, and otherwise the titles that hold the name's words are the candidates")`, effect () => {
   const seen = ports()
   seen.answers.push(check({}), check({ clock: "owner_local" }), check({ clock: "owner_local" }))
   provide portsLayer(seen) {
@@ -274,6 +340,27 @@ it.effect('Hear, rename, skip and snooze the reminders I keep: a list changes no
   }
 })
 
+it.effect('Deliver the current title of a renamed reminder and preserve every supplied body (spec/assistant/reminders.md, "Listing reminders changes nothing, and a rename changes the title of the one reminder named")', effect () => {
+  const seen = ports()
+  seen.answers.push(check({}), check({}), check({}))
+  provide portsLayer(seen) {
+    try createReminder({ ...asked("rn1"), plan: { ...plan, title: "Pay rent" } })
+    try createReminder({ ...asked("rn2"), plan: { ...plan, title: "Buy milk", body: "Buy milk" } })
+    try createReminder({ ...asked("rn3"), plan: { ...plan, title: "Dentist", body: "Bring insurance card" } })
+    const rent = try renameReminder("Pay rent", "Pay the rent", "rn4")
+    const milk = try renameReminder("Buy milk", "Buy oat milk", "rn5")
+    const dentist = try renameReminder("Dentist", "Orthodontist", "rn6")
+    for (const row of rowsOf(seen, reminderKind)) try deliverReminder(row)
+    try equal({
+      renamed: [rent.success, milk.success, dentist.success],
+      delivered: seen.presented.map((posted) => posted.presentation.chatText),
+    }, {
+      renamed: [true, true, true],
+      delivered: ["Pay the rent", "Buy milk", "Bring insurance card"],
+    })
+  }
+})
+
 it.effect('A reminder I named nudges me again on the channels I chose until I answer it, and a phone nudge inside my quiet hours is held (spec/assistant/reminderEscalation.md, "Story: Nudge me again about a reminder I did not answer, never in my quiet hours"; spec/assistant/reminderEscalation.md, "A requested channel takes only the requested steps, and every other channel keeps its steps"; spec/assistant/reminderEscalation.md, "New steps keep the quiet hours of the reminder"; spec/assistant/reminderEscalation.md, "A step nudges only while its firing is unanswered, and a phone step inside quiet hours is held")', effect () => {
   const seen = ports()
   seen.answers.push(check({}))
@@ -314,7 +401,7 @@ it.effect('A reminder I named nudges me again on the channels I chose until I an
   }
 })
 
-it.effect('Reminders and routines chase me only as hard as I asked: the first alert always comes, minimal drops follow-ups, a reminder\'s own persistent setting adds a nudge an hour after its last step, high priority comes only from my words, and a quiet owner is chased one notch less (spec/assistant/reminderEscalation.md, "Story: Chase me about my reminders only as hard as I asked"; spec/assistant/reminderEscalation.md, "A reminder\'s own intensity wins over the owner\'s, and an unset one is normal"; spec/assistant/reminderEscalation.md, "Intensity shapes only the follow-ups: minimal drops them, persistent adds one, and high priority only keeps them for a high-priority reminder"; spec/assistant/reminderEscalation.md, "A quiet owner is chased one notch less"; spec/assistant/reminders.md, "A reminder is high priority only when the owner\'s message says so")', effect () => {
+it.effect(`Reminders and routines chase me only as hard as I asked: the first alert always comes, minimal drops follow-ups, a reminder's own persistent setting adds a nudge an hour after its last step, high priority comes only from my words, and a quiet owner is chased one notch less (spec/assistant/reminderEscalation.md, "Story: Chase me about my reminders only as hard as I asked"; spec/assistant/reminderEscalation.md, "A reminder's own intensity wins over the owner's, and an unset one is normal"; spec/assistant/reminderEscalation.md, "Intensity shapes only the follow-ups: minimal drops them, persistent adds one, and high priority only keeps them for a high-priority reminder"; spec/assistant/reminderEscalation.md, "A quiet owner is chased one notch less"; spec/assistant/reminders.md, "A reminder is high priority only when the owner's message says so")`, effect () => {
   const seen = ports()
   seen.answers.push(check({}), check({ important: true }))
   const roomId = "room-4" as UUID
@@ -409,7 +496,7 @@ it.effect('A goal checks in on its cadence, a dismissed check-in stays gone, an 
   }
 })
 
-it.effect('Review how my goals are going: one goal from its latest answer, or every active goal grouped for the week, a quiet goal needing attention, and my other plans when no goal is active, changing nothing (spec/assistant/goals.md, "Story: Review how my goals are going"; spec/assistant/goals.md, "A review reads one named goal\'s latest answer, or groups every active goal by how it is going, and changes nothing")', effect () => {
+it.effect(`Review how my goals are going: one goal from its latest answer, or every active goal grouped for the week, a quiet goal needing attention, and my other plans when no goal is active, changing nothing (spec/assistant/goals.md, "Story: Review how my goals are going"; spec/assistant/goals.md, "A review reads one named goal's latest answer, or groups every active goal by how it is going, and changes nothing")`, effect () => {
   const seen = ports()
   provide portsLayer(seen) {
     const nothing = try changeGoal({ op: "review" }, "w-1")
@@ -447,7 +534,7 @@ it.effect('Review how my goals are going: one goal from its latest answer, or ev
   }
 })
 
-it.effect('To-dos change once per request, by their text whatever its case or punctuation, never on a guess between two items or on a near miss, which is offered back instead, are renamed as asked, and take a duplicate or clear only on a reply that says yes and nowhere refuses (spec/assistant/todos.md, "Story: Keep my to-do list as I asked, once"; spec/assistant/todos.md, "A change by text applies only when exactly one item matches"; spec/assistant/todos.md, "An item\'s completion time is set exactly while it is completed"; spec/assistant/todos.md, "An item is added unless an open item already says the same, unless the owner confirms the duplicate"; spec/assistant/todos.md, "Clearing the list removes only the previewed items, and only after the owner confirms"; spec/assistant/todos.md, "A miss offers the items that share most of its words, and changes nothing")', effect () => {
+it.effect(`To-dos change once per request, by their text whatever its case or punctuation, never on a guess between two items or on a near miss, which is offered back instead, are renamed as asked, and take a duplicate or clear only on a reply that says yes and nowhere refuses (spec/assistant/todos.md, "Story: Keep my to-do list as I asked, once"; spec/assistant/todos.md, "A change by text applies only when exactly one item matches"; spec/assistant/todos.md, "An item's completion time is set exactly while it is completed"; spec/assistant/todos.md, "An item is added unless an open item already says the same, unless the owner confirms the duplicate"; spec/assistant/todos.md, "Clearing the list removes only the previewed items, and only after the owner confirms"; spec/assistant/todos.md, "A miss offers the items that share most of its words, and changes nothing")`, effect () => {
   const seen = ports()
   provide portsLayer(seen) {
     try changeTodos({ op: "create", content: "buy milk" }, heard("t1", "add buy milk"))
@@ -741,6 +828,7 @@ it.effect('Check-ins come at the times I chose: the morning one at eight until I
     seen.refusals = 1
     const refused = try setCheckinTimes({ night: "23:00" }, "s9")
     const cron = (expression: string, tz = "America/New_York") => ({ kind: "cron" as const, expression, tz })
+    try equal(replies.filter((reply) => reply.success).map((reply) => [reply.userFacingText, reply.verifiedUserFacing, (reply.effectReceipts ?? []).length]), [[undefined, undefined, 1], [undefined, undefined, 1], [undefined, undefined, 1], [undefined, undefined, 1]])
     try equal({
       first, replies: replies.map(outcomeOf).map(({ success, text, outcome }) => [success, success ? text : outcome]),
       afterDismissal, refused: [refused.success, refused.text, try checkinSchedules()],
@@ -763,7 +851,7 @@ it.effect('Check-ins come at the times I chose: the morning one at eight until I
   }
 })
 
-it.effect('Brief me on my morning, evening or week: the kind and days are the planner\'s reading of my words, a choice outside the lists counts as none, an unnamed brief follows my clock, a weekly one covers seven days, every source is told or said unchecked, and only the evening one recaps what I finished today (spec/assistant/checkin.md, "Story: Brief me on my morning, evening or week when I ask"; spec/assistant/checkin.md, "A brief is the kind the owner named, else the morning one before five in the evening and the evening one from then"; spec/assistant/todos.md, "An item\'s completion time is set exactly while it is completed")', effect () => {
+it.effect(`Brief me on my morning, evening or week: the kind and days are the planner's reading of my words, a choice outside the lists counts as none, an unnamed brief follows my clock, a weekly one covers seven days, every source is told or said unchecked, and only the evening one recaps what I finished today (spec/assistant/checkin.md, "Story: Brief me on my morning, evening or week when I ask"; spec/assistant/checkin.md, "A brief is the kind the owner named, else the morning one before five in the evening and the evening one from then"; spec/assistant/todos.md, "An item's completion time is set exactly while it is completed")`, effect () => {
   const seen = ports()
   seen.answers.push(check({}))
   const event = (title: string, startAt: number, more: object = {}) => ({ title, startAt, synced: false, metadataValid: true, providerEditedAt: undefined, providerCreatedAt: undefined, copyUpdatedAt: seen.now, ...more })
@@ -950,12 +1038,14 @@ effect function groundedReminder(operation: unknown, turn: DeviceTurn) {
   return result.kind === "Grounded" ? result.operation : result.code
 }
 
-it.effect('Propose a reminder or alarm on my phone only as I asked (spec/assistant/reminders.md, "Story: Propose a reminder or alarm on my phone only as I asked"; spec/assistant/reminders.md, "A phone reminder is proposed only when the assistant keeps no reminders here or the phone\'s reminder is selected"; spec/assistant/reminders.md, "A selected or named phone reminder is the one the owner gave, and a change to it is only proposed for the owner\'s review"; spec/assistant/reminders.md, "A new phone reminder is due when the owner\'s words say, counted from the turn\'s start for a relative time"; spec/assistant/timezone.md, "A phone reminder or Clock alarm uses the zone the phone reported for this turn")', effect () => {
+it.effect(`Propose a reminder or alarm on my phone only as I asked (spec/assistant/reminders.md, "Story: Propose a reminder or alarm on my phone only as I asked"; spec/assistant/reminders.md, "A phone reminder is proposed only when the assistant keeps no reminders here or the phone's reminder is selected"; spec/assistant/reminders.md, "A Clock handoff is proposed only when the agent keeps no Clock of its own"; spec/assistant/reminders.md, "A selected or named phone reminder is the one the owner gave, and a change to it is only proposed for the owner's review"; spec/assistant/reminders.md, "A new phone reminder is due when the owner's words say, counted from the turn's start for a relative time"; spec/assistant/timezone.md, "A phone reminder or Clock alarm uses the zone the phone reported for this turn")`, effect () => {
   const offered = (turn: DeviceTurn) => reminderProposalFamily.forms.filter((form) => form.offered(turn) && (form.now?.available(turn) ?? true)).map(({ schema }) => `${schema.properties?.type?.enum?.[0]}:${schema.properties?.action?.enum?.[0] ?? ""}`)
   const create = (schedule: object, title = "Call mom", body = "") => ({ type: "reminder_create", fields: { title, body, schedule } })
   const guessed = { at: 2_000_000_000_000, recurrence: null, dueAt: 2_000_000_000_000, alertMinutes: 0 }
   const listed = { kind: "reminder-source", id: "phone", revision: "a".repeat(64) }
   try equal<unknown>(offered(reminderTurn("remind me in 20 minutes to call mom", undefined)), ["clock_handoff:show", "clock_handoff:dismiss", "clock_handoff:set", "clock_handoff:snooze"])
+  const clockKept = { ...reminderTurn("wake me at 6:30", undefined), runtime: { actions: [{ name: "OWNER_REMINDERS" }, { name: "CLOCK_ALARM" }] } as unknown as IAgentRuntime }
+  try equal<unknown>(offered(clockKept), [])
   try equal<unknown>(try groundedReminder(create(guessed), reminderTurn("remind me in 20 minutes to call mom", undefined)), "REMINDER_RECORD_SOURCE_MISMATCH")
 
   const relative = reminderTurn("Remind me in 20 minutes to call mom", listed)
@@ -972,6 +1062,17 @@ it.effect('Propose a reminder or alarm on my phone only as I asked (spec/assista
   const renew = (words: string, observed: object = {}) => groundedReminder(create({ at: passport, recurrence: null, dueAt: passport + 600_000, alertMinutes: 10 }, "Renew passport"), reminderTurn(words, listed, observed))
   try equal<unknown>(try renew("Remind me on 2030-01-05 at 9am to renew my passport"),
     create({ at: Date.UTC(2030, 0, 5, 8) - 600_000, recurrence: null, dueAt: Date.UTC(2030, 0, 5, 8), alertMinutes: 10 }, "Renew passport"))
+  const explicitDate = reminderTurn("Remind me on 1-5 at 9am to renew my passport after tomorrow’s paperwork", listed, {}, Date.UTC(2030, 0, 1, 12))
+  const explicitDue = Date.UTC(2030, 0, 5, 8)
+  try equal<unknown>(try groundedReminder(create(guessed, "Renew passport"), explicitDate),
+    create({ at: explicitDue, recurrence: null, dueAt: explicitDue, alertMinutes: 0 }, "Renew passport"))
+  const laterAside = reminderTurn("Remind me tomorrow at 9am to renew my passport, I leave 3 days from tomorrow", listed, {}, Date.UTC(2030, 0, 7, 12))
+  try equal<unknown>(try groundedReminder(create(guessed, "Renew passport"), laterAside),
+    create({ at: Date.UTC(2030, 0, 8, 8), recurrence: null, dueAt: Date.UTC(2030, 0, 8, 8), alertMinutes: 0 }, "Renew passport"))
+  const laterSentence = reminderTurn("Remind me tomorrow at 9am to renew my passport. I leave 3 days from tomorrow.", listed, {}, Date.UTC(2030, 0, 7, 12))
+  const dottedMeridiem = reminderTurn("Remind me at 9 a.m. tomorrow to renew my passport, I leave 3 days from tomorrow", listed, {}, Date.UTC(2030, 0, 7, 12))
+  const tomorrowAtNine = create({ at: Date.UTC(2030, 0, 8, 8), recurrence: null, dueAt: Date.UTC(2030, 0, 8, 8), alertMinutes: 0 }, "Renew passport")
+  try equal<unknown>([try groundedReminder(create(guessed, "Renew passport"), laterSentence), try groundedReminder(create(guessed, "Renew passport"), dottedMeridiem)], [tomorrowAtNine, tomorrowAtNine])
   try equal<unknown>([try renew("Remind me on 2030-10-27 at 2:30am to renew my passport"), try renew("Remind me on 2030-01-05 at 9am to renew my passport", { timeZone: undefined })],
     ["REMINDER_LOCAL_TIME_AMBIGUOUS", "REMINDER_ZONE_UNAVAILABLE"])
 

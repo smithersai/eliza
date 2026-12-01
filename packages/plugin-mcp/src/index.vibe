@@ -92,14 +92,23 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function typeNames(node: SchemaNode): string[] {
+function unionBranches(node: SchemaNode): readonly SchemaNode[] | undefined {
+  if (node.type !== undefined) return undefined
   const branches = node.anyOf ?? node.oneOf
-  const named = node.type !== undefined
-    ? [node.type]
-    : Array.isArray(branches) && branches.length > 0 && branches.every((branch) => isSchemaNode(branch) && branch.type !== undefined)
-      ? branches.map((branch) => isSchemaNode(branch) ? branch.type : undefined)
-      : []
-  return named.flat().filter((name): name is string => typeof name === "string")
+  return Array.isArray(branches) && branches.length > 0 && branches.every(isSchemaNode) ? branches : undefined
+}
+
+function directTypeNames(node: SchemaNode): string[] | undefined {
+  if (typeof node.type === "string") return [node.type]
+  if (Array.isArray(node.type) && node.type.length > 0 && node.type.every((name): name is string => typeof name === "string")) return node.type
+  return undefined
+}
+
+function isTypedSchema(node: SchemaNode): boolean {
+  const direct = directTypeNames(node)
+  if (direct !== undefined) return direct.every((name) => name === "null" || VALUE_TYPES.some((type) => type === name))
+  const union = unionBranches(node)
+  return union !== undefined && union.every(isTypedSchema)
 }
 
 function anyValue(depth: number): ActionParameterSchema {
@@ -124,12 +133,27 @@ function declaredFacets(node: SchemaNode): ShapeFacet[] {
   ]
 }
 
-function parameterShape(node: unknown, depth: number): ActionParameterSchema {
+function parameterShape(node: unknown, depth: number, inUnion = false): ActionParameterSchema {
   if (!isSchemaNode(node)) return anyValue(depth)
-  const names = typeNames(node)
-  const typed = names.length > 0 && names.every((name) => name === "null" || VALUE_TYPES.some((type) => type === name))
+  const typed = isTypedSchema(node)
   const shape = projectShape(declaredFacets(node), typed, depth)
   if (shape.anyValue) return anyValue(depth)
+  const description = (depth > 0 || inUnion) && typeof node.description === "string" ? { description: node.description } : {}
+  const union = unionBranches(node)
+  if (union !== undefined) {
+    const branches: ActionParameterSchema[] = []
+    const pushBranch = (entry: ActionParameterSchema) => {
+      if (entry.type === "null" && entry.description === undefined && branches.some((existing) => existing.type === "null" && existing.description === undefined)) return
+      branches.push(entry)
+    }
+    for (const branch of union) {
+      const projected = parameterShape(branch, depth, true)
+      if (projected.anyOf !== undefined && projected.description === undefined) projected.anyOf.forEach(pushBranch)
+      else pushBranch(projected)
+    }
+    return branches.length === 1 ? { ...branches[0], ...description } : { anyOf: branches, ...description }
+  }
+  const names = directTypeNames(node) ?? []
   const has = (facet: ShapeFacet) => shape.facets.includes(facet)
   const branches: ActionParameterSchema[] = VALUE_TYPES.filter((type) => names.includes(type)).map((type) => {
     if (type === "object") {
@@ -148,21 +172,24 @@ function parameterShape(node: unknown, depth: number): ActionParameterSchema {
     return { type }
   })
   if (names.includes("null") || node.nullable === true) branches.push({ type: "null" })
-  const description = depth > 0 && typeof node.description === "string" ? { description: node.description } : {}
   return branches.length === 1 ? { ...branches[0], ...description } : { anyOf: branches, ...description }
 }
 
-function omitsConstraints(node: unknown): boolean {
+function omitsConstraints(node: unknown, depth: number): boolean {
+  if (node === false) return true
   if (!isSchemaNode(node)) return false
+  const shape = projectShape(declaredFacets(node), isTypedSchema(node), depth)
+  if (shape.anyValue) return Object.keys(node).some((keyword) => keyword !== "description" && keyword !== "title")
   return Object.entries(node).some(([keyword, value]) =>
     !WIRE_KEYWORDS.has(keyword) ||
-    (keyword === "properties" && isSchemaNode(value) && Object.values(value).some(omitsConstraints)) ||
-    ((keyword === "items" || keyword === "additionalProperties") && omitsConstraints(value)))
+    (keyword === "properties" && isSchemaNode(value) && Object.values(value).some((child) => omitsConstraints(child, depth + 1))) ||
+    (keyword === "items" && omitsConstraints(value, depth + 1)) ||
+    (keyword === "additionalProperties" && isSchemaNode(value) && omitsConstraints(value, depth + 1)))
 }
 
 function parameterDescription(node: unknown): string {
   const stated = isSchemaNode(node) && typeof node.description === "string" ? node.description : ""
-  if (!omitsConstraints(node)) return stated
+  if (!omitsConstraints(node, 0)) return stated
   const original = serialized(node)
   return original === undefined ? stated : `${stated} JSON schema: ${original}`.trim()
 }

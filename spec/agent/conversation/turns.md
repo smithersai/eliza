@@ -3,13 +3,13 @@
 One message in, one reply out. `POST /api/conversations/:id/messages`
 (Root) takes `{text, images?, channelType, metadata?, task?,
 clientMessageId?}` and answers `{text, agentName, messageId, userMessageId,
-actionResults: [{action, data}], taskChoices?, failureKind?, planAction?,
-retryAfterMs?}`. The boundary
+actionResults: [{action, data}], taskChoices?, failureKind?, cloudCode?,
+planAction?, retryAfterMs?, cutOffEffect?, action?}`. The boundary
 checks the body before this machine sees it: `channelType` is `DM` or
 `VOICE_DM`; images follow core's chat-upload limits; `metadata` is a JSON
-object of at most 64 KiB stored with the user message, of which only
-`observation` and `voiceUi` are decoded ([turn context](./turnContext.md))
-and no key grants anything; `clientMessageId` has at most 128 characters;
+object of at most 64 KiB stored with the user message, of which only the
+documented turn-context keys ([turn context](./turnContext.md)) and
+`replyToMessageId` are decoded and no key grants anything; `clientMessageId` has at most 128 characters;
 the optional header `X-ElizaOS-Client-Id` (`[A-Za-z0-9._-]{1,128}`) binds
 view interactions of this turn to one client; `task` goes to the tasks
 module. A conversation is its room ([conversations](./conversations.md)).
@@ -48,13 +48,15 @@ pure def lawAQuoteStaysWithThisConversation(sameRoom: bool, participant: bool, o
 ### A message is refused, joined, replayed or admitted by its key, its room and the backend
 
 A launch without a text backend answers 503 `INFERENCE_UNAVAILABLE` and
-stores nothing. A key whose turn is running joins it and waits; a key
-answered in this process within five minutes replays its reply even while
-the room is busy; a key seen with another body is 409
-`CHAT_IDEMPOTENCY_CONFLICT`. Otherwise a busy room is 429, so a 429 means
-the message was not taken. A stored key whose turn left no reply (it ended
-without one, or a restart cut it) is answered with an empty reply of kind
-`aborted`, written then, and never run again.
+stores nothing. A key whose turn is running joins it and waits, or answers
+409 `CHAT_IDEMPOTENCY_CONFLICT` on another body; a key answered in this
+process within five minutes replays its reply even while the room is busy,
+or answers 409 `CHAT_IDEMPOTENCY_CONFLICT` on another body. Otherwise a
+busy room is 429, so a 429 means the message was not taken; when the room
+is free, a stored key seen with another body is 409
+`CHAT_IDEMPOTENCY_CONFLICT`, and a stored key whose turn left no reply (it
+ended without one, or a restart cut it) is answered with an empty reply of
+kind `aborted`, written then, and never run again.
 
 ```quint
 import binding as B from "../models/binding"
@@ -260,6 +262,48 @@ pure def lawSpentCreditsCarriesTheCodeTheRefusalNamed(refused: B::FundsCode): bo
   cloudCodeOn(AccountFailed({ failure: B::InsufficientCredits }), refused) == B::fundsCodeName(refused)
 ```
 
+### A rate-limited reply stores who set the limit, and every other reply stores none
+
+A turn ended `limit_reached` by a model refusal that names who set the limit
+(the [binding](../models/binding.md)'s `provider` or `cloud`) stores it with
+the reply as `limitOrigin`, so the stored conversation tells a limit of
+Cloud's own from the model provider's. Every other reply stores none: an
+answer, another kind, and a limit the binding enforced from a refusal in
+an earlier turn. The origin is never part of the reply's text.
+
+```quint
+pure def limitOriginOn(storedKind: str, origin: B::LimitOrigin): str =
+  if (storedKind == B::failureName(B::LimitReached({ retryAt: 0 }))) B::limitOriginName(origin) else ""
+pure val storedKindValues = Set("", "limit_reached", "provider_issue", "aborted")
+pure val originValues = Set(B::NoLimitOrigin, B::ProviderSetLimit, B::CloudSetLimit)
+pure def lawOnlyARateLimitedReplyStoresAnOrigin(storedKind: str, origin: B::LimitOrigin): bool =
+  limitOriginOn(storedKind, origin) != "" implies storedKind == "limit_reached"
+pure def lawARateLimitedReplyKeepsTheOriginTheRefusalNamed(origin: B::LimitOrigin): bool =
+  limitOriginOn("limit_reached", origin) == B::limitOriginName(origin)
+```
+
+### A re-send the binding refuses for the limit its turn met keeps who set that limit
+
+When a turn's model call is rate limited and the turn re-sends it once, the
+binding may refuse the re-send while the limit is still in force. The turn
+keeps the first refusal's origin only when the binding identifies that same
+call as the source of the hold. A different hold or a new refusal with no
+origin leaves it unset. A re-send that names its own origin keeps it.
+
+```quint
+pure def originAfterResend(met: B::LimitOrigin, again: B::LimitOrigin, sameHold: bool): B::LimitOrigin =
+  if (again == B::NoLimitOrigin and sameHold) met else again
+pure val metValues = Set(B::NoLimitOrigin, B::ProviderSetLimit, B::CloudSetLimit)
+pure val againValues = Set(B::NoLimitOrigin, B::ProviderSetLimit, B::CloudSetLimit)
+pure val sameHoldValues = Set(false, true)
+pure def lawAHeldResendKeepsTheOriginTheTurnMet(met: B::LimitOrigin): bool =
+  originAfterResend(met, B::NoLimitOrigin, true) == met
+pure def lawADifferentHoldOrFreshRefusalKeepsItsOwnOrigin(met: B::LimitOrigin, again: B::LimitOrigin): bool =
+  originAfterResend(met, again, false) == again
+pure def lawANamedResendKeepsItsOwnOrigin(met: B::LimitOrigin, again: B::LimitOrigin, sameHold: bool): bool =
+  again != B::NoLimitOrigin implies originAfterResend(met, again, sameHold) == again
+```
+
 ### A turn that failed before any reply, for no cause the binding named, is stored as a provider issue
 
 A turn that fails without being stopped stores what it wrote with the
@@ -315,7 +359,8 @@ An `aborted` reply stores `abortCause`, a code naming what ended its turn,
 so a stopped reply can be told from a dropped one afterwards: `stop` for a
 Stop, `client_left` when the client that sent or streams the turn left,
 `runtime` when the runtime ended the turn's work without either, and
-`restart` for a turn a restart cut. Whichever reached the turn first names
+`restart` for a stored unanswered turn recovered without a reply (such as
+after a restart or ending without writing a reply). Whichever reached the turn first names
 it. A Stop's reason is stored with it as `stopReason` when the reason is a
 code: a letter, then at most 63 letters, digits, `_`, `-`, `.` or `:`. A
 `timeout` and every other kind store no cause. The cause is never part of

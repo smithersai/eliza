@@ -5,10 +5,12 @@ The host profile's `agent` entry (`spec/os/build/androidHost.md`) names three
 consumer files, which the build copies to `assets/agent/host.json`,
 `assets/agent/character.json` and `assets/agent/policy.json` and declares the
 consumer's service subclass with `foregroundServiceType="specialUse"` and
-`FOREGROUND_SERVICE_SPECIAL_USE`. At each start the service reads the three
-files, decides here whether they are admitted, and writes the agent's launch
-document (`spec/agent/host/launch.md`, imported as `Launch`), which owns every
-launch field and its meaning; os adds only its service fields.
+`FOREGROUND_SERVICE_SPECIAL_USE`; the build refuses files this spec does not
+admit, so none ships that the service would refuse. At each start the service
+reads the three files, decides here whether they are admitted, and writes the
+agent's launch document (`spec/agent/host/launch.md`, imported as `Launch`),
+which owns every launch field and its meaning; os adds only its service
+fields.
 
 The host file holds os's own fields, `service` (the subclass's class name),
 `notification {channel, title, text, failure {channel, title, text}}` and
@@ -18,7 +20,8 @@ fields), `embeddings` and `embeddingDimensions`, `persistMemory`,
 `callerRole`, `views`, `timeZone`, `hostContextRevision`, `privacy`,
 `google`, `retention` and `environment`. The service forwards
 `hostContextRevision` as a positive safe integer when the host file
-provides it. There is no separate `cloud {…}` record. The character file is
+provides it. A host file without `timeZone` launches with the device's zone
+at that start. There is no separate `cloud {…}` record. The character file is
 `Launch`'s character and the policy file its `policy` (`actions.allowed`,
 `plugins.load`, optional `plugins.product`); a deny list or a refused-action
 list is not part of it. Reading the assets, JSON decoding, the class-name and
@@ -114,8 +117,9 @@ signed-in account (the cloud backend) needs the account of the active device
 key (`../signIn/credential.md`); an expired key, a sign-out or
 a key whose sign-in answer named no user or organization withholds the
 launch as `Credential`. The service reports `Failed(Config)` or
-`Failed(Credential)` and spawns nothing; an own-key or keyless launch needs
-no signed-in account.
+`Failed(Credential)` and spawns nothing; for this configuration check, an
+own-key or keyless launch needs no signed-in account (while `lifecycle.md`
+still requires a held key before spawning).
 
 ```quint
 type AgentLaunch = { document: Launch::LaunchDocument, worker: RP::LaunchWorker }
@@ -229,6 +233,41 @@ pure def lawOwnKeyLaunchIsFramedWithTheProviderKeyOrNone(d: AgentData, cred: C::
     implies framedKey(d, cred, providerVersion) == (if (providerVersion >= 1) ProviderKey({ version: providerVersion }) else NoFramedKey)
 }
 pure val providerVersionValues = Set(0, 1, 2)
+```
+
+### Only a cloud launch is handed the mail broker, by its address and a bearer for that launch, never a credential
+
+When the consumer has registered the device's mail broker
+([cloud requests](../signIn/cloudRequests.md)) and it opens for the launch's
+account, a cloud launch's process environment names the broker's loopback
+endpoint as `ELIZA_MANAGED_GMAIL_READ_BROKER` and a bearer made for this
+launch as `ELIZA_MANAGED_GMAIL_READ_BROKER_TOKEN`. The launch document never
+names either. An own-key or keyless launch, or a broker that is not
+registered or could not open, is handed none, and the agent then reads mail
+as it would without a device; no earlier launch's bearer is admitted from
+then on. The broker opens for a launch only once the live service goes on
+to spawn it, and that launch's bearer is refused if the spawn fails, once
+its agent exits, and when the service stops. A launch is named only a
+broker that the consumer has registered and that has not been closed: a
+closed broker opens for no launch. When the consumer registers another
+broker, one that no launch holds is closed at once; one a launch holds
+keeps serving that launch until its bearer is refused and is closed then,
+so the agent never names a port that its broker no longer serves. A
+starting or running agent is then restarted so that its next launch is
+handed the new broker, and a stopping agent's exit decides what follows
+as before ([lifecycle](./lifecycle.md)). The bearer admits only the
+broker's reads for that account; the device key, the account session and
+the lease stay in the app. Source: the old line's
+`native-managed-google-host.ts`, which published the broker the same way.
+
+```quint
+type BrokerHandoff = BrokerNamed | NoBroker
+pure def brokerHandoff(d: AgentData, brokerOpen: bool): BrokerHandoff =
+  if (needsAccount(d.host.launch.backend) and brokerOpen) BrokerNamed else NoBroker
+pure val brokerOpenValues = Set(true, false)
+pure def lawOnlyACloudLaunchIsHandedTheBroker(d: AgentData, brokerOpen: bool): bool =
+  (brokerHandoff(d, brokerOpen) == BrokerNamed) implies needsAccount(d.host.launch.backend)
+pure def lawABrokerThatDidNotOpenIsHandedToNoLaunch(d: AgentData): bool = brokerHandoff(d, false) == NoBroker
 ```
 
 ### A ready launch is admitted unless its backend needs a fitting credential and the frame lacks one

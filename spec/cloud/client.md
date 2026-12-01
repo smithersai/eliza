@@ -48,9 +48,10 @@ pure def lawAPathIsRefused(u: BaseUrl): bool = u.hasPath implies not(originAccep
 
 ### Every call reads the credential when it is sent
 
-The client holds a getter, not a credential. Each call reads it once, just
-before sending, and sends `Authorization: Bearer <credential>`; a credential
-that os replaced is sent on the next call by the same client.
+The client reads its credential getter once just before sending each call.
+It sends `Authorization: Bearer <credential>` when the getter returns a
+nonempty credential and omits the header otherwise. The next call from the
+same client uses any replacement credential.
 
 ```quint
 type HttpMethod = Get | Post | Patch | Delete
@@ -103,9 +104,11 @@ and confirmation use a signed session. Their handlers apply the
 or a recent step-up for later changes. A sign-in
 route marked `Public` carries its proof in the body (code, verifier,
 challenge or refresh token, or a device lease's refresh as its bearer).
-`Mail` is Google mail and calendar: it admits a session or the tablet's
-device lease and refuses the device key, so the native shell sends it with
-the lease's access token. `SessionFamily` is logout: the handler checks
+`Mail` covers Google mail and calendar read, status, and account routes: it
+admits a session or the tablet's device lease and refuses the device key, so
+the native shell sends it with the lease's access token (Google write routes,
+and reading a mail operation's state, require `Session`, while native connect
+and inbox arrival use `KeyOrSession`). `SessionFamily` is logout: the handler checks
 the presented access or refresh digest for the family it will end. The
 speech socket carries the session token in its `hello`. Routes the cloud
 calls itself, provider callbacks, the payment
@@ -161,7 +164,7 @@ pure val signInRoutes: List[DeviceRoute] = List(
   route(Post, api(List("app-auth", "mobile", "lease")), Public),
   route(Delete, api(List("app-auth", "mobile", "lease")), Public),
   route(Post, api(List("app-auth", "mobile", "renew")), Public),
-  route(Delete, api(List("api-keys", "current")), KeyOrSession))
+  keyed(Delete, api(List("api-keys", "current")), Set(renewedCredential)))
 pure val billingRoutes: List[DeviceRoute] = List(
   route(Get, api(List("subscriptions", "plans")), Public),
   route(Get, api(List("subscription", "entitlement-keys")), Public),
@@ -188,10 +191,10 @@ pure val billingRoutes: List[DeviceRoute] = List(
   route(Get, apiWith(List("billing", "invoices"), List(Param({ name: "invoiceId" }))), KeyOrSession))
 pure val serviceRoutes: List[DeviceRoute] = List(
   route(Get, api(List("models")), KeyOrSession),
+  route(Post, api(List("decisions")), KeyOrSession),
   keyed(Post, api(List("chat", "completions")), Set(idempotencyKey)),
   route(Post, api(List("voice", "tts")), KeyOrSession),
   route(Post, api(List("voice", "stt")), KeyOrSession),
-  route(Post, api(List("voice", "speech", "consent")), KeyOrSession),
   route(Post, api(List("voice", "speech", "session")), KeyOrSession),
   route(Get, api(List("voice", "speech", "ws")), Public),
   route(Post, apiWith(List("voice", "speech", "session"), List(Param({ name: "sessionId" }), Literal({ text: "revoke" }))), KeyOrSession),
@@ -214,6 +217,7 @@ pure val googleRoutes: List[DeviceRoute] = List(
   route(Get, google(List("gmail", "read")), Mail),
   route(Get, google(List("gmail", "inbox-v1", "arrival")), KeyOrSession),
   route(Get, google(List("gmail", "inbox-v1", "capabilities")), Mail),
+  route(Get, google(List("gmail", "inbox-v1", "history")), Mail),
   route(Get, google(List("gmail", "inbox-v1", "thread")), Mail),
   route(Get, google(List("gmail", "inbox-v1", "attachment")), Mail),
   route(Get, google(List("gmail", "inbox-v1", "drafts")), Mail),
@@ -285,7 +289,7 @@ retryAt?, resetsAt?, reason?}`) and passes its code, reason and times
 (epoch milliseconds, `0` when absent; a `Retry-After` header gives `retryAt`
 when the body has none). A body that is not a refusal body is read as the
 default code of its status. A failure before any answer is
-`CloudNetwork`. The variants are those of the agent's model binding, plus
+`CloudNetwork`, carrying what the fetch rejected with. The variants are those of the agent's model binding, plus
 the credential reason and `CloudRefused` for a refusal that needs the
 request or the person to change. Every `401` is `CloudCredentialInvalid`
 with its credential reason; reading an error never stores or clears a
@@ -357,20 +361,29 @@ pure def lawRefreshLeadsExpiry(untilExpiry: Millis): bool =
 
 ### An account is usable when it is active, funded and its lane is open
 
-The device reads the billing snapshot (`GET /api/v1/billing/limits`) as this
-view. The account is usable for inference when it is Active, its inference
-funding lane (`./shared/metering`) is not refused and its allowance plus its balance is above zero. A
-free plan with credits is billed per request; a paid plan from a
-subscription or a grant shows its key, with a warning while payment is
-late; a free plan with no credits needs a plan. An unread or unreadable
-snapshot admits nothing yet.
+The device reads the billing snapshot (`GET /api/v1/billing/limits`). The
+account is usable for inference when it is active and its inference lane
+(`./shared/metering`) is valid for inference and funds a 1 µUSD quote.
+The optional `complimentaryCompute` approval and `sponsoredInference: true`
+each select the sponsored inference lane. Speech sponsorship funds speech
+only.
+
+The view reports billing plan admission separately. A free plan uses credits
+for account-funded requests and reports `NeedsPlan` when the credit balance
+is zero or less. A paid subscription or grant shows its plan key, with a
+warning when subscription payment is late. An active account with
+complimentary approval can use inference even when its billing plan
+admission is `NeedsPlan`. Until a readable snapshot arrives, billing plan
+admission is unknown and the view does not report usable inference.
 
 ```quint
 type PlanSource = FromSubscription | FromGrant | FromFree
 type SnapshotView = { accountStatus: A::AccountStatus, balance: Micros, planKey: P::PlanKey, source: PlanSource, subscription: Sub::SubscriptionStatus, allowanceAvailable: Micros, inference: M::FundingLane, observedAt: Millis }
 type PlanView = PlanChecking | PlanUnavailable | PlanOnCredits | PlanPaid({ planKey: P::PlanKey, warning: bool }) | PlanNone
 type PlanAdmission = Admit | AdmitWithWarning | NeedsPlan | AdmissionUnknown
-pure def accountUsable(s: SnapshotView): bool = s.accountStatus == A::Active and s.inference != M::Refused and s.allowanceAvailable + s.balance > 0
+pure def accountUsable(s: SnapshotView): bool =
+  s.accountStatus == A::Active and M::sponsorshipFits(s.inference, MeteredInference) and
+    M::fundable(s.inference, 1, s.allowanceAvailable, s.balance)
 pure def paymentLate(subscription: Sub::SubscriptionStatus): bool = Set(Sub::Dunning, Sub::PastDue, Sub::Unpaid).contains(subscription)
 pure def planFromSnapshot(s: SnapshotView): PlanView =
   if (s.source == FromFree) (if (s.balance > 0) PlanOnCredits else PlanNone)
@@ -387,11 +400,50 @@ pure val sValues = Set(
   { accountStatus: A::Active, balance: 5, planKey: P::Free, source: FromFree, subscription: Sub::NoSubscription, allowanceAvailable: 0, inference: M::CreditsOnly, observedAt: 1 },
   { accountStatus: A::Active, balance: 0, planKey: P::PlusMonthly, source: FromSubscription, subscription: Sub::PastDue, allowanceAvailable: 10, inference: M::AllowanceThenCredits, observedAt: 1 },
   { accountStatus: A::Deleting, balance: 9, planKey: P::ProMonthly, source: FromGrant, subscription: Sub::NoSubscription, allowanceAvailable: 10, inference: M::AllowanceThenCredits, observedAt: 1 },
-  { accountStatus: A::Active, balance: 9, planKey: P::Free, source: FromFree, subscription: Sub::NoSubscription, allowanceAvailable: 0, inference: M::Refused, observedAt: 1 })
+  { accountStatus: A::Active, balance: 9, planKey: P::Free, source: FromFree, subscription: Sub::NoSubscription, allowanceAvailable: 0, inference: M::Refused, observedAt: 1 },
+  { accountStatus: A::Active, balance: 0, planKey: P::ProMonthly, source: FromGrant, subscription: Sub::NoSubscription, allowanceAvailable: 0, inference: M::SponsoredInference, observedAt: 1 },
+  { accountStatus: A::Active, balance: 0, planKey: P::Free, source: FromFree, subscription: Sub::NoSubscription, allowanceAvailable: 0, inference: M::SponsoredSpeech, observedAt: 1 })
 pure val vValues = Set(PlanChecking, PlanUnavailable, PlanOnCredits, PlanPaid({ planKey: P::PlusMonthly, warning: true }), PlanPaid({ planKey: P::ProMonthly, warning: false }), PlanNone)
-pure def lawAnUnfundedAccountIsNotUsable(s: SnapshotView): bool = s.allowanceAvailable + s.balance <= 0 implies not(accountUsable(s))
+pure def lawAnUnfundedAccountIsNotUsable(s: SnapshotView): bool =
+  (s.inference != M::SponsoredInference and s.allowanceAvailable + s.balance <= 0) implies not(accountUsable(s))
+pure def lawSponsorshipAdmitsAnActiveAccountWithAnEmptyWallet(s: SnapshotView): bool =
+  (s.accountStatus == A::Active and s.inference == M::SponsoredInference and s.allowanceAvailable == 0 and s.balance == 0) implies accountUsable(s)
+pure def lawSpeechSponsorshipDoesNotFundInference(s: SnapshotView): bool =
+  s.inference == M::SponsoredSpeech implies not(accountUsable(s))
 pure def lawOnlyAnActiveAccountIsUsable(s: SnapshotView): bool = accountUsable(s) implies s.accountStatus == A::Active
 pure def lawNoPlanAndNoCreditsNeedsAPlan(s: SnapshotView): bool =
   (s.source == FromFree and s.balance <= 0) implies planAdmission(planFromSnapshot(s)) == NeedsPlan
 pure def lawUnknownAdmitsNothing(v: PlanView): bool = (v == PlanChecking or v == PlanUnavailable) implies planAdmission(v) == AdmissionUnknown
+```
+
+### A balance shows only from a snapshot under five minutes old, and a grant has ended once revoked or past its end
+
+The device shows the snapshot's balance only when the snapshot was observed
+at most five minutes before now and at most one minute after it; otherwise
+the balance is unavailable. A shown balance above zero is funded, else zero.
+A grant in a snapshot has ended when it is revoked or its end is at or
+before the later of the snapshot's time and now. A redeem answer whose grant has ended at the time it is read
+is an ended grant, not a redemption.
+
+```quint
+type CreditView = CreditFunded({ usdMicros: Micros }) | CreditZero | CreditUnavailable
+type GrantTerm = { revoked: bool, bounded: bool, until: Millis }
+pure val creditMaxAge: Millis = 5 * millisPerMinute
+pure val snapshotSkew: Millis = millisPerMinute
+pure def creditOf(balance: Micros, observedAt: Millis, now: Millis): CreditView =
+  if (observedAt > now + snapshotSkew or now - observedAt > creditMaxAge) CreditUnavailable
+  else if (balance > 0) CreditFunded({ usdMicros: balance })
+  else CreditZero
+pure def grantEndedAt(g: GrantTerm, at: Millis): bool = g.revoked or (g.bounded and g.until <= at)
+pure def grantEndedInSnapshot(g: GrantTerm, observedAt: Millis, now: Millis): bool = grantEndedAt(g, if (observedAt > now) observedAt else now)
+pure val balanceValues = Set(-1, 0, 7)
+pure val observedAtValues = Set(0, 299999, 300001, 360001)
+pure val nowValues = Set(0, 300000, 300002, 600002)
+pure val gValues = Set({ revoked: true, bounded: false, until: 0 }, { revoked: false, bounded: false, until: 0 }, { revoked: false, bounded: true, until: 300000 })
+pure def lawAStaleBalanceIsUnavailable(balance: Micros, observedAt: Millis, now: Millis): bool =
+  now - observedAt > creditMaxAge implies creditOf(balance, observedAt, now) == CreditUnavailable
+pure def lawARecentBalanceIsShown(balance: Micros, observedAt: Millis, now: Millis): bool =
+  (observedAt <= now and now - observedAt <= creditMaxAge) implies creditOf(balance, observedAt, now) != CreditUnavailable
+pure def lawAGrantEndedNowHasEndedInTheSnapshot(g: GrantTerm, observedAt: Millis, now: Millis): bool =
+  grantEndedAt(g, now) implies grantEndedInSnapshot(g, observedAt, now)
 ```

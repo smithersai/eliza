@@ -5,7 +5,7 @@ import {
 } from "../../gen/cloud__identity__codeChallenges.effect.vibe"
 import type { FirstFactorOutcome } from "../../gen/cloud__identity__secondFactor.effect.vibe"
 import { refused, Refused, type Refusal } from "../http/refusal.vibe"
-import { json, jsonBody, type Route, type RouteContext, type Sweep } from "../http/routes.vibe"
+import { json, sessionReply, jsonBody, type Route, type RouteContext, type Sweep } from "../http/routes.vibe"
 import { Deployment } from "@elizaos/cloud"
 import { deliverMail } from "../providers/mail.vibe"
 import { deliverSms } from "../providers/sms.vibe"
@@ -206,7 +206,14 @@ effect function attempt<A, E, R>(tx: Tx, request: VerifyRequest, digest: string,
     const failed = try step(tx, key, verifying("SessionStarts"), request.now)
     return refusedBy(verifyRefusal(failed.state))
   }
-  const finished = try finish(tx, probe.state)
+  const finished = finish(tx, probe.state) catch effect (failure) => match (failure) {
+    when Refused: failure;
+    default: throw failure;
+  }
+  if (finished instanceof Refused) {
+    try step(tx, key, verifying("SessionStarts"), request.now)
+    return refusedBy(finished.refusal)
+  }
   try step(tx, key, verifying(finished.factorOutcome), request.now)
   return { kind: "done", value: finished.value } as const
 }
@@ -270,7 +277,7 @@ export const routes: ReadonlyArray<Route> = [
     maxBodyBytes: 4096,
     handler: (context) => effect {
       const body = try jsonBody(context, EmailVerify)
-      return json(try signIn({ method: "EmailSignIn", purpose: signInCode, destination: body.email.toLowerCase(), code: body.code, clientId: body.clientId, codeVerifier: body.codeVerifier, address: clientAddress(context), now: context.now }))
+      return sessionReply(context, try signIn({ method: "EmailSignIn", purpose: signInCode, destination: body.email.toLowerCase(), code: body.code, clientId: body.clientId, codeVerifier: body.codeVerifier, address: clientAddress(context), now: context.now }))
     }
   },
   {
@@ -290,7 +297,7 @@ export const routes: ReadonlyArray<Route> = [
     maxBodyBytes: 4096,
     handler: (context) => effect {
       const body = try jsonBody(context, PhoneVerify)
-      return json(try signIn({ method: "PhoneSignIn", purpose: signInCode, destination: body.phone, code: body.code, clientId: body.clientId, codeVerifier: body.codeVerifier, address: clientAddress(context), now: context.now }))
+      return sessionReply(context, try signIn({ method: "PhoneSignIn", purpose: signInCode, destination: body.phone, code: body.code, clientId: body.clientId, codeVerifier: body.codeVerifier, address: clientAddress(context), now: context.now }))
     }
   }
 ]

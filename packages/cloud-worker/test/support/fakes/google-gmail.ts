@@ -78,7 +78,7 @@ function headerList(received: ReadonlyArray<{ readonly name: string; readonly va
 function payload(message: ReadableMessage, format: string, only: ReadonlyArray<string> | undefined) {
   const parsed = message.raw === undefined ? undefined : rawParts(message.raw);
   const headers = headerList(message.received ?? [], message.headers ?? parsed?.headers ?? {}, format === "metadata" ? only : undefined);
-  if (format === "metadata") return { mimeType: "multipart/mixed", headers };
+  if (format === "metadata") return { mimeType: (message.attachments ?? []).length > 0 ? "multipart/mixed" : "multipart/alternative", headers };
   if (message.mimePayload !== undefined) return { ...message.mimePayload, headers };
   const text = message.bodyText ?? parsed?.body;
   const bodies = [
@@ -152,8 +152,10 @@ function answer(mailbox: ReadableMailbox, request: FakeRequest, rest: string): F
     return { status: 200, body: { id: threadPath[1], historyId, messages: messages.map((message) => shown(message, format)) } };
   }
   if (rest === "/drafts") {
-    const listed = page([...mailbox.drafts.keys()], query);
-    return { status: 200, body: { drafts: listed.rows.map((id) => ({ id })), ...(listed.nextPageToken === undefined ? {} : { nextPageToken: listed.nextPageToken }) } };
+    const wanted = query.get("q");
+    const drafts = [...mailbox.drafts.values()].filter(({ raw }) => wanted === null || wanted === `rfc822msgid:${rawParts(raw).headers["Message-ID"]?.replace(/^<|>$/g, "")}`);
+    const listed = page(drafts, query);
+    return { status: 200, body: { drafts: listed.rows.map(({ id, messageId }) => ({ id, message: { id: messageId } })), ...(listed.nextPageToken === undefined ? {} : { nextPageToken: listed.nextPageToken }) } };
   }
   const draftPath = /^\/drafts\/([A-Za-z0-9_-]+)$/.exec(rest);
   if (draftPath !== null) {

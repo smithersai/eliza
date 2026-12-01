@@ -10,13 +10,13 @@ module node {
 
   export interface Sent { readonly method: string; readonly url: string; readonly body: string }
 
-  export function githubApi(answers: Readonly<Record<string, unknown>>) {
+  export function githubApi(answers: Readonly<Record<string, unknown>>, successStatus = 200) {
     const sent: Sent[] = []
     const client = HttpClient.make((request, url) => {
       const body = request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
       sent.push({ method: request.method, url: url.href, body })
       const answer = answers[`${request.method} ${url.pathname}`]
-      return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(answer ?? { message: "Not Found" }), { status: answer === undefined ? 404 : 200 })))
+      return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(JSON.stringify(answer ?? { message: "Not Found" }), { status: answer === undefined ? 404 : successStatus })))
     })
     return { sent, layer: Layer.succeed(HttpClient.HttpClient, client) }
   }
@@ -68,5 +68,72 @@ describe("Review the exact GitHub operation before it changes a repository (spec
       applied: { success: true, text: "GitHub confirmed the operation. https://github.com/octo/projects/pull/42#pullrequestreview-9001" },
       sent: [{ method: "POST", url: "https://api.github.com/repos/octo/projects/pulls/42/reviews", body: { event: "REQUEST_CHANGES", body: "Please add tests." } }],
     }))
+  })
+
+  it.effect("An assignment reports the requested assignees missing from GitHub's receipt (spec/github/index.md, \"A GitHub completion applies only to the dispatched request and uses the provider's receipt\")", () => effect {
+    const assignees = ["ALICE", "Bob"]
+    const api = try Effect.try(() => githubApi({
+      "POST /repos/octo/projects/issues/42/assignees": { id: 9002, number: 42, assignees: [{ login: "alice" }, { login: "existing" }] },
+    }, 201))
+    const runtime = ownerRuntime()
+    const assignment = { parameters: { action: "issue_assign", repo: "octo/projects", number: 42, assignees } }
+    const preview = try run(runtime, turn("00000000-0000-4000-8000-000000000030", "assign Alice and Bob to issue 42"), assignment, api.layer)
+    const result = try run(runtime, turn("00000000-0000-4000-8000-000000000031", "yes"), assignment, api.layer)
+    try Effect.try(() => assert.deepStrictEqual({ preview: preview.data, result: { ...outcome(result), data: result.data }, sent: api.sent.map(entry => ({ method: entry.method, url: entry.url, body: JSON.parse(entry.body) })) }, {
+      preview: { status: "pending" },
+      result: { success: false, text: "GitHub did not assign Bob to #42.", data: { receiptId: 9002, notApplied: { assignees: ["Bob"] } } },
+      sent: [{ method: "POST", url: "https://api.github.com/repos/octo/projects/issues/42/assignees", body: { assignees } }],
+    }))
+  })
+
+  it.effect("Labeling and issue creation report only labels and assignees omitted from GitHub's case-normalized receipt (spec/github/index.md, \"A GitHub completion applies only to the dispatched request and uses the provider's receipt\")", () => effect {
+    const requestedLabels = ["BUG", "security"]
+    const api = try Effect.try(() => githubApi({
+      "POST /repos/octo/projects/issues/42/labels": [{ id: 501, name: "bug" }, { id: 502, name: "triage" }],
+      "POST /repos/octo/projects/issues": {
+        id: 9003,
+        number: 99,
+        html_url: "https://github.com/octo/projects/issues/99",
+        labels: [{ name: "bug" }],
+        assignees: [{ login: "alice" }],
+      },
+    }))
+    const runtime = ownerRuntime()
+    const partialLabel = { parameters: { action: "issue_label", repo: "octo/projects", number: 42, labels: requestedLabels } }
+    try run(runtime, turn("00000000-0000-4000-8000-000000000040", "label issue 42"), partialLabel, api.layer)
+    const labelResult = try run(runtime, turn("00000000-0000-4000-8000-000000000041", "yes"), partialLabel, api.layer)
+
+    const fullLabel = { parameters: { action: "issue_label", repo: "octo/projects", number: 42, labels: ["BUG", "Triage"] } }
+    try run(runtime, turn("00000000-0000-4000-8000-000000000042", "label issue 42 fully"), fullLabel, api.layer)
+    const fullLabelResult = try run(runtime, turn("00000000-0000-4000-8000-000000000043", "yes"), fullLabel, api.layer)
+
+    const creation = { parameters: { action: "issue_create", repo: "octo/projects", title: "Track release", labels: requestedLabels, assignees: ["ALICE", "Bob"] } }
+    try run(runtime, turn("00000000-0000-4000-8000-000000000044", "open release issue"), creation, api.layer)
+    const createResult = try run(runtime, turn("00000000-0000-4000-8000-000000000045", "yes"), creation, api.layer)
+
+    try Effect.try(() => assert.deepStrictEqual(
+      {
+        partial: { ...outcome(labelResult), data: labelResult.data },
+        full: { ...outcome(fullLabelResult), data: fullLabelResult.data },
+        created: { ...outcome(createResult), data: createResult.data },
+      },
+      {
+        partial: {
+          success: false,
+          text: "GitHub did not apply security to #42.",
+          data: { receiptId: 501, labels: ["bug", "triage"], notApplied: { labels: ["security"] } },
+        },
+        full: {
+          success: true,
+          text: "Updated labels on #42.",
+          data: { labels: ["bug", "triage"] },
+        },
+        created: {
+          success: true,
+          text: "GitHub confirmed the operation for #99. https://github.com/octo/projects/issues/99",
+          data: { receiptId: 9003, notApplied: { labels: ["security"], assignees: ["Bob"] } },
+        },
+      },
+    ))
   })
 })

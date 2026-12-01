@@ -2,7 +2,7 @@
 
 The owner's mail, read through the grant of [the connection](./connection.md)
 (develop `agent-google-connector/{gmail.ts,inbox-provider.ts}`). Routes, by
-device key or session, `side` only `owner`, grant chosen by `connection`'s
+`Mail` session or device lease, `side` only `owner`, grant chosen by `connection`'s
 selection rule: `GET /api/v1/eliza/google/gmail/{triage,search,read}` and
 `GET …/gmail/inbox-v1/{capabilities,thread,attachment,drafts,draft}`. This
 library decides what a read may answer; the shell calls Google and renders
@@ -112,6 +112,20 @@ pure def lawAScoreIsWithinItsRange(signals: TriageSignals): bool =
   triageScore(signals) >= 0 and triageScore(signals) <= 110 and (triageReasons(signals) == List() implies triageScore(signals) == 0)
 ```
 
+### A message row hints at attachments from the outer MIME part
+
+A message row carries `hasAttachments` when the outer Gmail part is
+`multipart/mixed` or names a file. The MIME type comes from the part
+or, if absent, its already requested `Content-Type` metadata header.
+Listing continues to read metadata only. The row hint is approximate.
+Opening the message reads its exact attachment descriptors.
+
+```quint
+pure def attachmentHint(mixedOuter: bool, namedFile: bool): bool = mixedOuter or namedFile
+pure def lawNoOuterHintHasNoPaperclip(mixedOuter: bool, namedFile: bool): bool =
+  (not(mixedOuter) and not(namedFile)) implies not(attachmentHint(mixedOuter, namedFile))
+```
+
 ### A search page names the mailbox revision read before it was listed and never continues at the token it was asked with
 
 The query is non-blank and a page token is 1 to 4,096 characters. The shell
@@ -179,6 +193,24 @@ pure def lawAServedMessageIsWhole(got: MessageFetch): bool = { val result = read
   | MessageServed(m) => got.sameMessage and got.grantUnchanged and got.textBytes <= mailMaxBytes and (m.html == HtmlAvailable implies (got.htmlBytes > 0 and got.htmlBytes <= htmlMaxBytes))
   | ReadRefused(r) => wellFormed(r.refusal) and not(retryableOf(r.refusal))
 } }
+```
+
+### Reading a message reports the Reply-To mailbox when one was set
+
+The reply address is separate from the sender displayed on the message.
+The full message and its thread page omit the address when there is no
+Reply-To header, return the single address when the composer accepts it,
+and return null when the header cannot be used to reply.
+
+```quint
+type ReplyAddress = NoReplyOverride | ReplyOverrideUnavailable | ReplyOverride
+pure def replyAddressOf(headerCount: int, usableMailbox: bool): ReplyAddress =
+  if (headerCount <= 0) NoReplyOverride
+  else if (headerCount == 1 and usableMailbox) ReplyOverride
+  else ReplyOverrideUnavailable
+pure val headerCountValues = Set(0, 1, 2)
+pure def lawAnOverrideIsOneUsableMailbox(headerCount: int, usableMailbox: bool): bool =
+  (replyAddressOf(headerCount, usableMailbox) == ReplyOverride) iff (headerCount == 1 and usableMailbox)
 ```
 
 ### A thread page is served only at the revision of its first page and covers the thread without a gap
@@ -404,8 +436,9 @@ pure def lawNoAnswerAfterAuthorityEnds(watch: InboxWatch, nowAt: int, grantCurre
 
 ### A background history read names one grant and a count within its bound, and continues only from the start it began at
 
-`GET …/gmail/history` (develop `api/v1/eliza/google/gmail/history`, read by
-the phone's background mail check) takes `grantId`, which it requires,
+`GET …/gmail/inbox-v1/history` admits an account session or a device mail
+lease. Existing background checks use `GET …/gmail/history` with their
+original device credential. Both reads take `grantId`, which they require,
 `startHistoryId` (1 to 20 digits, no leading zero), `pageToken` (1 to 4,096
 characters, only beside the start it continues), `maxResults` (1 to 100,
 50 when omitted) and `side`, only `owner`. Any other parameter, or one given

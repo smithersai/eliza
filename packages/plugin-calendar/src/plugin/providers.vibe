@@ -1,7 +1,7 @@
 // spec/calendar/actions.md, "An event is shown only from a listed calendar of the active account"; spec/calendar/actions.md, "A write goes to the active account's writable calendar, at once only for the resident calendar"; spec/calendar/seriesScope.md, "A write names its scope: this event, this and following, or all"; spec/calendar/seriesScope.md, "An occurrence becomes a standalone override or an exclusion under its series"; spec/calendar/residentStore.md, "Story: Keep the calendar events I saved before this version"; spec/calendar/residentStore.md, "The earlier events are imported once, exactly, and never over the series rows"; spec/calendar/actions.md, "Only an invitee answers an invitation, and an invitee's delete is a decline"; spec/calendar/actions.md, "Attendees hear of a change only when the owner asked and the calendar can tell them"; spec/calendar/actions.md, "A new event's guests and a change of guests are the ones the owner's words give"; spec/calendar/actions.md, "The managed Google calendar is read and changed as one of the active account's calendars"
 import { sha256Hex } from "@elizaos/core"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
-import { type CalendarEvent, type CalendarEventFields, type CalendarProvider, type CalendarSourceKey, type CalendarSummary, CalendarWriteNotAccepted, CalendarWriteUnconfirmed, type CalendarAnswerScope, type CalendarInvitationResponse, expandDocumentCalendar, findRow, InvalidSeriesTime, removeScoped, saveScopedEdit, ScopeMismatch, SeriesChanged, type CalendarRow, type CalendarRowFields, type CalendarWriteScope, CalendarRowRecord, EventRecord, recurrenceLines, rowRecurrence, type CalendarRecurrence } from "@elizaos/plugin-calendar-client"
+import { type CalendarEvent, type CalendarEventFields, type CalendarProvider, type CalendarSourceKey, type CalendarSummary, CalendarWriteNotAccepted, CalendarWriteUnconfirmed, type CalendarAnswerScope, type CalendarInvitationResponse, expandDocumentCalendar, findRow, type InvalidSeriesTime, removeScoped, saveScopedEdit, ScopeMismatch, SeriesChanged, type CalendarRow, type CalendarRowFields, type CalendarWriteScope, CalendarRowRecord, EventRecord, recurrenceLines, rowRecurrence, type CalendarRecurrence } from "@elizaos/plugin-calendar-client"
 import type { OwnerRole } from "../../gen/calendar__actions.effect.vibe"
 import { residentImport, residentImportedRevision } from "../../gen/calendar__residentStore.effect.vibe"
 
@@ -125,6 +125,7 @@ export function importPriorResident(raw: string): ResidentDocument | undefined {
 }
 const deletedMark = "\0deleted"
 const residentCalendarId = "primary"
+const residentCalendarName = "Eliza Calendar"
 
 export function residentSource(account: CalendarAccount): CalendarSourceKey {
   return { provider: "eliza", side: "owner", grantId: "resident", connectorAccountId: account.accountId, calendarId: residentCalendarId }
@@ -182,7 +183,7 @@ export effect function residentCalendar(): CalendarProviderPort!!KeyValueStore.K
       attendees: (row.who ?? []).map((email) => ({ email, displayName: null, responseStatus: row.responses?.[email] ?? null, self: false, organizer: false, optional: false })),
       metadata: { etag: row.revision, ...(row.occurrenceBegin === undefined ? {} : { originalStartTime: new Date(row.occurrenceBegin).toISOString() }) },
       recurrence: lines.length === 0 ? null : lines, recurringEventId: row.seriesId ?? null,
-      syncedAt: changedAt, updatedAt: changedAt, calendarSummary: "Calendar", connectorAccountId: account.accountId, grantId: "resident",
+      syncedAt: changedAt, updatedAt: changedAt, calendarSummary: residentCalendarName, connectorAccountId: account.accountId, grantId: "resident",
     }
   }
 
@@ -233,7 +234,7 @@ export effect function residentCalendar(): CalendarProviderPort!!KeyValueStore.K
     recurrenceLines: true,
     notifies: false,
     effect sources(account) {
-      return [{ ...residentSource(account), accountEmail: null, summary: "Calendar", description: null, primary: true, accessRole: "owner", timeZone: null, selected: true, includeInFeed: true }]
+      return [{ ...residentSource(account), accountEmail: null, summary: residentCalendarName, description: null, primary: true, accessRole: "owner", timeZone: null, selected: true, includeInFeed: true }]
     },
     effect read(account, source, timeMin, timeMax) {
       if (!isResident(account, source)) return { events: [], complete: false }

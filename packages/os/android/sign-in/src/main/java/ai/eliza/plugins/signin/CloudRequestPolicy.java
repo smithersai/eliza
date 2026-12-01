@@ -1,4 +1,4 @@
-// spec/os/signIn/cloudRequests.md, "A cloud table is loaded only when every route is a device route the page may use"; spec/os/signIn/cloudRequests.md, "A session-only route is sent only with a live account session, never with the device key"; spec/os/signIn/cloudRequests.md, "A mail or calendar route is sent only with the lease, never with the device key"; spec/os/signIn/cloudRequests.md, "A request is sent only to the deployment origin, admitted by the gate, with headers its route admits"; spec/os/signIn/cloudRequests.md, "A 401 goes to the credential with its reason and is not retried"; spec/os/signIn/cloudRequests.md, "A reply body up to 8 MiB returns inline, up to 64 MiB through a one-use cache grant, and a larger one is refused"; spec/os/signIn/cloudRequests.md, "Only an HTTPS page on the web host or a listed payment or consent host opens, in the system browser"
+// spec/os/signIn/cloudRequests.md, "A cloud table is loaded only when every route is a device route the page may use"; spec/os/signIn/cloudRequests.md, "A session-only route is sent only with a live account session, never with the device key"; spec/os/signIn/cloudRequests.md, "A Mail route is sent only with the lease, never with the device key"; spec/os/signIn/cloudRequests.md, "A request is sent only to the deployment origin, admitted by the gate, with headers its route admits"; spec/os/signIn/cloudRequests.md, "A 401 goes to the credential with its reason and is not retried"; spec/os/signIn/cloudRequests.md, "A reply body up to 8 MiB returns inline, up to 64 MiB through a one-use cache grant, and a larger one is refused"; spec/os/signIn/cloudRequests.md, "Only an HTTPS page on the web host or a listed payment or consent host opens, in the system browser"
 package ai.eliza.plugins.signin;
 
 import ai.eliza.os.agent.RouteGate;
@@ -13,13 +13,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public final class CloudRequestPolicy {
   public static final long INLINE_LIMIT = 8_388_608L;
   public static final long REPLY_LIMIT = 67_108_864L;
-  public static final List<String> PROVIDER_HOSTS = List.of("checkout.stripe.com", "billing.stripe.com", "accounts.google.com");
-  public static final String IDEMPOTENCY_KEY = "Idempotency-Key", IF_MATCH = "If-Match", IF_NONE_MATCH = "If-None-Match", ACCEPT = "Accept", AUTHORIZATION = "Authorization";
+  public static final List<String> PROVIDER_HOSTS = List.of("checkout.stripe.com", "billing.stripe.com", "invoice.stripe.com", "accounts.google.com");
+  public static final String IDEMPOTENCY_KEY = "Idempotency-Key", IF_MATCH = "If-Match", IF_NONE_MATCH = "If-None-Match", ACCEPT = "Accept", AUTHORIZATION = "Authorization", RENEWED_CREDENTIAL = "X-Renewed-Credential-Id";
   public static final List<String> BASE_HEADERS = List.of(AUTHORIZATION, "Content-Type", "X-Request-ID", "Traceparent", "Tracestate");
 
   public enum Auth { PUBLIC, KEY_OR_SESSION, MAIL, SESSION, SESSION_FAMILY, FRESH_SESSION, STEP_UP }
@@ -75,10 +76,12 @@ public final class CloudRequestPolicy {
     gate.load(cloudTableAccepted(routes) ? routes : List.of());
   }
 
-  static CloudRequestPolicy forMailReads() {
+  static CloudRequestPolicy forMailReads() { return forMailReads(MailReadRoutes::queriesFor); }
+
+  static CloudRequestPolicy forMailReads(Function<String, List<String>> queriesFor) {
     List<RouteGate.Route> reads = new ArrayList<>();
     for (DeviceRoute route : DEVICE_ROUTES) {
-      List<String> keys = MailReadRoutes.queriesFor("/" + String.join("/", route.path()));
+      List<String> keys = queriesFor.apply("/" + String.join("/", route.path()));
       if (route.method() != Method.GET || !mailRoute(route) || keys == null) continue;
       reads.add(new RouteGate.Route(Method.GET, RouteGate.Delivery.BUFFERED,
         route.path().stream().map(RouteGate.Piece::new).toList(),
@@ -302,7 +305,7 @@ public final class CloudRequestPolicy {
       route(post, api("app-auth", "mobile", "lease"), pub),
       route(delete, api("app-auth", "mobile", "lease"), pub),
       route(post, api("app-auth", "mobile", "renew"), pub),
-      route(delete, api("api-keys", "current"), key),
+      keyed(delete, api("api-keys", "current"), RENEWED_CREDENTIAL),
       route(get, api("subscriptions", "plans"), pub),
       route(get, api("subscription", "entitlement-keys"), pub),
       route(get, api("billing", "limits"), key),
@@ -327,10 +330,10 @@ public final class CloudRequestPolicy {
       route(get, api("billing", "invoices"), key),
       route(get, api("billing", "invoices", ":invoiceId"), key),
       route(get, api("models"), key),
+      route(post, api("decisions"), key),
       keyed(post, api("chat", "completions"), IDEMPOTENCY_KEY),
       route(post, api("voice", "tts"), key),
       route(post, api("voice", "stt"), key),
-      route(post, api("voice", "speech", "consent"), key),
       route(post, api("voice", "speech", "session"), key),
       route(get, api("voice", "speech", "ws"), pub),
       route(post, api("voice", "speech", "session", ":sessionId", "revoke"), key),
@@ -352,6 +355,7 @@ public final class CloudRequestPolicy {
       route(get, google("gmail", "read"), mail),
       route(get, google("gmail", "inbox-v1", "arrival"), key),
       route(get, google("gmail", "inbox-v1", "capabilities"), mail),
+      route(get, google("gmail", "inbox-v1", "history"), mail),
       route(get, google("gmail", "inbox-v1", "thread"), mail),
       route(get, google("gmail", "inbox-v1", "attachment"), mail),
       route(get, google("gmail", "inbox-v1", "drafts"), mail),

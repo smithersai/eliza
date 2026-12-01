@@ -4,8 +4,9 @@ The owner's Google Calendar, read and written by the cloud with the grant of
 `spec/cloud/services/google/connection.md`. Sources: develop
 `agent-google-connector/{calendar,calendar-sync-provider}.ts` and the routes
 `api/v1/eliza/google/calendar/**`. Routes under `/api/v1/eliza/google/calendar/`
-(device key or session): `GET calendars`, `GET feed`, `GET events/:eventId`,
-`POST events`, `PATCH events/:eventId`, `DELETE events/:eventId`. Every call
+(`Mail` session or device lease for reads: `GET calendars`, `GET feed`,
+`GET events/:eventId`; `Session` for writes: `POST events`,
+`PATCH events/:eventId`, `DELETE events/:eventId`). Every call
 may name `grantId` and selects the connection by the rules of `connection`
 (`side` other than `owner`, several active grants, another organization's
 grant); every call needs a usable connection (`G::usable`). When a read
@@ -184,7 +185,7 @@ pure def alwaysWriteIsWellFormed(w: Write): bool =
   ((w.op == NoWrite) iff (w.receipt.session.phase == S::Absent))
   and (w.op == NoWrite implies (w.grantId == "" and w.eventId == "" and w.expectedEtag == "" and w.resultEtag == ""))
   and (w.op != NoWrite implies (w.grantId != "" and w.calendarId != "" and w.eventId != "" and w.receipt.providerKey.providerKind == CalendarEvent))
-  and (w.op == CreateEvent implies (w.expectedEtag == "" and w.receipt.providerKey == keyOf(w.eventId)))
+  and (w.op == CreateEvent implies (w.expectedEtag == "" and D::usesProviderKey(w.receipt, keyOf(w.eventId))))
   and ((w.op == ChangeEvent or w.op == RemoveEvent) implies w.expectedEtag != "")
 pure def stepTargetIsFixed(before: Write, after: Write): bool =
   before.op != NoWrite implies (after.op == before.op and after.grantId == before.grantId and after.calendarId == before.calendarId

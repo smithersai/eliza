@@ -35,6 +35,11 @@ on the weekdays the owner named, or a repeat on an interval ("every two
 hours"). A repeat keeps the owner's clock and follows it when they state a
 new zone.
 
+The reminders action tells the model every field of the plan and of each
+kind of due time, with its type, so a plan in that shape is accepted as
+the action's arguments and reaches the check below. A plan that leaves out
+a delivery choice leaves it unknown, as one that gives it as null does.
+
 ```quint
 type ReminderPhase = NoReminderIntent | IntentPending | IntentReady | IntentRejected | IntentCancelled | ReminderSaved
 type ReminderClock = UtcClock | OwnerLocalClock
@@ -383,12 +388,30 @@ an ordinary reminder is saved here, and a phone reminder is proposed only
 when the turn's nonsensitive screen selects a phone reminder or a phone
 reminder list. A reminder named from Home is no exception. Otherwise the
 proposal is refused before anything is offered, naming `OWNER_REMINDERS`.
+The turn's note that says so also says an alarm is never made a reminder,
+so a wake-up or alarm the owner asks for stays the alarm it is, as the old
+phone's agent was told; which tool a request needs stays the model's to
+decide.
 
 ```quint
 pure def phoneReminderProposed(assistantKeepsReminders: bool, phoneReminderSelected: bool): bool =
   not(assistantKeepsReminders) or phoneReminderSelected
 pure def lawTheAssistantsRemindersStayHere(assistantKeepsReminders: bool): bool =
   assistantKeepsReminders implies not(phoneReminderProposed(assistantKeepsReminders, false))
+```
+
+### A Clock handoff is proposed only when the agent keeps no Clock of its own
+
+Where the agent keeps the owner's alarms itself (`CLOCK_ALARM`), an alarm is
+set, read, snoozed and dismissed there, and the phone's Clock handoff is not
+offered, so the owner has one Clock and the alarms the agent lists are all
+of them. Where it does, the handoff is refused before anything is offered,
+naming `CLOCK_ALARM`.
+
+```quint
+pure def clockHandoffProposed(agentKeepsClock: bool): bool = not(agentKeepsClock)
+pure def lawTheAgentsClockStaysHere(agentKeepsClock: bool): bool =
+  agentKeepsClock implies not(clockHandoffProposed(agentKeepsClock))
 ```
 
 ### A selected or named phone reminder is the one the owner gave, and a change to it is only proposed for the owner's review

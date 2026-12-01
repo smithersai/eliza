@@ -16,10 +16,11 @@ export type CloudReply =
   | { readonly kind: "requestFault"; readonly code: string }
   | { readonly kind: "images" }
   | { readonly kind: "drop" }
+  | { readonly kind: "gateway"; readonly status: number }
   | { readonly kind: "hang" }
   | { readonly kind: "partial"; readonly chunks: readonly string[] }
   | { readonly kind: "held"; readonly gate: Promise<void>; readonly reply: CloudReply }
-  | { readonly kind: "tools"; readonly content: string; readonly calls: readonly { readonly name: string; readonly arguments: unknown }[] };
+  | { readonly kind: "tools"; readonly content: string; readonly calls: readonly { readonly name: string; readonly arguments: unknown }[]; readonly cut?: boolean };
 
 export type ScriptedReply = () => CloudReply;
 
@@ -75,15 +76,25 @@ export const allowanceExhausted = (resetsAt: number): CloudReply => refusal(402,
 export const rateLimited = (retryAt: number): CloudReply => refusal(429, "rate_limited", { retryable: true, retryAt });
 export const unavailable = (retryAfterSeconds: number): CloudReply => refusal(503, "service_unavailable", { retryable: true, retryAfterSeconds });
 export const requestFault = (code: string): CloudReply => ({ kind: "requestFault", code });
+export const providerUnavailable = (retryAfterSeconds: number): CloudReply => refusal(503, "provider_unavailable", { retryable: true, retryAfterSeconds });
 export const dropped = (): CloudReply => ({ kind: "drop" });
+export const gateway = (status: number): CloudReply => ({ kind: "gateway", status });
 export const partial = (...chunks: string[]): CloudReply => ({ kind: "partial", chunks });
 export const echoImages = (): CloudReply => ({ kind: "images" });
 export const toolCalls = (content: string, ...calls: { name: string; arguments: unknown }[]): CloudReply => ({ kind: "tools", content, calls });
+export const cutToolCalls = (content: string, ...calls: { name: string; arguments: unknown }[]): CloudReply => ({ kind: "tools", content, calls, cut: true });
 export const held = (gate: Promise<void>, reply: CloudReply): CloudReply => ({ kind: "held", gate, reply });
 export const answerJson = (body: unknown, status = 200): RouteReply => ({ kind: "json", status, body });
 export const answerStatus = (status: number): RouteReply => ({ kind: "status", status });
 
 const ownKeyPrefix = "/own-key/v1";
+const defaultTemperatureOnlyModels = new Set(["o4-mini", "gpt-5-mini", "my-o3"]);
+
+function refusesTemperature(body: unknown): boolean {
+  if (typeof body !== "object" || body === null) return false;
+  const { model, temperature } = body as { model?: unknown; temperature?: unknown };
+  return typeof model === "string" && defaultTemperatureOnlyModels.has(model) && temperature !== undefined && temperature !== 1;
+}
 
 const execute = promisify(execFile);
 
@@ -169,6 +180,10 @@ function answerCompletion(response: ServerResponse, reply: CloudReply, body: unk
     case "drop":
       response.destroy();
       return;
+    case "gateway":
+      response.writeHead(reply.status, { "content-type": "text/html" });
+      response.end(`<html><body><h1>${reply.status} Gateway</h1></body></html>`);
+      return;
     case "images":
       return answerCompletion(response, text(`images:${imageUrls(body).join(",")}`), body, dialect);
     case "refusal":
@@ -218,6 +233,10 @@ function answerCompletion(response: ServerResponse, reply: CloudReply, body: unk
       response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
       if (reply.content) response.write(`data: ${JSON.stringify({ id: "chatcmpl-fake", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { content: reply.content }, finish_reason: null }] })}\n\n`);
       response.write(`data: ${JSON.stringify({ id: "chatcmpl-fake", object: "chat.completion.chunk", model, choices: [{ index: 0, delta: { tool_calls: calls.map((call, index) => ({ index, ...call })) }, finish_reason: null }] })}\n\n`);
+      if (reply.cut) {
+        response.end();
+        return;
+      }
       return endStream(response, body, model, "tool_calls", usage);
     }
     default: {
@@ -267,6 +286,9 @@ export async function startCloudFake(options: { deviceKey: string; ownKey?: stri
       }
       const call = pathname.slice(ownKeyPrefix.length);
       if (request.method === "GET" && call === "/models") return json(response, 200, models());
+      if (request.method === "POST" && call === "/chat/completions" && refusesTemperature(body)) {
+        return json(response, 400, { error: { message: "Unsupported value: 'temperature' does not support this value with this model. Only the default (1) value is supported.", type: "invalid_request_error", param: "temperature", code: "unsupported_value" } });
+      }
       if (request.method === "POST" && call === "/chat/completions") return answerCompletion(response, queue.shift() ?? text("ok"), body, "openai");
       return json(response, 404, { error: { message: "not found", type: "invalid_request_error", code: "not_found" } });
     }

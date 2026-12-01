@@ -33,7 +33,8 @@ A dial form drops the trunk `(0)` after `+44`, `+49` and `+41`, keeps it as a
 `0` after `+39`, `+378` and `+225`, and accepts a one-digit first group after a
 country code (`+33 1 23 45 67 89`). A run of digits is read as one number only
 when its separators are those of one number; two numbers, a range, a date or
-an address never are.
+an address never are. A dial form holds at most 15 digits after an
+international call prefix (`011` or `00`); the prefix itself is not counted.
 
 `phone_keypad` opens the Phone keypad, empty or with a number filled in; it
 never dials, and only the owner's Call tap there places a call.
@@ -86,14 +87,16 @@ the owner wrote are matched first; a spoken reading ("four one five, five five
 five, oh one double oh", or the digits an ASR split up) is matched only when no
 written number is the same, so a written number is never made ambiguous by a
 spoken reading of the words around it. Two of the owner's numbers that both
-match are never chosen between. The text the owner asked to send is cut out
+match are never chosen between, unless one of them has exactly the proposed
+digits. The text the owner asked to send is cut out
 of the words first, where it occurs as whole words and preferably last, never
 by a cut that would take away the proposed recipient; when the model reworded
 the text, no number inside it can be the recipient. When the owner's number
 reached the model only as a contact reference, digits the model wrote for it
-are invented: the model is told which reference to copy. When the owner wrote
-the proposed number's digits but not as one number ("415-555 0100 0199",
-"415/555/0100"), the owner is asked to type it again with digits only.
+are invented: the model is told which reference to copy. Otherwise, when the
+owner wrote the proposed number's digits but not as one number ("415-555 0100
+0199", "415/555/0100"), or inside a run of digits longer than a dial form
+holds, the owner is asked to type it again with digits only.
 
 ```quint
 type NumberMatch = NoOwnerNumber | WrittenOwnerNumber | SpokenOwnerNumber | SeveralOwnerNumbers
@@ -155,6 +158,21 @@ proposing an operation. Whether the words give alternatives is the model's
 to judge: no fixed question answers the turn before the model sees it.
 Alternatives within the text body remain part of the body, and a message
 that also asks for emergency services keeps the emergency rule.
+
+```quint
+type AlternativeRecipientAction = AskWhichRecipient | ProceedToProposal | KeepEmergencyRule
+pure def alternativeSmsGuidanceShown(smsOffered: bool): bool = smsOffered
+pure def alternativeRecipientAction(alternativeRecipient: bool, emergency: bool): AlternativeRecipientAction =
+  if (emergency) KeepEmergencyRule
+  else if (alternativeRecipient) AskWhichRecipient
+  else ProceedToProposal
+pure def lawAlternativeSmsGuidanceRequiresSmsCapability(smsOffered: bool): bool =
+  alternativeSmsGuidanceShown(smsOffered) iff smsOffered
+pure def lawAlternativeRecipientsAskBeforeLookupOrProposal(alternativeRecipient: bool): bool =
+  (alternativeRecipientAction(alternativeRecipient, false) == AskWhichRecipient) iff alternativeRecipient
+pure def lawEmergencyOverridesAlternativeRecipients(alternativeRecipient: bool): bool =
+  alternativeRecipientAction(alternativeRecipient, true) == KeepEmergencyRule
+```
 
 ### A call or text to someone the owner names by a role is proposed at once, with that word as the contact query
 
@@ -289,7 +307,10 @@ A number saved under a contact's name becomes the recipient of every later
 "call" and "text" of that name, so the numbers a `contact_create` writes, and
 those a `contact_update` sets, adds or removes, are grounded like a call's
 when the message writes or speaks any number: each is one the owner wrote or
-spoke in this message, in the owner's dial form, once. Likewise, when the
+spoke in this message, in the owner's dial form, once. A run of
+digits longer than a dial form holds still counts as the message
+writing a number, so a change naming another number is refused like a
+call's, and the long run itself is never saved. Likewise, when the
 message writes any email address, each address a change writes, adds or
 removes is one the owner wrote, case aside. A message that writes or speaks
 no number, or writes no email address, has nothing to ground that value in:
@@ -354,13 +375,18 @@ pure def lawOnlyARefusalIsExplained(verdict: TargetVerdict, contactChange: bool,
 > As the owner, I want "draft a text to Sam saying …" to become a draft to
 > Sam that I send myself, "draft a reply to them" to go to the sender the
 > agent just read for me, in that sender's conversation, and "who texted me
-> last?" to name only as much of that sender as I asked for, each without an
-> extra approval when I asked for exactly that.
+> last?" to name only as much of that sender as I asked for (the last four
+> digits, unless I ask for the whole number), each without an extra approval
+> when I asked for exactly that.
 
 ### A draft is the model's to ask for, to the recipient it proposed or to the sender the agent just read
 
 The model sets `draft: true` when the owner asks only to draft, write or
-prepare a text, and leaves it out when the owner asks to send one. It
+prepare a text, and leaves it out when the owner asks to send one. A draft
+the owner asks to see here, in the chat ("show me the draft here"), is the
+model's own reply and proposes nothing: the tool tells the model so, and the
+model decides from the owner's words. A text the owner then asks to send is
+proposed as any text is, so it waits for its card. The model
 proposes the recipient the owner addressed ("to Sam", "for +1 415 555
 0124"), grounded as any recipient is (above), so a number inside the words to
 send never becomes the recipient; nothing re-reads the owner's words to turn
@@ -408,13 +434,18 @@ pure def lawAnOlderReadNeverAddressesADraft(wholeAddress: bool, addressNegotiate
   not(senderDraftReady(SenderReadEarlier, wholeAddress, addressNegotiated))
 ```
 
-### A latest-sender read names the whole address only when the owner asked who sent it, on a phone that names it
+### A latest-sender read names the whole address only when the owner asked for the whole number, on a phone that names it
 
 A proposed `sms_latest_sender` is offered in the form the model read from
 the owner's words, its `disclosure`, which the tool defines for the model:
-`address` for a question about who sent the newest incoming SMS, `last-four` for an ask for the last four digits, and
+`last-four` for a question about who sent the newest incoming SMS and for an
+ask for the last four digits, `address` for an ask for the sender's whole
+number or to text that sender, and
 `unclear` for a narrower or unclear ask (the first digits, three digits,
-"without the number", a masked or partial number). `address`, on a phone
+"without the number", a masked or partial number). So "look up the sender
+of my newest text" reads and answers only the last four digits, and the
+whole number is read only when the owner asks for it, or asks to text that
+sender when no whole number was read yet. `address`, on a phone
 that negotiated `sms.latest-sender.v2`, reads the whole address. `last-four`,
 a disclosure left out, and any read on an older phone read only the last four
 digits. `unclear` offers nothing and is handed back to the model, which asks
@@ -443,8 +474,8 @@ when the current message asked for exactly that: a keypad that is empty or
 filled with a number the owner wrote, not only spoke, in this message; a
 draft to a number the owner wrote, not only spoke, outside the words to
 send, or to the sender of the read just delivered, carrying that sender's
-thread; a read of the whole sender address because the owner asked who sent
-it. Review is the default: a draft or a read keeps its card unless the model
+thread; a read of the whole sender address because the owner asked for the
+whole number or to text that sender. Review is the default: a draft or a read keeps its card unless the model
 set `reviewRequested: false`, which the tool tells it to set unless the owner
 asked to see or approve it first. So one the owner asked to review first
 ("ask me first", "show me the approval", "wait for my approval"), and one

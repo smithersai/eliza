@@ -1,81 +1,92 @@
-// spec/agent/conversation/planning.md, "A pending-work cue is spoken only before work runs and is never the reply, and an answer is delivered whole"; spec/agent/conversation/planning.md, "A turn acknowledges at most once, with a cue that comes with its first tool calls, and bare assent is a cue only with work after an instruction"; spec/agent/conversation/planning.md, "A recognized card is delivered unfenced, other multi-line tool output is fenced, and grounded prose follows unless one already holds the other"; spec/agent/conversation/planning.md, "A voice turn that ran an action answers with that action's label: its kind, whether the reply is a validated card, and whether the owner asked for exact wording"
-import { looksLikeActionEnvelopeJson, looksLikeEvaluatorEnvelopeJson, parseInteractionBlocks, sanitizeUserVisibleModelOutput } from "@elizaos/core"
-import { actionLabel, compose, readDraft, type ActionLabel, type Composition, type Draft, type DraftShape, type VoiceAction } from "../../gen/agent__conversation__planning.ts"
+// spec/agent/conversation/planning.md, "A pending-work cue is spoken only before work runs and is never the reply, and an answer is delivered whole"; spec/agent/conversation/planning.md, "A turn acknowledges at most once, with a cue that comes with its first tool calls"; spec/agent/conversation/planning.md, "A recognized card is delivered unfenced, other multi-line tool output is fenced, and grounded prose follows unless one already holds the other"; spec/agent/conversation/planning.md, "A voice turn that ran an action answers with that action's label: its kind and whether the reply is a validated card"; spec/agent/conversation/planning.md, "A tool call the model wrote as text never reaches the owner, and its step is asked again once"; spec/agent/conversation/planning.md, "Text that repeats the agent host's notes is never delivered or streamed, and is asked again once as a blank"; spec/agent/conversation/planning.md, "A response that is only a written call of an offered tool runs as that call, and one copying the host's own data is asked again once"
+import { looksLikeActionEnvelopeJson, looksLikeEvaluatorEnvelopeJson, parseInteractionBlocks, sanitizeUserVisibleModelOutput, validateSchema, type JsonSchema, type ToolCall, type ToolDefinition } from "@elizaos/core"
+import { actionLabel, compose, heardAs, readDraft, type ActionLabel, type Composition, type Declared, type Draft, type DraftShape, type ObjectNaming, type VoiceAction } from "../../gen/agent__conversation__planning.ts"
 
-function pattern(source: string, flags: string): RegExp {
-  try {
-    return new RegExp(source, flags)
-  } catch {
-    return /(?!)/u
-  }
-}
-
-const maxCueLength = 120
-const bracketCall = /\[[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\s+[a-z_]+=(?:"[^"\n]*"|[^\s\]]+))+\s*\]/gu
+export const maxCueLength = 120
+const bracketCall = /\[[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?:\s+[a-z_]+=(?:"[^"\n]*"|[^\s\]"][^\s\]]*))+\s*\]/gu
 const callName = /^[a-z]+(?:_[a-z0-9]+)+$/u
 const emptyWrapper = /```[\w-]*\s*```|<([\w-]+)>\s*<\/\1>/gu
-const waitCue = "(?:on it|(?:one|just a) (?:sec|second|moment))"
-const containerNoun = "(?:calendar|schedule|agenda|notes|inbox|emails?|messages|texts|reminders|tasks|todos|files|photos|contacts|workflows|settings|account)"
-const relativeDay = "(?:today|tomorrow|yesterday|tonight)'s"
-const publicNews = `(?:(?:the(?: latest)?|latest|${relativeDay}) )?(?:news|headlines)`
-const containers = `(?:(?:your(?: ${relativeDay})?|${relativeDay}) ${containerNoun}|the weather|${publicNews})(?:(?:,|,? and) (?:(?:your )?(?:${relativeDay} )?${containerNoun}|the weather|${publicNews}))*`
-const referent = `(?:${containers}|it|that|this|both)`
-const verbs: readonly (readonly [string, string])[] = [
-  [`check(?: ${referent})?`, `checking ${referent}`],
-  [`(?:look|dig) into ${referent}`, `(?:looking|digging) into ${referent}`],
-  [`look (?:at|through) ${containers}`, `looking (?:at|through) ${containers}`],
-  [`(?:take|have) a look(?: at ${containers})?`, `(?:taking|having) a look(?: at ${containers})?`],
-  [`pull up ${containers}`, `pulling up ${containers}`],
-  [`search(?: ${containers})?`, `searching ${containers}`],
-]
-const app = "(?:calendar|notes|inbox|maps|files|photos|settings|workflows|camera|browser|contacts|messages|phone|clock)"
-const item = "(?:your|the|that) (?:note|reminder|event|appointment|meeting|draft|task|email|message)"
-const queryNoun = "(?:meetings|events|appointments|reminders|tasks|todos|notes|emails|messages|calls)"
-const query = `(?:(?:whether|if) (?:there are|you have) any ${queryNoun}(?:(?:,|,? (?:and|or)) ${queryNoun})*|what(?:'s| is) on (?:your|the) calendar)(?: (?:today|tomorrow|this week|next week))?`
-const personMark = "\u{E000}"
-const person = /\bcheck with \p{Lu}\p{Ll}+(?![\p{L}\p{M}\p{N}'‘’ʼ-])/gu
-const intents = [`check (?:with ${personMark}|${query})`, `open (?:${app}|${item})`, `read (?:${containers}|${item})`, `(?:save|create|update) ${item}`]
-const lead = "(?:let me|i'll|i will|i(?:'m| am) going to|give me (?:a|one) (?:sec|second|moment) to|(?:one|just a) (?:sec|second|moment) while i)"
-const leadForm = `${lead} (?:${[...verbs.map(([base]) => base), ...intents].join("|")})`
-const tail = "(?:,? (?:now|for you|real quick|quickly)){0,2}"
-const progress = pattern(`^(?:${waitCue}(?:, | ?[—–:;] ?| - ))?(?:${leadForm}|(?:i(?:'m| am) )?(?:${verbs.map(([, gerund]) => gerund).join("|")}))${tail}$`, "u")
-const afterAssent = pattern(`^${leadForm}${tail}$`, "u")
-const waitSentence = pattern(`^${waitCue}$`, "u")
-const instructionAssent = /^(?:sure|yeah)(?:$|, |[.!…]+ | ?[—–:;] ?| - )/u
 const dataToken = /\p{N}|\b[ap]\.m\.|\b(?:pm|noon|midnight|o['’]clock|zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|(?:hundred|thousand|dozen)s?|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|\p{L}+(?:teenth|tieth)|few|couple|handful|several|single|only|(?:half|quarter) (?:past|to|after|till?))\b|\b(?:at|by|until|till|before|after|around) one\b|\bone [ap]m\b/iu
 
-export const cueRule = "When you call tools, write with your first tool calls only a brief cue that you heard the request; the real reply comes after the work. Write a cue only with a tool call in the same response: when no offered tool can do what was asked, write no cue and tell the person plainly, in your own words, that you can't. A request only to open one app, with nothing to read, find or change there, still calls the tool that opens it, with no cue: write nothing with that call, and the reply after it confirms the destination. Any question or lookup gets its cue, even one about what is on the screen. For a question or a lookup, including a request asked as a question such as \"Can you text Sam?\": \"Let me check.\" or \"Let me check your calendar.\" (or your notes, inbox, messages, reminders, tasks, files, photos, contacts), or \"Let me check the weather.\" When one message asks for several lookups, or about several named people or items, use the plain \"Let me check.\"; name a source only for one simple lookup. When opening an app is part of other planned work: \"Let me open Maps.\" (the app asked for, by its bare name: Calendar, Notes, Inbox, Maps, Files, Photos, Settings, Workflows, Camera, Browser, Contacts, Messages, Phone or Clock; for any other app, \"On it.\"). For a plain command such as \"Text Sam I'm late\" or \"Set an alarm for seven\": \"Sure.\", \"Sure, one sec.\" or \"Yeah, one sec.\" For any other action: \"On it.\" or \"One sec.\" Never start with Sure or Yeah after a question; it sounds like the answer. Never name the people, items, times or outcome, never say the work is done or under way, and never repeat the request. If the person asked for silence or no acknowledgment, write nothing and still do the work. Write no text with later tool calls."
+export const cueRule = "When you call tools, write in the cue field of your first tool call only a brief cue tagged [promise], in the person's own language, that you heard the request; the real reply comes after the work. A cue is a few natural words, in your own words rather than a stock phrase, that promise in the future tense what you will do next; it never describes the work as done or in progress, because the work may still fail or wait for the person's approval. It never names the people, items, places, days, times, numbers or outcome, never asks anything, and never repeats the request. Never open a cue with assent such as Sure or Yeah after a question; it sounds like the answer. When one message asks for several lookups, or about several named people or items, keep the cue general and name no source; name a source only for one simple lookup. Write a cue only with a tool call in the same response: when no offered tool can do what was asked, write no cue and tell the person plainly, in your own words, that you can't. Any question or lookup gets its cue, even one about what is on the screen. A request only to open one app, with nothing to read, find or change there, still calls the tool that opens it, with no cue: leave its cue empty, and your [answer] after the tool result confirms the destination. Your text after the last tool result is the reply itself, never another cue, and a response with no tool call is always your reply, so never write a cue without calling a tool. If the person asked for silence or no acknowledgment, leave the cue empty and still do the work. Leave the cue empty on every later tool call, and write no text beside any tool call. Say that something was saved, sent, opened or changed only when a tool result in this turn shows it. Begin all text you write with one tag the person never sees: [promise] when it only says that you heard the request or will do something, as every cue does, or [answer] when it is your complete reply. Only a cue tagged [promise] in the cue field is said before the work; text written beside tool calls is never said. Use only these two tags, spelled exactly so."
 
-function inGrammar(words: string, assent: string | undefined): boolean {
-  const opening = assent ?? (words.startsWith("sure! ") ? "sure! " : "")
-  const rest = words.slice(opening.length)
-  const sentences = rest ? rest.split(/[.!…]+ /u) : []
-  return (sentences.length > 0 || assent !== undefined)
-    && sentences.length <= (opening ? 2 : 3)
-    && (!opening || assent !== undefined || afterAssent.test(sentences[0] ?? ""))
-    && sentences.every((sentence) => waitSentence.test(sentence) || progress.test(sentence))
+const cueField = "cue"
+const cueSchema = { type: "string", description: "Your [promise] cue, per the cue rule; empty on later calls." }
+
+export function withCue(tool: ToolDefinition): ToolDefinition {
+  const parameters = tool.parameters ?? { type: "object", additionalProperties: false }
+  return { ...tool, parameters: { ...parameters, properties: { [cueField]: cueSchema, ...parameters.properties }, required: [cueField, ...parameters.required ?? []] } }
 }
 
-function isWrittenCall(body: string): boolean {
-  if (looksLikeActionEnvelopeJson(body)) return true
+export function cueOf(calls: readonly ToolCall[]): { readonly cue: string; readonly calls: ToolCall[]; readonly cues: string[] } {
+  const cues: string[] = []
+  const bare = calls.map((call) => {
+    const args = fieldsOf(call.arguments)
+    if (args === undefined || !Object.hasOwn(args, cueField)) {
+      cues.push("")
+      return call
+    }
+    const { [cueField]: written, ...rest } = args
+    cues.push(typeof written === "string" ? written.trim() : "")
+    return { ...call, arguments: rest as Exclude<ToolCall["arguments"], string> }
+  })
+  return { cue: cues.find((written) => written !== "") ?? "", calls: bare, cues }
+}
+
+const callKeys = new Set(["action", "tool", "type", "name"])
+const argumentKeys = new Set(["arguments", "args", "parameters", "params", "input", "tool_input"])
+const bracketName = /^\[([a-z][a-z0-9_]*)/u
+
+export function actionNameKey(name: string): string {
+  return name.replace(/^functions\./u, "").toUpperCase().replace(/[^A-Z0-9]/gu, "")
+}
+
+interface Named {
+  readonly names: readonly (readonly [string, string])[]
+  readonly withArguments: boolean
+}
+
+function namedIn(body: string): Named {
+  const bracket = bracketName.exec(body)?.[1]
+  if (bracket !== undefined) return { names: [["tool", bracket]], withArguments: true }
   try {
     const parsed: unknown = JSON.parse(body)
-    return typeof parsed === "object" && parsed !== null
-      && Object.entries(parsed).some(([key, value]) => typeof value === "string" && (key === "action" || key === "tool" || callName.test(value)))
+    if (typeof parsed !== "object" || parsed === null) return { names: [], withArguments: false }
+    const fields = Object.entries(parsed)
+    return {
+      names: fields.flatMap(([key, value]) => callKeys.has(key) && typeof value === "string" ? [[key, value] as const] : []),
+      withArguments: fields.some(([key, value]) => argumentKeys.has(key) && value !== null && (typeof value === "string" || typeof value === "object")),
+    }
   } catch {
-    return false
+    return { names: [], withArguments: false }
   }
 }
 
-interface WithoutObjects {
-  readonly text: string
-  readonly calls: boolean
+function callsOffered(body: string, offered: ReadonlySet<string>): boolean {
+  const { names, withArguments } = namedIn(body)
+  return names.some(([key, value]) => offered.has(actionNameKey(value)) && (key === "action" || key === "tool" || withArguments))
 }
 
-function withoutObjects(said: string): WithoutObjects {
-  const text = said.replace(bracketCall, " ")
-  let calls = text !== said
-  if (!text.includes("{")) return { text: calls ? text.replace(emptyWrapper, " ").trim() : said, calls }
+function looksLikeCall(body: string, offered: ReadonlySet<string>): boolean {
+  const { names, withArguments } = namedIn(body)
+  return looksLikeActionEnvelopeJson(body) || callsOffered(body, offered)
+    || names.some(([key, value]) => ((key === "action" || key === "tool") && (callName.test(value) || withArguments)) || (callName.test(value) && withArguments))
+}
+
+interface Objects {
+  readonly text: string
+  readonly found: readonly string[]
+}
+
+function objectsOut(said: string, strip: (body: string, before: string, after: string) => boolean): Objects {
+  const found: string[] = []
+  let changed = false
+  const text = said.replace(bracketCall, (call: string, at: number) => {
+    found.push(call)
+    const gone = strip(call, said.slice(0, at), said.slice(at + call.length))
+    changed ||= gone
+    return gone ? " " : call
+  })
   const open: number[] = []
   let rest = ""
   let kept = 0
@@ -93,76 +104,443 @@ function withoutObjects(said: string): WithoutObjects {
     const start = open.pop()
     const body = text.slice(start ?? index, index + 1)
     if (start === undefined || open.length > 0 || !isJsonObject(body)) continue
-    calls ||= isWrittenCall(body)
-    rest += `${text.slice(kept, start)} `
+    found.push(body)
+    if (!strip(body, text.slice(0, start), text.slice(index + 1))) continue
+    changed = true
+    rest += `${text.slice(kept, start).replace(/[ \t]+$/u, "")} `
     kept = index + 1
+    while (text[kept] === " " || text[kept] === "\t") kept += 1
   }
-  return { text: kept === 0 && !calls ? said : `${rest}${text.slice(kept)}`.replace(emptyWrapper, " ").trim(), calls }
+  return { text: changed ? `${rest}${text.slice(kept)}`.replace(emptyWrapper, " ").trim() : said, found }
 }
 
 export function withoutWrittenCalls(said: string): string {
-  return withoutObjects(said).text
+  return objectsOut(said, () => true).text
 }
 
-function shapeOf(reply: string): DraftShape {
+function cueShaped(text: string): boolean {
+  return text.length > 0 && text.length <= maxCueLength && !text.includes("?") && !dataToken.test(text)
+}
+
+function afterSentence(before: string): boolean {
+  const lead = before.replace(/```[\w-]*\s*$/u, "").trimEnd()
+  return !lead || /[.!…]$/u.test(lead)
+}
+
+function afterCue(before: string, after: string): boolean {
+  const sentence = before.split(/\n|(?<=[.!?…])\s+/u).at(-1) ?? ""
+  return /[.!…]$/u.test(before) && cueShaped(withoutWrittenCalls(sentence)) && after.trim().length > 0
+}
+
+export function withoutOfferedCalls(said: string, offered: ReadonlySet<string>): string {
+  return objectsOut(said, (body, before, after) => callsOffered(body, offered) || afterCue(before, after)).text
+}
+
+export const hostNoteMark = "Note from the agent host"
+const harnessMark = "[System:"
+
+const hostTextGap = /[\s\p{Pd}_]/u
+
+interface Folded {
+  readonly text: string
+  readonly at: readonly number[]
+}
+
+function isAsciiHostGap(code: number): boolean {
+  return code === 32 || (code >= 9 && code <= 13) || code === 45 || code === 95
+}
+
+function folded(text: string): Folded {
+  let out = ""
+  const at: number[] = []
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    const unit = text[index] ?? ""
+    if (code < 128 ? isAsciiHostGap(code) : hostTextGap.test(unit)) {
+      if (!out.endsWith(" ")) {
+        out += " "
+        at.push(index)
+      }
+      continue
+    }
+    const lower = code < 128 ? (code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : unit) : unit.toLowerCase()
+    out += lower
+    for (let step = 0; step < lower.length; step += 1) at.push(index)
+  }
+  return { text: out, at }
+}
+
+const hostTextsOf = new WeakMap<readonly string[], readonly string[]>()
+
+function hostTexts(notes: readonly string[]): readonly string[] {
+  const known = hostTextsOf.get(notes)
+  if (known !== undefined) return known
+  const built = [hostNoteMark, harnessMark, ...notes.map((note) => (note.trim().split("\n", 1)[0] ?? "").replace(/[\s.:]+$/u, ""))]
+    .map((host) => folded(host).text.trim()).filter((host) => host !== "")
+  hostTextsOf.set(notes, built)
+  return built
+}
+
+const compact = (text: string) => text.replace(/\s+/gu, "").toLowerCase()
+
+const openingsOf = new WeakMap<readonly string[], readonly string[]>()
+
+function dataOpenings(notes: readonly string[]): readonly string[] {
+  const known = openingsOf.get(notes)
+  if (known !== undefined) return known
+  const openings = notes.flatMap((note) => {
+    const lines = note.split("\n").slice(1)
+    const outside = lines.findIndex((line) => /external_untrusted_content|security notice/iu.test(line))
+    return (outside < 0 ? lines : lines.slice(0, outside)).map((line) => line.trim())
+      .filter((line) => line.length >= 32 && line.startsWith("{") && isJsonObject(line)).map((line) => compact(line).slice(0, 32))
+  })
+  openingsOf.set(notes, openings)
+  return openings
+}
+
+function compactHead(text: string, from: number, size: number): string {
+  let head = ""
+  for (let at = from; at < text.length && head.length < size; at += 1) {
+    const unit = text[at] ?? ""
+    if (!/\s/u.test(unit)) head += unit.toLowerCase()
+  }
+  return head
+}
+
+export function holdsHostText(text: string, notes: readonly string[]): boolean {
+  const said = folded(text).text
+  const packed = compact(text)
+  return hostTexts(notes).some((host) => said.includes(host)) || dataOpenings(notes).some((opening) => packed.includes(opening))
+}
+
+function echoAt(text: string, notes: readonly string[], from: number): number {
+  const openings = dataOpenings(notes)
+  if (openings.length === 0) return text.length
+  for (let at = text.indexOf("{", from); at >= 0; at = text.indexOf("{", at + 1)) {
+    const head = compactHead(text, at, 32)
+    if (openings.some((opening) => opening.startsWith(head) || head.startsWith(opening))) return at
+  }
+  return text.length
+}
+
+export function shownUpTo(text: string, notes: readonly string[], shown = 0): number {
+  const from = Math.max(0, shown - hostLookBack)
+  return Math.min(from + hostTextAt(text.slice(from), notes), echoAt(text, notes, shown))
+}
+
+const hostLookBack = 256
+
+function hostTextAt(text: string, notes: readonly string[]): number {
+  const { text: said, at } = folded(text)
+  const upTo = hostTexts(notes).reduce((upTo, host) => {
+    const whole = said.indexOf(host)
+    if (whole >= 0) return Math.min(upTo, whole)
+    for (let from = Math.max(0, said.length - host.length + 1); from < upTo; from += 1)
+      if (said.charCodeAt(from) === host.charCodeAt(0) && said.startsWith(host.slice(0, said.length - from), from)) return from
+    return upTo
+  }, said.length)
+  return upTo >= said.length ? text.length : at[upTo] ?? text.length
+}
+
+function shapeOf(reply: string, offered: ReadonlySet<string>, notes: readonly string[]): DraftShape {
   const said = reply.trim()
   if (!said) return "Blank"
-  const { text, calls } = withoutObjects(said)
-  if (!text) return calls ? "Blank" : "OtherText"
-  if (text.length > maxCueLength || text.includes("?") || text.includes(personMark) || dataToken.test(text)) return "OtherText"
-  const words = text.replace(/\s+/gu, " ").replace(person, `check with ${personMark}`).toLowerCase()
-    .replace(/[‘’ʼ]/gu, "'").replace(/ ?, ?/gu, ", ").replace(/[.!…]+$/u, "")
-  if (inGrammar(words, undefined)) return "GrammarCue"
-  const assent = instructionAssent.exec(words)?.[0]
-  if (assent === undefined || !inGrammar(words, assent)) return "OtherText"
-  return words === assent && !calls ? "Assent" : "AssentCue"
+  if (holdsHostText(said, notes)) return "HostText"
+  let beside = true
+  const { text, found } = objectsOut(said, (_body, before) => {
+    beside &&= afterSentence(before)
+    return true
+  })
+  if (!text) return found.some((body) => looksLikeCall(body, offered)) ? "Blank" : "OtherText"
+  if (!cueShaped(text) || !beside) return "OtherText"
+  if (found.some((body) => looksLikeCall(body, offered))) return "CueBesideCall"
+  return found.length === 0 ? "CueShaped" : "CueBesideObject"
 }
 
-export function draftOf(text: string, instruction: boolean, calls: number): Draft {
-  return readDraft(shapeOf(text), instruction, calls)
+export function draftOf(text: string, calls: number, offered: ReadonlySet<string>, toolsWaiting: boolean, declared: Declared, notes: readonly string[]): Draft {
+  return heardAs(readDraft(shapeOf(text, offered, notes), calls, toolsWaiting, declared), declared, asksSomething(text), calls)
 }
 
-const requestFiller = new Set(["hey", "hi", "hello", "ok", "okay", "alright", "so", "please", "oh", "um", "uh", "well", "yo", "and", "also", "but", "then", "now", "actually"])
-const requestGreeting = new Set(["hey", "hi", "hello", "ok", "okay", "yo"])
-const questionOpener = /^(?:(?:what|when|where|who|whom|whose|why|how|which)(?:s|re|d|ll|ve)?|am|is|are|was|were|do|does|did|can|could|will|would|should|shall|may|might|have|has|had|must|isnt|arent|wasnt|werent|dont|doesnt|didnt|cant|cannot|couldnt|wont|wouldnt|shouldnt|shant|havent|hasnt|hadnt|mustnt|aint)$/u
-const commandVerb = new Set([
-  "accept", "add", "answer", "archive", "ask", "block", "book", "bring", "call", "cancel", "capture", "change", "check", "clear", "close",
-  "compose", "copy", "create", "decline", "delete", "dial", "disable", "dismiss", "draft", "edit", "email", "enable", "end", "erase", "find",
-  "flag", "forward", "get", "give", "go", "hang", "invite", "launch", "let", "lets", "list", "locate", "lock", "look", "make", "mark",
-  "message", "move", "mute", "navigate", "note", "open", "order", "pause", "phone", "pin", "play", "post", "pull", "put", "read", "record",
-  "remember", "remind", "remove", "rename", "reply", "reschedule", "respond", "restart", "resume", "ring", "run", "save", "schedule",
-  "search", "send", "set", "share", "show", "silence", "skip", "snap", "snooze", "start", "stop", "switch", "take", "tell", "text",
-  "toggle", "translate", "turn", "unlock", "unmute", "update", "wake", "write",
-])
+type Fields = Readonly<Record<string, unknown>>
 
-// spec/agent/conversation/planning.md, "A turn acknowledges at most once, with a cue that comes with its first tool calls, and bare assent is a cue only with work after an instruction"
-export function requestedNoCue(request: string): boolean {
-  return /\b(?:(?:no|without|skip)(?:\s+(?:an?|any|the))?\s+(?:acknowledg(?:e?ment)s?|cues?|preamble)|(?:don['’]t|do not|no need to|never)\s+(?:acknowledge|speak|say anything)|(?:stay|keep|be)\s+(?:quiet|silent)|silently|quietly)\b/iu.test(request)
+export interface WrittenCall {
+  readonly naming: ObjectNaming
+  readonly fits: boolean
+  readonly copied: boolean
+  readonly hostData: boolean
+  readonly untrusted: boolean
+  readonly call: { readonly name: string; readonly arguments: Exclude<ToolCall["arguments"], string> } | undefined
+  readonly misfit: string
 }
 
-function clauseWords(clause: string): string[] {
-  return [...clause.matchAll(/[\p{L}'‘’ʼ]+/gu)].map((match) => match[0].toLowerCase().replace(/['‘’ʼ]/gu, ""))
+interface CalledTool {
+  readonly naming: ObjectNaming
+  readonly tool: ToolDefinition
+  readonly args: Fields | undefined
 }
 
-function afterFillers(words: readonly string[]): number {
-  const index = words.findIndex((word) => !requestFiller.has(word))
-  return index < 0 ? words.length : index
-}
+const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null && !Array.isArray(value)
 
-export function requestIsInstruction(request: string): boolean {
-  const text = request.trim()
-  if (!text || text.includes("?")) return false
-  const clauses = text.split(/[.!…;:,\n]+|\s[—–-]+\s/u).map(clauseWords).filter((words) => words.length > 0)
-  if (clauses.some((words) => questionOpener.test(words[afterFillers(words)] ?? ""))) return false
-  for (const words of clauses) {
-    const index = afterFillers(words)
-    const first = words[index]
-    if (first === undefined) continue
-    if (commandVerb.has(first)) return true
-    if (index === words.length - 1) continue
-    return words.slice(0, index).some((word) => requestGreeting.has(word)) && commandVerb.has(words[index + 1] ?? "")
+function fieldsOf(value: unknown): Fields | undefined {
+  if (typeof value !== "string") return isFields(value) ? value : undefined
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return isFields(parsed) ? parsed : undefined
+  } catch {
+    return undefined
   }
-  return false
+}
+
+const toolNameInCaps = "[A-Z][A-Z0-9_]*"
+const callLineHead = new RegExp(`^(${toolNameInCaps}) call:([^\\n]*)$`, "u")
+const callLineNaming = new RegExp(`^${toolNameInCaps}(?: (?:c(?:a(?:l(?:l)?)?)?)?)?$`, "u")
+const argumentEndings = ["", "0", " 0", "a 0", 'x"', 'n"', '0"', '00"', '000"', '0000"', "rue", "ue", "e", "alse", "lse", "se"]
+const callLineValue = /^[ \t]*([A-Za-z_]\w*)(?:[ \t]*[:=])?[ \t]*("(?:[^"\\\n]|\\.)*"|-?\d+(?:\.\d+)?|true|false)[ \t]*(?:,|$)/u
+
+function callLineArguments(written: string): Fields | undefined {
+  const args: Record<string, unknown> = {}
+  let rest = written
+  while (rest.trim() !== "") {
+    const pair = callLineValue.exec(rest)
+    if (pair === null) return undefined
+    try {
+      args[pair[1] ?? ""] = JSON.parse(pair[2] ?? "null")
+    } catch {
+      return undefined
+    }
+    rest = rest.slice(pair[0].length)
+  }
+  return args
+}
+
+function callLineOf(text: string): { readonly name: string; readonly written: string } | undefined {
+  const line = callLineHead.exec(text)
+  if (line === null) return undefined
+  const written = (line[2] ?? "").trim()
+  return { name: line[1] ?? "", written: written.endsWith(".") ? written.slice(0, -1).trimEnd() : written }
+}
+
+function mayBeCallLine(text: string): boolean {
+  const trimmed = text.trimEnd()
+  const first = trimmed.charCodeAt(0)
+  if (first < 65 || first > 90 || trimmed.includes("\n")) return false
+  if (callLineNaming.test(text)) return true
+  return [text, trimmed].some((start) => argumentEndings.some((ending) => {
+    const line = callLineOf(start + ending)
+    return line !== undefined && callLineArguments(line.written) !== undefined
+  }))
+}
+
+function namedTool(said: string, tools: readonly ToolDefinition[]): CalledTool | undefined {
+  const byKey = new Map(tools.map((tool) => [actionNameKey(tool.name), tool]))
+  const line = callLineOf(said)
+  if (line !== undefined) {
+    const tool = tools.find(({ name }) => name === line.name)
+    const args = callLineArguments(line.written)
+    return tool === undefined || args === undefined ? undefined : { naming: "NamesByCallField", tool, args }
+  }
+  const object = fieldsOf(said)
+  if (object === undefined) return undefined
+  const fields = Object.entries(object)
+  const given = fields.find(([key]) => argumentKeys.has(key))
+  for (const [key, value] of fields) {
+    const tool = callKeys.has(key) && typeof value === "string" ? byKey.get(actionNameKey(value)) : undefined
+    if (tool === undefined || ((key === "name" || key === "type") && given === undefined)) continue
+    return { naming: "NamesByCallField", tool, args: given === undefined ? Object.fromEntries(fields.filter(([other]) => other !== key)) : fieldsOf(given[1]) }
+  }
+  const [only] = fields
+  const tool = fields.length === 1 && only !== undefined && isFields(only[1]) ? byKey.get(actionNameKey(only[0])) : undefined
+  return tool === undefined ? undefined : { naming: "NamesByOnlyKey", tool, args: fieldsOf(only?.[1]) }
+}
+
+function misfitOf({ tool, args }: CalledTool): string[] {
+  if (args === undefined) return ["its arguments are not an object"]
+  const errors: string[] = []
+  const written = tool.parameters?.properties?.[cueField] === undefined ? args : { [cueField]: "", ...args }
+  validateSchema((tool.parameters ?? { type: "object" }) as JsonSchema, written, "", errors)
+  return errors
+}
+
+function objectsWithin(value: unknown): Fields[] {
+  if (Array.isArray(value)) return value.flatMap(objectsWithin)
+  return isFields(value) ? [value, ...Object.values(value).flatMap(objectsWithin)] : []
+}
+
+export function hostObjects(notes: readonly string[], results: readonly string[]): Fields[] {
+  return [
+    ...notes.flatMap((note) => objectsOut(note, () => false).found.flatMap((body) => objectsWithin(fieldsOf(body)))),
+    ...results.flatMap((result) => {
+      const written = fieldsOf(result)
+      return written === undefined ? [] : [written]
+    }),
+  ]
+}
+
+function copies(object: Fields, host: Fields): boolean {
+  const keys = Object.keys(object)
+  return keys.length > 0 && keys.every((key) => Object.hasOwn(host, key)) && keys.length >= Math.min(2, Object.keys(host).length)
+}
+
+function stringsWithin(value: unknown): string[] {
+  if (typeof value === "string") return [value]
+  if (Array.isArray(value)) return value.flatMap(stringsWithin)
+  return isFields(value) ? Object.values(value).flatMap(stringsWithin) : []
+}
+
+function givenTexts(sources: readonly string[]): string[] {
+  const inner = (text: string) => objectsOut(text, () => false).found.flatMap((body) => stringsWithin(fieldsOf(body)))
+  return sources.flatMap((source) => {
+    const strings = inner(source)
+    return [source, ...strings, ...strings.flatMap(inner)]
+  })
+}
+
+function quotesACall(name: string, given: readonly string[]): boolean {
+  const tool = compact(name)
+  const forms = [`"action":"${tool}"`, `"tool":"${tool}"`, `"name":"${tool}"`, `"type":"${tool}"`, `"functions.${tool}"`, `{"${tool}":`, `${tool}call:`]
+  return given.some((source) => {
+    const flat = compact(source)
+    return forms.some((form) => flat.includes(form))
+  })
+}
+
+export interface GivenText {
+  readonly anywhere: readonly string[]
+  readonly untrusted: readonly string[]
+  readonly host: readonly Fields[]
+}
+
+function namesTool(name: string, given: readonly string[]): boolean {
+  const tool = actionNameKey(name)
+  return given.some((source) => source.split(/[^A-Za-z0-9_.]+/u).some((word) => word !== "" && actionNameKey(word) === tool))
+}
+
+export function writtenCallOf(said: string, tools: readonly ToolDefinition[], given: () => GivenText): WrittenCall | undefined {
+  const text = said.trim()
+  const named = namedTool(text, tools)
+  const object = text.startsWith("{") ? fieldsOf(text) : undefined
+  if (named === undefined && object === undefined) return undefined
+  const misfit = named === undefined ? [] : misfitOf(named)
+  const { anywhere, untrusted, host } = given()
+  const hostData = object !== undefined && host.some((written) => copies(object, written))
+  const flat = compact(text)
+  const quoted = (sources: readonly string[]) => {
+    const texts = givenTexts(sources)
+    return texts.some((source) => compact(source).includes(flat)) || (named !== undefined && quotesACall(named.tool.name, texts))
+  }
+  const fromUntrusted = quoted(untrusted) || (named !== undefined && namesTool(named.tool.name, givenTexts(untrusted)))
+  return {
+    naming: named?.naming ?? "NamesNoTool", fits: named !== undefined && misfit.length === 0,
+    copied: hostData || fromUntrusted || quoted(anywhere), hostData, untrusted: fromUntrusted,
+    call: named === undefined ? undefined : { name: named.tool.name, arguments: { ...named.args } as Exclude<ToolCall["arguments"], string> },
+    misfit: misfit.join("; "),
+  }
+}
+
+const writtenCallMarker = /<\s*\/?\s*tool_call\b|<\s*function(?:=|_call\b)/iu
+const writtenCallHeads = ["<tool_call", "</tool_call", "<function=", "<function_call"]
+
+export function asksSomething(said: string): boolean {
+  const plain = said.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”/gu, "").replace(/\S+:\/\/\S+?([?？؟]?)(?=\s|$)/gu, "$1").trim()
+  const lines = plain.split("\n").map((line) => line.trim()).filter((line) => line !== "")
+  while (lines.length > 1 && /^(?:[-*•]|\d+[.)])\s/u.test(lines.at(-1) ?? "")) lines.pop()
+  const sentences = lines.join(" ").split(/(?<=[.!?？؟…])\s+/u).filter((sentence) => /[\p{L}\p{N}]/u.test(sentence))
+  return /[?？؟][^\p{L}\p{N}]*$/u.test((sentences.at(-1) ?? "").trim())
+}
+
+export function writtenCallFree(text: string): { readonly prose: string; readonly markup: boolean } {
+  const at = text.search(writtenCallMarker)
+  return at < 0 ? { prose: text, markup: false } : { prose: text.slice(0, at).trimEnd(), markup: true }
+}
+
+const declaredTag = /(?:\[(answer|promise|question)\](?!\(|\s*[[<]\/?(?:answer|promise|question)[\]>])|<(answer|promise)>)\s*/iu
+const modelTag = /[ \t]*(?:\[(?:answer|promise)\](?![([])|<\/?(?:answer|promise)>)[ \t]*(\n?)/gu
+const codeSpan = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)|(?<!`)(`+)(?!`)[^\n]*?(?<!`)\2(?!`)/gu
+const trailingTag = /\[(?:answer|promise)\]$/u
+const tagHeads = ["[answer]", "[promise]", "[question]", "<answer>", "<promise>", "</answer>", "</promise>", "[reported", "(reported"]
+const reportLineAt = /(?:^|\n)[ \t]*(?:[-*•][ \t]+)?[*_]*[ \t]*[[(]?[ \t]*reported\b/iu
+const hasReported = /reported\b/i
+const hasModelTag = /\[(?:answer|promise)\]|<\/?(?:answer|promise)>/
+const hasAnyCaseClosing = /<\/(?:answer|promise)>/i
+
+const anyCaseClosing = /[ \t]*<\/(?:answer|promise)>[ \t]*(\n?)/giu
+
+const maxTagHead = Math.max(...tagHeads.map((head) => head.length))
+
+function tagsOut(said: string, from: number, to: number, tags: RegExp): string {
+  const part = said.slice(from, to)
+  const check = tags === modelTag ? hasModelTag : hasAnyCaseClosing
+  if (!check.test(part)) return part
+  return part.replace(tags, (tag, newline: string, at: number) => {
+    const lineStart = from + at === 0 || said[from + at - 1] === "\n"
+    if (newline !== "") return lineStart ? "" : "\n"
+    return lineStart || from + at + tag.length === said.length ? "" : " "
+  })
+}
+
+function withoutTags(said: string, tags: RegExp = modelTag): string {
+  const check = tags === modelTag ? hasModelTag : hasAnyCaseClosing
+  if (!check.test(said)) return said
+  let out = ""
+  let kept = 0
+  for (const code of said.matchAll(codeSpan)) {
+    out += tagsOut(said, kept, code.index, tags) + code[0]
+    kept = code.index + code[0].length
+  }
+  return out + tagsOut(said, kept, said.length, tags)
+}
+
+function openCodeAt(said: string): number {
+  if (!said.includes("`")) return -1
+  const line = said.lastIndexOf("\n") + 1
+  let kept = 0
+  for (const code of said.matchAll(codeSpan)) {
+    const tick = said.indexOf("`", Math.max(kept, line))
+    if (tick >= 0 && tick < code.index) return tick
+    if (code[2] !== undefined && code.index + code[0].length === said.length) return code.index
+    kept = code.index + code[0].length
+  }
+  return said.indexOf("`", Math.max(kept, line))
+}
+
+const leadingTags = /^\s*(?:(?:\[(?:answer|promise|question)\]|<\/?(?:answer|promise)>)\s*){2,}/iu
+
+export function declaredOf(said: string): { readonly declared: Declared; readonly text: string } {
+  const run = leadingTags.exec(said)
+  if (run !== null) return { declared: "Undeclared", text: withoutTags(said.slice(run[0].length)) }
+  const tag = declaredTag.exec(said)
+  const leading = tag !== null && withoutWrittenCalls(said.slice(0, tag.index)).trim() === ""
+  if (tag === null || !leading) return { declared: "Undeclared", text: withoutTags(said) }
+  const rest = withoutTags(said.slice(tag.index + tag[0].length))
+  const word = (tag[1] ?? tag[2]).toLowerCase()
+  return { declared: word === "question" ? "Undeclared" : word === "promise" ? "DeclaredPromise" : "DeclaredAnswer", text: tag[2] === undefined ? rest : withoutTags(rest, anyCaseClosing) }
+}
+
+function partialTagAt(text: string): number {
+  const open = Math.max(text.lastIndexOf("["), text.lastIndexOf("<"))
+  if (open < 0 || text.length - open > maxTagHead) return -1
+  const tail = text.slice(open).toLowerCase()
+  return !tail.includes("]") && !tail.includes(">") && tagHeads.some((head) => head.startsWith(tail)) ? open : -1
+}
+
+export function streamable(streamed: string): string {
+  const reportAt = hasReported.test(streamed) ? streamed.search(reportLineAt) : -1
+  const written = reportAt < 0 ? streamed : streamed.slice(0, reportAt)
+  const tagless = written.endsWith("]") && trailingTag.test(written) ? written.slice(0, written.lastIndexOf("[")).trimEnd() : written
+  const code = openCodeAt(tagless)
+  const said = code < 0 ? tagless : tagless.slice(0, code)
+  const lead = said.trimStart()
+  if (lead !== "" && lead.length <= maxTagHead && tagHeads.some((head) => head.startsWith(lead.toLowerCase()))) return ""
+  const { declared, text: whole } = declaredOf(said)
+  const head = declared === "Undeclared" ? lead : whole.trimStart()
+  if (head.startsWith("{") || mayBeCallLine(head)) return ""
+  const partial = partialTagAt(whole)
+  const text = (partial < 0 ? whole : whole.slice(0, partial)).trimEnd()
+  const at = text.search(writtenCallMarker)
+  if (at >= 0) return text.slice(0, at)
+  const open = text.lastIndexOf("<")
+  const tail = open < 0 ? "" : text.slice(open).replace(/\s+/gu, "").toLowerCase()
+  return tail !== "" && writtenCallHeads.some((head) => head.startsWith(tail)) ? text.slice(0, open) : text
 }
 
 const cardBlock = /(?:^|\n)[ \t]*\[(MAPSCARD|CHECKLIST|WORKFLOW)\][ \t]*\r?\n[ \t]*(\{[^\n]*\})[ \t]*\r?\n[ \t]*\[\/\1\][ \t]*(?=\r?\n|$)/g
@@ -209,14 +587,7 @@ export function composeReply(toolText: string | undefined, prose: string | undef
   }
 }
 
-const literalSpeech = /\b(?:verbatim|word for word|as written|read it (?:back|aloud)|spell it out|repeat (?:it|that) exactly)\b/i
-const asksForField = /\b(?:read(?: back)?|spell(?: out)?|quote|repeat|recite|give me|tell me|what(?:[’']s| is| are))\s+(?:(?:me|out|aloud|the|this|that|my|its|full|exact|whole|entire|last|four)\s+){0,7}(?:(?:event|request|operation|workflow|run|order|thread|record|confirmation|reference)\s+(?:ID|identifier|number)|receipt|identifier|ID|address|number|digits|code|subject|headers?|body|draft|e-?mail|message|text)\b/i
-
-function asksForVerbatim(request: string): boolean {
-  return literalSpeech.test(request) || asksForField.test(request)
-}
-
-export function voiceActionLabel(voice: boolean, request: string, reply: string, ran: readonly string[]): VoiceAction | undefined {
-  const label: ActionLabel = actionLabel(voice, [...ran], containsRenderedCard(reply), asksForVerbatim(request))
+export function voiceActionLabel(voice: boolean, reply: string, ran: readonly string[]): VoiceAction | undefined {
+  const label: ActionLabel = actionLabel(voice, [...ran], containsRenderedCard(reply))
   return label.tag === "Labelled" ? label.label : undefined
 }
