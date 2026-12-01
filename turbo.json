@@ -26,7 +26,8 @@
     "gen": {
       "outputs": [
         "gen/**",
-        "generated/**"
+        "generated/**",
+        "src/**/*.eliza.vibe"
       ]
     },
     "@repo/ui#gen": {
@@ -551,6 +552,8 @@
         "@elizaos/plugin-openai#typecheck",
         "@elizaos/plugin-pdf#build",
         "@elizaos/plugin-pdf#typecheck",
+        "@elizaos/elizalang#build",
+        "@elizaos/elizalang#typecheck",
         "@elizaos/plugin-pty#build",
         "@elizaos/plugin-pty#typecheck",
         "@elizaos/plugin-relationships#build",
@@ -679,6 +682,7 @@
         "@elizaos/plugin-network#typecheck",
         "@elizaos/plugin-openai#typecheck",
         "@elizaos/plugin-pdf#typecheck",
+        "@elizaos/elizalang#typecheck",
         "@elizaos/plugin-pty#typecheck",
         "@elizaos/plugin-relationships#typecheck",
         "@elizaos/plugin-reminders#typecheck",

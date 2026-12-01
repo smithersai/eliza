@@ -1,0 +1,188 @@
+// spec/elizalang/index.md, "Story: Declare a plugin's ontology"
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { IAgentRuntime, Memory } from "@elizaos/core"
+import { compileDirectory, defineAction, type OntologyObject } from "../src/index.vibe"
+
+const good = [
+    "import type { ActionResult } from \"@elizaos/core\"",
+    "",
+    "object Note \"notes.note\" {",
+    "  noteId: string",
+    "  pinned: boolean",
+    "}",
+    "",
+    "object Folder \"notes.folder\" {",
+    "  folderId: string",
+    "}",
+    "",
+    "link filedIn: Note -> Folder",
+    "link holds: Folder ->> Note",
+    "",
+    "export action NOTE_ARCHIVE on Note {",
+    "  describe \"Archive a note.\"",
+    "  role ADMIN",
+    "  contexts notes",
+    "  param noteId: string \"The note to archive.\" \"Note.\"",
+    "  param reason?: \"done\" | \"stale\" \"Why it is archived.\" \"Reason.\"",
+    "  effect archive \"notes.archive\" durable",
+    "}",
+    "",
+    "export const done: ActionResult = { success: true }",
+  ].join("\n") + "\n"
+const lowered = [
+    "import type { ActionResult } from \"@elizaos/core\"",
+    "",
+    "const Note: OntologyObject<\"notes.note\"> = { name: \"Note\", kind: \"notes.note\", properties: { noteId: \"string\", pinned: \"boolean\" } }",
+    "",
+    "",
+    "",
+    "",
+    "const Folder: OntologyObject<\"notes.folder\"> = { name: \"Folder\", kind: \"notes.folder\", properties: { folderId: \"string\" } }",
+    "",
+    "",
+    "",
+    "const filedIn: OntologyLink = { name: \"filedIn\", from: Note, to: Folder, many: false }",
+    "const holds: OntologyLink = { name: \"holds\", from: Folder, to: Note, many: true }",
+    "",
+    "export const NOTE_ARCHIVE = defineAction<{ noteId: string | undefined; reason: \"done\" | \"stale\" | undefined }, \"archive\">({ name: \"NOTE_ARCHIVE\", object: Note, description: \"Archive a note.\", role: \"ADMIN\", contexts: [\"notes\"], parameters: [{ name: \"noteId\", kind: \"string\", required: true, description: \"The note to archive.\", brief: \"Note.\" }, { name: \"reason\", kind: \"enum\", values: [\"done\", \"stale\"], required: false, description: \"Why it is archived.\", brief: \"Reason.\" }], effects: { archive: { operation: \"notes.archive\", commit: \"durable\" } } })",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "export const done: ActionResult = { success: true }",
+    "import { defineAction, type OntologyLink, type OntologyObject } from \"@elizaos/elizalang\"",
+  ].join("\n") + "\n"
+const bad = [
+    "object Note \"notes.note\" {",
+    "  noteId: string",
+    "  size: bigint",
+    "}",
+    "",
+    "object Copy \"notes.note\" {",
+    "}",
+    "",
+    "link filedIn: Note -> Folder",
+    "",
+    "action NOTE_DELETE on Memo {",
+    "  describe \"Delete a note.\"",
+    "  role SUPERUSER",
+    "  colour red",
+    "  param noteId: uuid \"The note.\" \"Note.\"",
+    "}",
+    "",
+    "action NOTE_SHARE on Note {",
+    "  contexts notes",
+    "  cache stable forever",
+    "  effect share \"files.share\" durable",
+    "  effect publish \"notes.publish\" eventually",
+    "}",
+  ].join("\n") + "\n"
+const refused = [
+  "bad.eliza:3 Write an object property as `name: type`, where type is string, number, boolean.",
+  "bad.eliza:6 Copy and Note are both kind `notes.note`: a receipt could not say which it changed.",
+  "bad.eliza:9 link filedIn names `Folder`, which is not an object declared in this file. Declared: Note, Copy.",
+  "bad.eliza:11 action NOTE_DELETE is on `Memo`, which is not an object declared in this file. Declared: Note, Copy.",
+  "bad.eliza:11 action NOTE_DELETE needs `role <minimum role>`: who may run it.",
+  "bad.eliza:11 action NOTE_DELETE needs `contexts <context>...`: where it is offered.",
+  "bad.eliza:13 `SUPERUSER` is not a role. Use NONE, GUEST, USER, MEMBER, ADMIN, OWNER.",
+  "bad.eliza:14 An action has no `colour`. Use describe, brief, tags, contexts, role, service, model, cache, strict, param, effect.",
+  "bad.eliza:15 `uuid` is not a parameter type. Use string, text, number, boolean, or a union of string literals such as \"read\" | \"stop\".",
+  "bad.eliza:18 action NOTE_SHARE needs `describe \"...\"`: what the model reads to choose it.",
+  "bad.eliza:18 action NOTE_SHARE needs `role <minimum role>`: who may run it.",
+  "bad.eliza:20 Write `cache stable <scope>`, where scope is global, agent, conversation, room, entity, turn, none.",
+  "bad.eliza:21 effect share files `files.share` against Note, whose kind is `notes.note`: the operation must start with `notes.`.",
+  "bad.eliza:22 Write `effect name \"namespace.operation\" commit`, where commit is durable, provider_accepted.",
+]
+
+const Note: OntologyObject<"notes.note"> = { name: "Note", kind: "notes.note", properties: { noteId: "string" } }
+const NOTE_ARCHIVE = defineAction<{ noteId: string | undefined; reason: "done" | "stale" | undefined; note: string | undefined; force: boolean | undefined }, "archive">({
+  name: "NOTE_ARCHIVE",
+  object: Note,
+  description: "Archive a note.",
+  brief: "Archive.",
+  role: "ADMIN",
+  contexts: ["notes"],
+  service: "NOTES",
+  cacheScope: "agent",
+  strict: true,
+  parameters: [
+    { name: "noteId", kind: "string", required: true, description: "The note to archive.", brief: "Note." },
+    { name: "reason", kind: "enum", values: ["done", "stale"], required: false, description: "Why it is archived.", brief: "Reason." },
+    { name: "note", kind: "text", required: false, description: "A remark kept with it.", brief: "Remark." },
+    { name: "force", kind: "boolean", required: false, description: "Archive a pinned note too.", brief: "Force." },
+  ],
+  effects: { archive: { operation: "notes.archive", commit: "durable" } },
+})
+
+describe(`Declare a plugin's ontology (spec/elizalang/index.md, "Story: Declare a plugin's ontology")`, () => {
+  it.effect("lowers each form onto its own line, and writes nothing for a source with a mistake", effect () => {
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const directory = try fs.makeTempDirectoryScoped()
+      try fs.writeFileString(path.join(directory, "good.eliza"), good)
+      const written = try compileDirectory(directory)
+      const emitted = try fs.readFileString(path.join(directory, "good.eliza.vibe"))
+      try fs.writeFileString(path.join(directory, "bad.eliza"), bad)
+      const problems = try (compileDirectory(directory) |> Effect.flip(%) |> map(%, (failure) => "problems" in failure ? failure.problems.map((problem) => path.relative(directory, problem)) : []))
+      const wroteBad = try fs.exists(path.join(directory, "bad.eliza.vibe"))
+      try Effect.try(() => assert.deepStrictEqual(
+        { written: written.map((file) => path.relative(directory, file)), emitted, problems, wroteBad },
+        { written: ["good.eliza.vibe"], emitted: lowered, problems: refused, wroteBad: false },
+      ))
+    }
+  })
+
+  it("registers the declared gates and parameters, decodes what the model sent, and files receipts against the object", async () => {
+    const seen: unknown[] = []
+    const action = NOTE_ARCHIVE.action({ handler: (_runtime, parameters, raw) => { seen.push({ parameters, raw }); return Promise.resolve({ success: true }) } })
+    const { handler, validate, ...registered } = action
+    const runtime = (services: readonly string[]) => ({ getService: (name: string) => services.includes(name) ? {} : null }) as unknown as IAgentRuntime
+    const sent = { noteId: "  ", reason: "bored", note: "", force: true, extra: 1 }
+    await handler(runtime([]), {} as Memory, undefined, { parameters: sent })
+    assert.deepStrictEqual(
+      {
+        registered,
+        offered: [await validate(runtime(["NOTES"]), {} as Memory), await validate(runtime([]), {} as Memory)],
+        seen,
+        receipt: NOTE_ARCHIVE.receipt("archive", "n1", { receiptId: "r1", observedAt: "2026-12-01T00:00:00.000Z" }),
+      },
+      {
+        registered: {
+          name: "NOTE_ARCHIVE",
+          description: "Archive a note.",
+          descriptionCompressed: "Archive.",
+          contexts: ["notes"],
+          contextGate: { anyOf: ["notes"] },
+          roleGate: { minRole: "ADMIN" },
+          toolSchemaStrict: true,
+          cacheStable: true,
+          cacheScope: "agent",
+          parameters: [
+            { name: "noteId", description: "The note to archive.", descriptionCompressed: "Note.", required: true, schema: { type: "string" } },
+            { name: "reason", description: "Why it is archived.", descriptionCompressed: "Reason.", required: false, schema: { type: "string", enum: ["done", "stale"] } },
+            { name: "note", description: "A remark kept with it.", descriptionCompressed: "Remark.", required: false, schema: { type: "string" } },
+            { name: "force", description: "Archive a pinned note too.", descriptionCompressed: "Force.", required: false, schema: { type: "boolean" } },
+          ],
+        },
+        offered: [true, false],
+        seen: [{ parameters: { noteId: undefined, reason: undefined, note: "", force: true }, raw: sent }],
+        receipt: {
+          receiptId: "r1",
+          operation: "notes.archive",
+          resource: { kind: "notes.note", id: "n1" },
+          artifacts: [],
+          idempotency: { key: null, replayed: false },
+          observedAt: "2026-12-01T00:00:00.000Z",
+          outcome: "applied",
+          commit: { kind: "durable", id: "r1", committedAt: "2026-12-01T00:00:00.000Z" },
+        },
+      },
+    )
+  })
+})

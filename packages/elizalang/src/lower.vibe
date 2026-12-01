@@ -1,0 +1,366 @@
+// spec/elizalang/index.md, "A link or action names only declared objects"; spec/elizalang/index.md, "A declared action is offered and gated exactly as written"; spec/elizalang/index.md, "A receipt names the object its action is on"
+import { complete, filedAgainst, namesDeclared } from "../gen/elizalang.effect.vibe"
+
+export interface Problem {
+  readonly line: number
+  readonly message: string
+}
+
+export type DeclarationKind = "object" | "link" | "action"
+
+export interface Declaration {
+  readonly kind: DeclarationKind
+  readonly name: string
+  readonly line: number
+}
+
+export interface Lowered {
+  readonly code: string
+  readonly declarations: readonly Declaration[]
+  readonly problems: readonly Problem[]
+}
+
+const ROLES = ["NONE", "GUEST", "USER", "MEMBER", "ADMIN", "OWNER"] as const
+const COMMITS = ["durable", "provider_accepted"] as const
+const MODELS = ["TEXT_LARGE", "TEXT_SMALL", "LOCAL"] as const
+const CACHE_SCOPES = ["global", "agent", "conversation", "room", "entity", "turn", "none"] as const
+const PROPERTY_TYPES = ["string", "number", "boolean"] as const
+const PARAMETER_TYPES = ["string", "text", "number", "boolean"] as const
+const ACTION_STATEMENTS = ["describe", "brief", "tags", "contexts", "role", "service", "model", "cache", "strict", "param", "effect"]
+
+const HEADER = /^(export[ \t]+)?(object|link|action)[ \t]+([A-Za-z_$][\w$]*)[ \t]*(.*)$/
+const NAME = /^[A-Za-z_$][\w$]*$/
+
+interface Line {
+  readonly text: string
+  readonly line: number
+}
+
+interface Form {
+  readonly kind: DeclarationKind
+  readonly name: string
+  readonly exported: boolean
+  readonly rest: string
+  readonly body: readonly Line[]
+  readonly line: number
+  readonly span: number
+}
+
+interface ObjectForm {
+  readonly kind: string
+  readonly line: number
+}
+
+function quote(text: string): string {
+  let out = "\""
+  for (const character of text) {
+    out += character === "\\" ? "\\\\" : character === "\"" ? "\\\"" : character === "\n" ? "\\n" : character
+  }
+  return `${out}"`
+}
+
+function list(values: readonly string[]): string {
+  return `[${values.map(quote).join(", ")}]`
+}
+
+function oneOf(values: readonly string[]): string {
+  return values.join(", ")
+}
+
+function takeString(text: string): { readonly value: string; readonly rest: string } | undefined {
+  const trimmed = text.trimStart()
+  if (!trimmed.startsWith("\"")) return undefined
+  let value = ""
+  let index = 1
+  while (index < trimmed.length) {
+    const character = trimmed[index] ?? ""
+    if (character === "\\") {
+      value += trimmed[index + 1] ?? ""
+      index += 2
+    } else if (character === "\"") {
+      return { value, rest: trimmed.slice(index + 1) }
+    } else {
+      value += character
+      index += 1
+    }
+  }
+  return undefined
+}
+
+function words(text: string): readonly string[] {
+  return text.split(/[\s,]+/).filter((word) => word.length > 0)
+}
+
+function forms(source: string, problems: Problem[]): { readonly found: readonly Form[]; readonly passthrough: ReadonlyMap<number, string> } {
+  const lines = source.split("\n")
+  const found: Form[] = []
+  const passthrough = new Map<number, string>()
+  let index = 0
+  let depth = 0
+  while (index < lines.length) {
+    const text = lines[index] ?? ""
+    const header = depth === 0 ? text.match(HEADER) : null
+    if (header === null) {
+      passthrough.set(index + 1, text)
+      for (const character of text) depth = character === "{" ? depth + 1 : character === "}" ? Math.max(0, depth - 1) : depth
+      index += 1
+      continue
+    }
+    const kind = (header[2] ?? "object") as DeclarationKind
+    const name = header[3] ?? ""
+    const tail = (header[4] ?? "").trimEnd()
+    const line = index + 1
+    const body: Line[] = []
+    let rest = tail
+    let span = 1
+    if (tail.endsWith("{")) {
+      rest = tail.slice(0, -1).trimEnd()
+      let cursor = index + 1
+      while (cursor < lines.length && (lines[cursor] ?? "").trim() !== "}") {
+        const inner = (lines[cursor] ?? "").trim()
+        if (inner.length > 0) body.push({ text: inner, line: cursor + 1 })
+        cursor += 1
+      }
+      if (cursor === lines.length) problems.push({ line, message: `${kind} ${name} is missing its closing \`}\` on a line of its own.` })
+      span = Math.min(cursor, lines.length - 1) - index + 1
+    } else if (kind !== "link") {
+      problems.push({ line, message: `${kind} ${name} needs a { body }.` })
+    }
+    found.push({ kind, name, exported: header[1] !== undefined, rest, body, line, span })
+    index += span
+  }
+  return { found, passthrough }
+}
+
+function lowerObject(form: Form, problems: Problem[]): { readonly kind: string; readonly code: string } {
+  const kind = takeString(form.rest)
+  if (kind === undefined || kind.rest.trim().length > 0 || !/^[a-z][\w-]*(\.[a-z][\w-]*)+$/.test(kind.value)) {
+    problems.push({ line: form.line, message: `Write \`object ${form.name} "namespace.kind" {\`: the kind is what a receipt names as its resource.` })
+  }
+  const properties: string[] = []
+  const seen = new Set<string>()
+  for (const { text, line } of form.body) {
+    const property = text.match(/^([A-Za-z_$][\w$]*)[ \t]*:[ \t]*(\S+)$/)
+    const name = property?.[1] ?? ""
+    const type = property?.[2] ?? ""
+    if (property === null || !PROPERTY_TYPES.some((allowed) => allowed === type)) {
+      problems.push({ line, message: `Write an object property as \`name: type\`, where type is ${oneOf(PROPERTY_TYPES)}.` })
+    } else if (seen.has(name)) {
+      problems.push({ line, message: `${form.name} already has a property \`${name}\`.` })
+    } else {
+      seen.add(name)
+      properties.push(`${name}: ${quote(type)}`)
+    }
+  }
+  const value = kind?.value ?? ""
+  return {
+    kind: value,
+    code: `const ${form.name}: OntologyObject<${quote(value)}> = { name: ${quote(form.name)}, kind: ${quote(value)}, properties: { ${properties.join(", ")} } }`,
+  }
+}
+
+function lowerLink(form: Form, objects: ReadonlyMap<string, ObjectForm>, problems: Problem[]): string {
+  const link = form.rest.match(/^:[ \t]*([A-Za-z_$][\w$]*)[ \t]*(->>?)[ \t]*([A-Za-z_$][\w$]*)$/)
+  const from = link?.[1] ?? ""
+  const to = link?.[3] ?? ""
+  if (link === null || form.body.length > 0) {
+    problems.push({ line: form.line, message: `Write \`link ${form.name}: From -> To\` for one target, or \`->>\` for many.` })
+    return `const ${form.name}: undefined = undefined`
+  }
+  for (const end of [from, to]) {
+    if (!namesDeclared([...objects.keys()], [end])) {
+      problems.push({ line: form.line, message: `link ${form.name} names \`${end}\`, which is not an object declared in this file. Declared: ${oneOf([...objects.keys()]) || "none"}.` })
+    }
+  }
+  return `const ${form.name}: OntologyLink = { name: ${quote(form.name)}, from: ${from}, to: ${to}, many: ${link[2] === "->>"} }`
+}
+
+interface Parameter {
+  readonly name: string
+  readonly type: string
+  readonly code: string
+}
+
+function lowerParameter(rest: string, line: number, problems: Problem[]): Parameter | undefined {
+  const head = rest.match(/^([A-Za-z_$][\w$]*)(\?)?[ \t]*:[ \t]*/)
+  if (head === null) {
+    problems.push({ line, message: "Write a parameter as `param name?: type \"description\" \"brief\"`." })
+    return undefined
+  }
+  const name = head[1] ?? ""
+  let cursor = rest.slice(head[0].length)
+  const values: string[] = []
+  let kind = ""
+  if (cursor.startsWith("\"")) {
+    kind = "enum"
+    while (true) {
+      const value = takeString(cursor)
+      if (value === undefined) break
+      values.push(value.value)
+      cursor = value.rest.trimStart()
+      if (!cursor.startsWith("|")) break
+      cursor = cursor.slice(1).trimStart()
+    }
+  } else {
+    kind = cursor.match(/^[a-z]+/)?.[0] ?? ""
+    cursor = cursor.slice(kind.length)
+    if (!PARAMETER_TYPES.some((allowed) => allowed === kind)) {
+      problems.push({ line, message: `\`${kind}\` is not a parameter type. Use ${oneOf(PARAMETER_TYPES)}, or a union of string literals such as "read" | "stop".` })
+      return undefined
+    }
+  }
+  const description = takeString(cursor)
+  const brief = description === undefined ? undefined : takeString(description.rest)
+  if (description === undefined || brief === undefined || brief.rest.trim().length > 0) {
+    problems.push({ line, message: `param ${name} needs two strings after its type: the description the model reads, then the brief one.` })
+    return undefined
+  }
+  const type = kind === "enum" ? values.map(quote).join(" | ") : kind === "text" ? "string" : kind
+  const fields = [
+    `name: ${quote(name)}`,
+    `kind: ${quote(kind)}`,
+    ...(kind === "enum" ? [`values: ${list(values)}`] : []),
+    `required: ${head[2] === undefined}`,
+    `description: ${quote(description.value)}`,
+    `brief: ${quote(brief.value)}`,
+  ]
+  return { name, type, code: `{ ${fields.join(", ")} }` }
+}
+
+function namespace(kind: string): string {
+  return kind.split(".")[0] ?? ""
+}
+
+function lowerAction(form: Form, objects: ReadonlyMap<string, ObjectForm>, problems: Problem[]): string {
+  const target = form.rest.match(/^on[ \t]+([A-Za-z_$][\w$]*)$/)?.[1]
+  if (target === undefined) {
+    problems.push({ line: form.line, message: `Write \`action ${form.name} on Object {\`: every action names the object it reads or changes.` })
+  } else if (!namesDeclared([...objects.keys()], [target])) {
+    problems.push({ line: form.line, message: `action ${form.name} is on \`${target}\`, which is not an object declared in this file. Declared: ${oneOf([...objects.keys()]) || "none"}.` })
+  }
+  const fields = new Map<string, string>()
+  const parameters: Parameter[] = []
+  const effects = new Map<string, string>()
+  const once = (key: string, line: number, value: string) => {
+    if (fields.has(key)) problems.push({ line, message: `action ${form.name} says \`${key}\` twice.` })
+    fields.set(key, value)
+  }
+  for (const { text, line } of form.body) {
+    const key = text.match(/^[a-z]+/)?.[0] ?? ""
+    const rest = text.slice(key.length).trim()
+    if (key === "describe" || key === "brief") {
+      const value = takeString(rest)
+      if (value === undefined || value.rest.trim().length > 0) problems.push({ line, message: `${key} takes one "string".` })
+      else once(key === "describe" ? "description" : "brief", line, quote(value.value))
+    } else if (key === "tags") {
+      const tags = words(rest)
+      const bad = tags.find((tag) => !/^[a-z][\w-]*:[\w.-]+$/.test(tag))
+      if (bad !== undefined || tags.length === 0) problems.push({ line, message: `Write each tag as \`facet:value\`, such as resource:terminal or capability:execute${bad === undefined ? "" : `; \`${bad}\` is not one`}.` })
+      else once("tags", line, list(tags))
+    } else if (key === "contexts") {
+      const contexts = words(rest)
+      if (contexts.length === 0) problems.push({ line, message: "contexts takes at least one context, such as code or terminal." })
+      else once("contexts", line, list(contexts))
+    } else if (key === "role") {
+      if (!ROLES.some((role) => role === rest)) problems.push({ line, message: `\`${rest}\` is not a role. Use ${oneOf(ROLES)}.` })
+      else once("role", line, quote(rest))
+    } else if (key === "service") {
+      if (!NAME.test(rest)) problems.push({ line, message: "service takes the one service type the action needs, such as PTY_SERVICE." })
+      else once("service", line, quote(rest))
+    } else if (key === "model") {
+      if (!MODELS.some((model) => model === rest)) problems.push({ line, message: `\`${rest}\` is not a model class. Use ${oneOf(MODELS)}.` })
+      else once("model", line, quote(rest))
+    } else if (key === "cache") {
+      const [stability, scope, ...extra] = words(rest)
+      if (stability !== "stable" || scope === undefined || extra.length > 0 || !CACHE_SCOPES.some((allowed) => allowed === scope)) {
+        problems.push({ line, message: `Write \`cache stable <scope>\`, where scope is ${oneOf(CACHE_SCOPES)}.` })
+      } else once("cacheScope", line, quote(scope))
+    } else if (key === "strict") {
+      if (rest.length > 0) problems.push({ line, message: "strict takes nothing after it." })
+      else once("strict", line, "true")
+    } else if (key === "param") {
+      const parameter = lowerParameter(rest, line, problems)
+      if (parameter !== undefined && parameters.some((other) => other.name === parameter.name)) {
+        problems.push({ line, message: `action ${form.name} already has a parameter \`${parameter.name}\`.` })
+      } else if (parameter !== undefined) parameters.push(parameter)
+    } else if (key === "effect") {
+      const effect = rest.match(/^([A-Za-z_$][\w$]*)[ \t]+"([^"]+)"[ \t]+(\S+)$/)
+      const name = effect?.[1] ?? ""
+      const operation = effect?.[2] ?? ""
+      const commit = effect?.[3] ?? ""
+      const owner = target === undefined ? undefined : objects.get(target)
+      if (effect === null || !COMMITS.some((allowed) => allowed === commit)) {
+        problems.push({ line, message: `Write \`effect name "namespace.operation" commit\`, where commit is ${oneOf(COMMITS)}.` })
+      } else if (effects.has(name)) {
+        problems.push({ line, message: `action ${form.name} already has an effect \`${name}\`.` })
+      } else if (owner !== undefined && !filedAgainst(namespace(owner.kind), namespace(operation))) {
+        problems.push({ line, message: `effect ${name} files \`${operation}\` against ${target}, whose kind is \`${owner.kind}\`: the operation must start with \`${namespace(owner.kind)}.\`.` })
+      } else {
+        effects.set(name, `${name}: { operation: ${quote(operation)}, commit: ${quote(commit)} }`)
+      }
+    } else {
+      problems.push({ line, message: `An action has no \`${key || text}\`. Use ${oneOf(ACTION_STATEMENTS)}.` })
+    }
+  }
+  for (const [key, why] of [["description", "`describe \"...\"`: what the model reads to choose it"], ["role", "`role <minimum role>`: who may run it"], ["contexts", "`contexts <context>...`: where it is offered"]] as const) {
+    if (!complete(fields.has("description"), fields.has("role"), fields.has("contexts")) && !fields.has(key)) problems.push({ line: form.line, message: `action ${form.name} needs ${why}.` })
+  }
+  const declaration = [
+    `name: ${quote(form.name)}`,
+    `object: ${target ?? "undefined"}`,
+    ...[...fields].map(([key, value]) => `${key}: ${value}`),
+    `parameters: [${parameters.map((parameter) => parameter.code).join(", ")}]`,
+    `effects: { ${[...effects.values()].join(", ")} }`,
+  ]
+  const shape = parameters.map((parameter) => `${parameter.name}: ${parameter.type} | undefined`).join("; ")
+  const names = effects.size === 0 ? "never" : [...effects.keys()].map(quote).join(" | ")
+  return `const ${form.name} = defineAction<{ ${shape} }, ${names}>({ ${declaration.join(", ")} })`
+}
+
+export function lower(source: string, runtime = "@elizaos/elizalang"): Lowered {
+  const problems: Problem[] = []
+  const { found, passthrough } = forms(source, problems)
+  const objects = new Map<string, ObjectForm>()
+  const names = new Set<string>()
+  const lowered = new Map<number, string>()
+  const kinds = new Map<string, string>()
+  for (const form of found) {
+    if (names.has(form.name)) problems.push({ line: form.line, message: `\`${form.name}\` is declared twice.` })
+    names.add(form.name)
+    if (form.kind !== "object") continue
+    const object = lowerObject(form, problems)
+    const other = kinds.get(object.kind)
+    if (other !== undefined) problems.push({ line: form.line, message: `${form.name} and ${other} are both kind \`${object.kind}\`: a receipt could not say which it changed.` })
+    kinds.set(object.kind, form.name)
+    objects.set(form.name, { kind: object.kind, line: form.line })
+    lowered.set(form.line, object.code)
+  }
+  for (const form of found) {
+    if (form.kind === "link") lowered.set(form.line, lowerLink(form, objects, problems))
+    if (form.kind === "action") lowered.set(form.line, lowerAction(form, objects, problems))
+  }
+  const lines: string[] = []
+  const total = source.split("\n").length
+  for (let line = 1; line <= total; line += 1) {
+    const form = found.find((candidate) => candidate.line === line)
+    if (form === undefined) {
+      lines.push(passthrough.get(line) ?? "")
+      continue
+    }
+    lines.push(`${form.exported ? "export " : ""}${lowered.get(line) ?? ""}`)
+    for (let pad = 1; pad < form.span; pad += 1) lines.push("")
+    line += form.span - 1
+  }
+  const used = [
+    ...(found.some((form) => form.kind === "action") ? ["defineAction"] : []),
+    ...(found.some((form) => form.kind === "link") ? ["type OntologyLink"] : []),
+    ...(found.some((form) => form.kind === "object") ? ["type OntologyObject"] : []),
+  ]
+  const code = lines.join("\n")
+  const footer = used.length === 0 ? "" : `${code.endsWith("\n") ? "" : "\n"}import { ${used.join(", ")} } from ${quote(runtime)}\n`
+  return {
+    code: `${code}${footer}`,
+    declarations: found.map(({ kind, name, line }) => ({ kind, name, line })),
+    problems: problems.toSorted((left, right) => left.line - right.line),
+  }
+}

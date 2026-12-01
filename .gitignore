@@ -26,6 +26,7 @@ generated/
 storybook-static/
 .vibe/
 *.d.vibe.ts
+*.eliza.vibe
 packages/*/src/**/*.d.ts
 .vibelang-sidecar-*
 .cli-test-*/

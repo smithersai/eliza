@@ -1,0 +1,139 @@
+// spec/elizalang/index.md, "A declared action is offered and gated exactly as written"; spec/elizalang/index.md, "A receipt names the object its action is on"
+import type {
+  Action,
+  ActionModelClass,
+  ActionParameter,
+  ActionResult,
+  AppliedEffectReceipt,
+  CacheScope,
+  IAgentRuntime,
+  RoleGateRole,
+} from "@elizaos/core"
+
+export interface OntologyObject<Kind extends string = string> {
+  readonly name: string
+  readonly kind: Kind
+  readonly properties: Readonly<Record<string, "string" | "number" | "boolean">>
+}
+
+export interface OntologyLink {
+  readonly name: string
+  readonly from: OntologyObject
+  readonly to: OntologyObject
+  readonly many: boolean
+}
+
+export interface ParameterDeclaration {
+  readonly name: string
+  readonly kind: "string" | "text" | "number" | "boolean" | "enum"
+  readonly values?: readonly string[]
+  readonly required: boolean
+  readonly description: string
+  readonly brief: string
+}
+
+export interface EffectDeclaration {
+  readonly operation: string
+  readonly commit: AppliedEffectReceipt["commit"]["kind"]
+}
+
+export interface ActionDeclaration<Effects extends string> {
+  readonly name: string
+  readonly object: OntologyObject
+  readonly description: string
+  readonly brief?: string
+  readonly tags?: readonly string[]
+  readonly contexts: readonly string[]
+  readonly role: RoleGateRole
+  readonly service?: string
+  readonly model?: ActionModelClass
+  readonly cacheScope?: CacheScope
+  readonly strict?: boolean
+  readonly parameters: readonly ParameterDeclaration[]
+  readonly effects: Readonly<Record<Effects, EffectDeclaration>>
+}
+
+export interface ReceiptStamp {
+  readonly receiptId: string
+  readonly observedAt: string
+}
+
+export interface ActionImplementation<Parameters> {
+  readonly handler: (runtime: IAgentRuntime, parameters: Parameters, raw: Readonly<Record<string, unknown>>) => Promise<ActionResult>
+  readonly validate?: Action["validate"]
+  readonly summarize?: Action["summarize"]
+}
+
+export interface DefinedAction<Parameters, Effects extends string> {
+  readonly declaration: ActionDeclaration<Effects>
+  readonly receipt: (effect: Effects, id: string, stamp: ReceiptStamp) => AppliedEffectReceipt
+  readonly action: (implementation: ActionImplementation<Parameters>) => Action
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function rawParameters(options: unknown): Record<string, unknown> {
+  if (!isRecord(options)) return {}
+  return isRecord(options.parameters) ? options.parameters : options
+}
+
+function decoded(parameter: ParameterDeclaration, value: unknown): unknown {
+  if (parameter.kind === "number") return typeof value === "number" && Number.isFinite(value) ? value : undefined
+  if (parameter.kind === "boolean") return typeof value === "boolean" ? value : undefined
+  if (typeof value !== "string") return undefined
+  if (parameter.kind === "text") return value
+  if (parameter.kind === "enum") return parameter.values?.includes(value) === true ? value : undefined
+  return value.trim().length > 0 ? value : undefined
+}
+
+function toolParameter(parameter: ParameterDeclaration): ActionParameter {
+  return {
+    name: parameter.name,
+    description: parameter.description,
+    descriptionCompressed: parameter.brief,
+    required: parameter.required,
+    schema: parameter.kind === "enum"
+      ? { type: "string", enum: [...(parameter.values ?? [])] }
+      : { type: parameter.kind === "text" ? "string" : parameter.kind },
+  }
+}
+
+export function defineAction<Parameters, Effects extends string>(declaration: ActionDeclaration<Effects>): DefinedAction<Parameters, Effects> {
+  const service = declaration.service
+  return {
+    declaration,
+    receipt: (effect, id, stamp) => ({
+      receiptId: stamp.receiptId,
+      operation: declaration.effects[effect].operation,
+      resource: { kind: declaration.object.kind, id },
+      artifacts: [],
+      idempotency: { key: null, replayed: false },
+      observedAt: stamp.observedAt,
+      outcome: "applied",
+      commit: { kind: declaration.effects[effect].commit, id: stamp.receiptId, committedAt: stamp.observedAt },
+    }),
+    action: (implementation) => ({
+      name: declaration.name,
+      description: declaration.description,
+      ...(declaration.brief === undefined ? {} : { descriptionCompressed: declaration.brief }),
+      ...(declaration.tags === undefined ? {} : { tags: [...declaration.tags] }),
+      contexts: [...declaration.contexts],
+      contextGate: { anyOf: [...declaration.contexts] },
+      roleGate: { minRole: declaration.role },
+      ...(declaration.strict === true ? { toolSchemaStrict: true } : {}),
+      ...(declaration.cacheScope === undefined ? {} : { cacheStable: true, cacheScope: declaration.cacheScope }),
+      ...(declaration.model === undefined ? {} : { modelClass: declaration.model }),
+      parameters: declaration.parameters.map(toolParameter),
+      ...(implementation.summarize === undefined ? {} : { summarize: implementation.summarize }),
+      validate: implementation.validate
+        ?? ((runtime) => Promise.resolve(service === undefined || (runtime.getService(service) ?? undefined) !== undefined)),
+      handler: (runtime, _message, _state, options) => {
+        const raw = rawParameters(options)
+        const parameters = Object.fromEntries(declaration.parameters.map((parameter) => [parameter.name, decoded(parameter, raw[parameter.name])]))
+        return implementation.handler(runtime, parameters as Parameters, raw)
+      },
+    }),
+  }
+}

@@ -64,7 +64,7 @@ The spec format, naming rules and everything the tools accept are in
 ## Loading skills
 
 The canonical skill files are committed in `.agents/skills/`, including
-`sync`, `shell`, `prove`, `design`, `alchemy`, `architect` and the [principles](#principles).
+`sync`, `shell`, `elizalang`, `prove`, `design`, `alchemy`, `architect` and the [principles](#principles).
 Edit them there. `pnpm install` and `spec init` create project-relative skill
 links for Claude, Cursor, Muse, Grokbot and the other supported agents, and
 `CLAUDE.md` links to `AGENTS.md`. These generated paths are ignored by Git;
@@ -139,6 +139,7 @@ installed the tools has `README.md` in `node_modules/vibestack/`.
 | [SPEC.md](SPEC.md) | writing or reading a spec: its format, the Quint it accepts, the generated code, review and conformance |
 | [`sync` skill](.agents/skills/sync/SKILL.md) | any change to `spec/` or `src/`, and whenever `pnpm check` shows a `✗` |
 | [`shell` skill](.agents/skills/shell/SKILL.md) | writing `src/` or a test: VibeLang, the Effect adapter, the React interface, building and running |
+| [`elizalang` skill](.agents/skills/elizalang/SKILL.md) | writing or changing a `.eliza` file, or adding an action to a plugin: the `object`, `link` and `action` forms and what the compiler refuses |
 | [`prove` skill](.agents/skills/prove/SKILL.md) | a `proof` stage `✗`, writing a `.proof.dfy`, or a `//@` file |
 | [`design` skill](.agents/skills/design/SKILL.md) | anything a person looks at: layout, components, stories and tokens |
 | [`alchemy` skill](.agents/skills/alchemy/SKILL.md) | configuring `alchemy.run.ts`, running local `workerd` dev/tests (`pnpm dev:cf`, `pnpm test:deploy`), deploying to Cloudflare, or writing deployment CI workflows |
