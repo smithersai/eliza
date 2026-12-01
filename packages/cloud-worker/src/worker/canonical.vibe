@@ -1,4 +1,5 @@
 // spec/cloud/deployment.md, "Story: Serve the deployment from a Worker"; spec/cloud/services/speechRelay.md, "Story: Speak the relay protocol on one socket"; spec/cloud/deployment.md, "A Worker serves only after the server's own start checks pass and its bindings agree with its profile"; spec/cloud/deployment.md, "A scheduled tick runs each sweep whose period ends within the tick"
+import { jsonText } from "@elizaos/total"
 import { HttpEffect } from "effect/http"
 import { Socket } from "effect/socket"
 import { workerStart, type CatalogObservation, type IdentityRead } from "../../gen/cloud__deployment.effect.vibe"
@@ -144,8 +145,8 @@ const caches = new WeakMap<object, InferenceCache>()
 export function inferenceCacheFor(env: ProfileBindings) {
   const known = caches.get(env)
   if (known !== undefined) return known
-  const deployment = JSON.stringify([env.CLOUD_ENVIRONMENT, env.PUBLIC_API_ORIGIN, env.CLOUD_IDENTITY_DIGEST])
-  const policy = JSON.stringify([env.CLOUD_PROFILE, env.NATIVE_CLIENT_REGISTRY, env.NATIVE_CLIENT_ID, env.NATIVE_AUTH_CALLBACK])
+  const deployment = jsonText([env.CLOUD_ENVIRONMENT, env.PUBLIC_API_ORIGIN, env.CLOUD_IDENTITY_DIGEST])
+  const policy = jsonText([env.CLOUD_PROFILE, env.NATIVE_CLIENT_REGISTRY, env.NATIVE_CLIENT_ID, env.NATIVE_AUTH_CALLBACK])
   const cache = inferenceCache(env, deployment, policy)
   if (cache !== undefined) caches.set(env, cache)
   return cache

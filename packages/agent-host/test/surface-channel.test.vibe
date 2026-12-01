@@ -62,8 +62,8 @@ it.live('A browser task sends a command over the real transport, the page pulls 
   const repeatedEpoch = try surface(agent, "connect", { clientId: "page-1", epoch: 1 })
   const malformed = try surface(agent, "connect", { clientId: "page 1", epoch: 2 })
   const extraKey = try surface(agent, "pull", { connectionId, extra: true })
-  const oversized = try surface(agent, "pull", { connectionId: "x".repeat(5000) })
-  const raw = `{${" ".repeat(5000)}"connectionId":"${connectionId}"}`
+  const oversized = try surface(agent, "pull", { connectionId: (try orDie(Effect.try(() => "x".repeat(5000)))) })
+  const raw = `{${(try orDie(Effect.try(() => " ".repeat(5000))))}"connectionId":"${connectionId}"}`
   const rawOversize = answerOf(try call(agent, {
     method: "POST", path: "/api/surface/pull", headers: { "content-type": "application/json" }, body: raw,
   }))

@@ -134,7 +134,7 @@ effect function owned() {
   const cloud = try cloudFake(deviceKey)
   const frame = launchFrame({ credential: { version: 1, value: deviceKey } })
   const config = try Effect.try(() => launchDocument({ callerRole: "owner", backend: { kind: "cloud", origin: cloud.origin } }))
-  const parsed = try parseLaunch(JSON.stringify(config), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(config)))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   const running = try acquireRelease(
     startAgent({ ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: state.file("agent.sock") } }),
     (agent) => orDie(host("retire agent", () => agent.stop())),

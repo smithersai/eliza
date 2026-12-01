@@ -1,4 +1,5 @@
 // spec/os/browser/chromium.md, "Story: Use the owned browser only with its expected identity"; spec/os/browser/chromium.md, "Story: Replace the image's WebView provider only with the pinned one"; spec/os/browser/protection.md, "Story: Block known-bad sites without blocking unknown ones"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { buildBrowserExtension, buildChromium, chromiumBuildPlan, prepareAndroidConsumerInputs, prepareChromium } from "../src/browser/chromium-build.vibe"
@@ -75,8 +76,8 @@ import { assetsProblem, composeProtection, hostPlatform, json, loadModule, markB
 
 const tools = androidTools()
 const skipped = tools.kind === "missing" ? tools.reason : null
-const CERTIFICATE = "ab".repeat(32)
-const OTHER_CERTIFICATE = "cd".repeat(32)
+const CERTIFICATE = repeated("ab", 32)
+const OTHER_CERTIFICATE = repeated("cd", 32)
 const APPLICATION = "ai.elizaos.app"
 const WEBVIEW_ARGS = 'target_os = "android"\ntarget_cpu = "arm64"\nsystem_webview_package_name = "example.fixture.webview"\n'
 const BROWSER_ARGS = 'target_os = "android"\ntarget_cpu = "x64"\nis_desktop_android = true\nchrome_public_manifest_package = "ai.elizaos.chromium"\n'
@@ -132,29 +133,36 @@ it.effect(`Build the Android extension bound to the app signer, and refuse a mis
     const browser = try browserRoot()
     const work = try scratch("browser-extension")
 
-    assert.strictEqual(try refusal(buildBrowserExtension({ browser, out: path.join(work, "none"), certificate: "" })), "BrowserExtensionInvalid: The Android app signing certificate SHA-256 is required")
-    assert.isFalse(try files.exists(path.join(work, "none")), "nothing is written without a certificate")
-    assert.strictEqual(try refusal(buildBrowserExtension({ browser, out: path.join(work, "bad-app"), certificate: CERTIFICATE, application: "not an id" })), "BrowserExtensionInvalid: The Android native host must be a valid application ID of at most 80 characters")
+    const tried1 = try refusal(buildBrowserExtension({ browser, out: path.join(work, "none"), certificate: "" }))
+    try Effect.try(() => assert.strictEqual(tried1, "BrowserExtensionInvalid: The Android app signing certificate SHA-256 is required"))
+    const tried2 = try files.exists(path.join(work, "none"))
+    try Effect.try(() => assert.isFalse(tried2, "nothing is written without a certificate"))
+    const tried3 = try refusal(buildBrowserExtension({ browser, out: path.join(work, "bad-app"), certificate: CERTIFICATE, application: "not an id" }))
+    try Effect.try(() => assert.strictEqual(tried3, "BrowserExtensionInvalid: The Android native host must be a valid application ID of at most 80 characters"))
 
     const out = path.join(work, "extension")
     const assets = try buildBrowserExtension({ browser, out, certificate: CERTIFICATE })
-    assert.deepStrictEqual(Object.keys(assets).sort(), [...componentAssetNames({})].sort(), "exactly the component inventory is staged")
-    assert.deepStrictEqual((try files.readDirectory(out)).sort(), [...componentAssetNames({})].sort())
-    assert.strictEqual(new TextDecoder().decode(assets["runtime-config.mjs"]), `export const nativeHost = ${JSON.stringify({ application: APPLICATION, androidCertificates: [CERTIFICATE.toUpperCase()] })};\n`)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(assets).sort(), [...componentAssetNames({})].sort(), "exactly the component inventory is staged"))
+    const tried4 = try files.readDirectory(out)
+    try Effect.try(() => assert.deepStrictEqual((tried4).sort(), [...componentAssetNames({})].sort()))
+    try Effect.try(() => assert.strictEqual(new TextDecoder().decode(assets["runtime-config.mjs"]), `export const nativeHost = ${JSON.stringify({ application: APPLICATION, androidCertificates: [CERTIFICATE.toUpperCase()] })};\n`))
     const manifest = json(new TextDecoder().decode(assets["manifest.json"]))
-    assert.deepInclude(manifest, { manifest_version: 3, background: { service_worker: "background.mjs", type: "module" } })
+    try Effect.try(() => assert.deepInclude(manifest, { manifest_version: 3, background: { service_worker: "background.mjs", type: "module" } }))
     for (const name of componentAssetNames({}).filter((name) => name !== "manifest.json" && name !== "runtime-config.mjs")) {
-      assert.deepStrictEqual(assets[name], try files.readFile(path.join(browser, "src", name)), `${name} is copied byte for byte`)
+      const tried5 = try files.readFile(path.join(browser, "src", name))
+      try Effect.try(() => assert.deepStrictEqual(assets[name], tried5, `${name} is copied byte for byte`))
     }
-    assert.isFalse(Object.hasOwn(assets, "native-wire.d.mts"), "type declarations never ship")
-    assert.isUndefined(assetsProblem(try readAssets(out), CERTIFICATE, APPLICATION))
-    assert.strictEqual(try refusal(buildBrowserExtension({ browser, out, certificate: CERTIFICATE })), `BrowserExtensionInvalid: ${out} must be a new directory`)
+    try Effect.try(() => assert.isFalse(Object.hasOwn(assets, "native-wire.d.mts"), "type declarations never ship"))
+    const tried6 = try readAssets(out)
+    try Effect.try(() => assert.isUndefined(assetsProblem(tried6, CERTIFICATE, APPLICATION)))
+    const tried7 = try refusal(buildBrowserExtension({ browser, out, certificate: CERTIFICATE }))
+    try Effect.try(() => assert.strictEqual(tried7, `BrowserExtensionInvalid: ${out} must be a new directory`))
 
     const broken = path.join(work, "broken")
     try files.copy(browser, broken)
     try files.writeFileString(path.join(broken, "src", "protocol.mjs"), 'export * from "./missing-wire.mjs";\n')
     const refused = try refusal(buildBrowserExtension({ browser: broken, out: path.join(work, "broken-out"), certificate: CERTIFICATE }))
-    assert.match(refused, /^BrowserExtensionInvalid: The staged extension module graph is invalid: .*missing-wire\.mjs/s)
+    try Effect.try(() => assert.match(refused, /^BrowserExtensionInvalid: The staged extension module graph is invalid: .*missing-wire\.mjs/s))
   }
 }, 120_000)
 
@@ -169,34 +177,47 @@ it.effect(`Generate and apply the owned component overlay only on the pinned Chr
     const source = checkout.root
     const request = (out: string) => ({ source, extension, out: path.join(work, out), certificate: CERTIFICATE })
 
-    assert.strictEqual(try refusal(prepareChromium(request("unpinned"))), "ChromiumSourceRefused: Chromium HEAD does not match the pinned component revision")
+    const tried8 = try refusal(prepareChromium(request("unpinned")))
+    try Effect.try(() => assert.strictEqual(tried8, "ChromiumSourceRefused: Chromium HEAD does not match the pinned component revision"))
     try pinHead(source)
-    assert.strictEqual(try refusal(prepareChromium({ ...request("revision"), revision: "0".repeat(40) })), "ChromiumInputInvalid: Chromium revision must match the reviewed component pin")
-    assert.strictEqual(try refusal(prepareChromium({ ...request("no-cert"), certificate: "" })), "ChromiumInputInvalid: The final launcher certificate SHA-256 is required")
-    assert.strictEqual(try refusal(prepareChromium({ ...request("inside"), out: path.join(source, "out", "component") })), "ChromiumInputInvalid: Component output must be outside the Chromium checkout")
-    assert.strictEqual(try refusal(prepareChromium({ ...request("other-signer"), certificate: OTHER_CERTIFICATE })), "ChromiumSourceRefused: Native host configuration does not match the Android application and certificate")
-    assert.isFalse(try files.exists(path.join(work, "other-signer")), "a refused overlay leaves no output")
-    assert.strictEqual(try git(source, ["diff", "--name-only"]), "", "a refused overlay leaves the checkout untouched")
+    const tried9 = try refusal(prepareChromium({ ...request("revision"), revision: "0".repeat(40) }))
+    try Effect.try(() => assert.strictEqual(tried9, "ChromiumInputInvalid: Chromium revision must match the reviewed component pin"))
+    const tried10 = try refusal(prepareChromium({ ...request("no-cert"), certificate: "" }))
+    try Effect.try(() => assert.strictEqual(tried10, "ChromiumInputInvalid: The final launcher certificate SHA-256 is required"))
+    const tried11 = try refusal(prepareChromium({ ...request("inside"), out: path.join(source, "out", "component") }))
+    try Effect.try(() => assert.strictEqual(tried11, "ChromiumInputInvalid: Component output must be outside the Chromium checkout"))
+    const tried12 = try refusal(prepareChromium({ ...request("other-signer"), certificate: OTHER_CERTIFICATE }))
+    try Effect.try(() => assert.strictEqual(tried12, "ChromiumSourceRefused: Native host configuration does not match the Android application and certificate"))
+    const tried13 = try files.exists(path.join(work, "other-signer"))
+    try Effect.try(() => assert.isFalse(tried13, "a refused overlay leaves no output"))
+    const tried14 = try git(source, ["diff", "--name-only"])
+    try Effect.try(() => assert.strictEqual(tried14, "", "a refused overlay leaves the checkout untouched"))
 
     const prepared = try prepareChromium({ ...request("component"), revision: pin.revision })
-    assert.strictEqual(prepared.chromiumRevision, pin.revision)
-    assert.strictEqual(prepared.platform, "android")
-    assert.deepStrictEqual(prepared.nativeHost, { application: APPLICATION, androidCertificates: [CERTIFICATE.toUpperCase()] })
-    assert.strictEqual(prepared.launcherSignerSha256, CERTIFICATE)
-    assert.isNull(prepared.trustedActivityEmbedding, "host embedding is opt-in")
-    assert.isFalse(prepared.releaseQualified)
+    try Effect.try(() => assert.strictEqual(prepared.chromiumRevision, pin.revision))
+    try Effect.try(() => assert.strictEqual(prepared.platform, "android"))
+    try Effect.try(() => assert.deepStrictEqual(prepared.nativeHost, { application: APPLICATION, androidCertificates: [CERTIFICATE.toUpperCase()] }))
+    try Effect.try(() => assert.strictEqual(prepared.launcherSignerSha256, CERTIFICATE))
+    try Effect.try(() => assert.isNull(prepared.trustedActivityEmbedding, "host embedding is opt-in"))
+    try Effect.try(() => assert.isFalse(prepared.releaseQualified))
     const out = path.join(work, "component")
     const patch = try files.readFile(path.join(out, "eliza-component.patch"))
-    assert.strictEqual(sha256(patch), prepared.patchSha256)
-    assert.deepInclude(json(try files.readFileString(path.join(out, "eliza-component-overlay.json"))), { patchSha256: prepared.patchSha256, chromiumRevision: pin.revision })
+    try Effect.try(() => assert.strictEqual(sha256(patch), prepared.patchSha256))
+    const tried15 = try files.readFileString(path.join(out, "eliza-component-overlay.json"))
+    try Effect.try(() => assert.deepInclude(json(tried15), { patchSha256: prepared.patchSha256, chromiumRevision: pin.revision }))
     for (const [relative, expected] of Object.entries(prepared.outputs)) {
-      assert.strictEqual(sha256(try files.readFile(path.join(source, relative))), expected, `${relative} carries the generated bytes`)
-      assert.strictEqual(sha256(try files.readFile(path.join(out, relative))), expected, `${relative} is kept beside the patch`)
+      const tried16 = try files.readFile(path.join(source, relative))
+      try Effect.try(() => assert.strictEqual(sha256(tried16), expected, `${relative} carries the generated bytes`))
+      const tried17 = try files.readFile(path.join(out, relative))
+      try Effect.try(() => assert.strictEqual(sha256(tried17), expected, `${relative} is kept beside the patch`))
     }
-    assert.notStrictEqual(try git(source, ["diff", "--name-only"]), "", "the patch changed reviewed sources")
+    const tried18 = try git(source, ["diff", "--name-only"])
+    try Effect.try(() => assert.notStrictEqual(tried18, "", "the patch changed reviewed sources"))
 
-    assert.strictEqual(try refusal(prepareChromium(request("component"))), "ChromiumInputInvalid: Component output directory must be new")
-    assert.match(try refusal(prepareChromium(request("again"))), /^ChromiumSourceRefused: Chromium source integrity mismatch: /, "a patched checkout is never patched again")
+    const tried19 = try refusal(prepareChromium(request("component")))
+    try Effect.try(() => assert.strictEqual(tried19, "ChromiumInputInvalid: Component output directory must be new"))
+    const tried20 = try refusal(prepareChromium(request("again")))
+    try Effect.try(() => assert.match(tried20, /^ChromiumSourceRefused: Chromium source integrity mismatch: /, "a patched checkout is never patched again"))
   }
 }, 180_000)
 
@@ -207,31 +228,38 @@ it.effect(`Build the protection module with esbuild and embed its complete inven
     const work = try scratch("browser-protection")
     const base = try buildBrowserExtension({ browser: try browserRoot(), out: path.join(work, "extension"), certificate: CERTIFICATE })
     const composed = try promise(() => composeProtection(base, { referenceDomains: ["example.com"] }))
-    assert.deepStrictEqual(Object.keys(composed).sort(), [...componentAssetNames(composed)].sort())
-    assert.isTrue(Object.hasOwn(composed, "protection.mjs"))
-    assert.isUndefined(assetsProblem(composed, CERTIFICATE, APPLICATION))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(composed).sort(), [...componentAssetNames(composed)].sort()))
+    try Effect.try(() => assert.isTrue(Object.hasOwn(composed, "protection.mjs")))
+    try Effect.try(() => assert.isUndefined(assetsProblem(composed, CERTIFICATE, APPLICATION)))
     const text = (name: string) => new TextDecoder().decode(composed[name] ?? new Uint8Array())
     const manifest = json(text("manifest.json"))
-    assert.deepInclude(manifest, { web_accessible_resources: [{ resources: ["warning.html"], matches: ["<all_urls>"] }] })
-    assert.includeMembers(typeof manifest === "object" && manifest !== null && "permissions" in manifest && Array.isArray(manifest.permissions) ? manifest.permissions : [], ["declarativeNetRequest", "unlimitedStorage"], "spent request identities are kept without a storage quota")
-    assert.notInclude(text("warning.html"), "{{", "every warning slot is filled")
-    assert.include(text("licenses.html"), "tldts")
-    assert.match(text("protection.mjs"), /installBrowserProtection\(\{\s*chrome:\s*globalThis\.chrome/)
+    try Effect.try(() => assert.deepInclude(manifest, { web_accessible_resources: [{ resources: ["warning.html"], matches: ["<all_urls>"] }] }))
+    try Effect.try(() => assert.includeMembers(typeof manifest === "object" && manifest !== null && "permissions" in manifest && Array.isArray(manifest.permissions) ? manifest.permissions : [], ["declarativeNetRequest", "unlimitedStorage"], "spent request identities are kept without a storage quota"))
+    try Effect.try(() => assert.notInclude(text("warning.html"), "{{", "every warning slot is filled"))
+    try Effect.try(() => assert.include(text("licenses.html"), "tldts"))
+    const tried21 = try writeAssets(staged, composed)
+    const tried22 = try promise(() => loadModule(path.join(staged, "advisory.mjs")))
+    const tried23 = try promise(() => markBesideUndrawableTab(advisory))
+    const tried24 = try pinnedCheckout("browser-protection-checkout")
+    const tried25 = try pinHead(checkout.root)
+    const tried26 = try prepareChromium({ source: checkout.root, extension: staged, out: path.join(work, "component"), certificate: CERTIFICATE })
+    const tried27 = try files.exists(path.join(work, "component", "eliza-component.patch"))
+    try Effect.try(() => assert.match(text("protection.mjs"), /installBrowserProtection\(\{\s*chrome:\s*globalThis\.chrome/)
 
     const staged = path.join(work, "protected")
-    try writeAssets(staged, composed)
-    const advisory = try promise(() => loadModule(path.join(staged, "advisory.mjs")))
+    tried21
+    const advisory = tried22
     assert.isTrue(typeof advisory === "object" && advisory !== null && "createProtectionAdvisory" in advisory && typeof advisory.createProtectionAdvisory === "function", "the esbuild advisory bundle loads and exports its entry")
-    assert.deepStrictEqual(try promise(() => markBesideUndrawableTab(advisory)), { reply: { accepted: true }, marked: true }, "a saved mark is reported saved though another tab cannot be redrawn")
+    assert.deepStrictEqual(tried23, { reply: { accepted: true }, marked: true }, "a saved mark is reported saved though another tab cannot be redrawn")
 
-    const checkout = try pinnedCheckout("browser-protection-checkout")
-    try pinHead(checkout.root)
-    const prepared = try prepareChromium({ source: checkout.root, extension: staged, out: path.join(work, "component"), certificate: CERTIFICATE })
+    const checkout = tried24
+    tried25
+    const prepared = tried26
     assert.deepStrictEqual(Object.keys(prepared.resources).sort(), [...componentAssetNames(composed)].sort(), "the component embeds the protection inventory")
     assert.strictEqual(prepared.resources["protection.mjs"]?.sha256, sha256(composed["protection.mjs"] ?? new Uint8Array()))
-    assert.isTrue(try files.exists(path.join(work, "component", "eliza-component.patch")))
+    assert.isTrue(tried27)
   }
-}, 180_000)
+}), 180_000)
 
 it.effect(`Plan an owned browser or WebView provider build only from reviewed GN arguments (spec/os/browser/chromium.md, "Story: Replace the image's WebView provider only with the pinned one"; spec/os/browser/chromium.md, "Story: Use the owned browser only with its expected identity")`, effect () => {
   provide NodeServices.layer {
@@ -239,21 +267,27 @@ it.effect(`Plan an owned browser or WebView provider build only from reviewed GN
     const source = "/work/chromium/src"
     const build = path.join(source, "out", "webview")
     const webview = try chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS, target: "system_webview_apk", jobs: 4 })
-    assert.deepStrictEqual(webview, {
+    try Effect.try(() => assert.deepStrictEqual(webview, {
       target: "system_webview_apk",
       apks: [path.join(build, "apks/SystemWebView.apk"), path.join(build, "apks/SystemWebView64.apk")],
       commands: [["gn", ["gen", "out/webview"]], ["autoninja", ["-C", "out/webview", "-j", "4", "system_webview_apk"]]],
-    })
+    }))
     const browser = try chromiumBuildPlan({ source, build: path.join(source, "out", "browser"), gnArgs: BROWSER_ARGS })
-    assert.strictEqual(browser.target, "chrome_public_apk", "the owned browser is the default target")
-    assert.deepStrictEqual(browser.commands[1], ["autoninja", ["-C", "out/browser", "-j", "8", "chrome_public_apk"]])
+    try Effect.try(() => assert.strictEqual(browser.target, "chrome_public_apk", "the owned browser is the default target"))
+    try Effect.try(() => assert.deepStrictEqual(browser.commands[1], ["autoninja", ["-C", "out/browser", "-j", "8", "chrome_public_apk"]]))
 
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS })), "ChromiumInputInvalid: GN arguments must select the reviewed owned Desktop Android browser")
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build, gnArgs: BROWSER_ARGS, target: "system_webview_apk" })), "ChromiumInputInvalid: GN arguments must name the reviewed Android WebView provider")
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build, gnArgs: `${WEBVIEW_ARGS}target_os = "linux"\n`, target: "system_webview_apk" })), "ChromiumInputInvalid: GN arguments must name the reviewed Android WebView provider", "an argument set twice is not reviewed")
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS, target: "content_shell_apk" })), "ChromiumInputInvalid: target must be one of chrome_public_apk, system_webview_apk")
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS, target: "system_webview_apk", jobs: 0 })), "ChromiumInputInvalid: jobs must be an integer between 1 and 256")
-    assert.strictEqual(try refusal(chromiumBuildPlan({ source, build: "/elsewhere/out", gnArgs: WEBVIEW_ARGS, target: "system_webview_apk" })), "ChromiumInputInvalid: build must be a new directory inside the Chromium checkout")
+    const tried28 = try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS }))
+    try Effect.try(() => assert.strictEqual(tried28, "ChromiumInputInvalid: GN arguments must select the reviewed owned Desktop Android browser"))
+    const tried29 = try refusal(chromiumBuildPlan({ source, build, gnArgs: BROWSER_ARGS, target: "system_webview_apk" }))
+    try Effect.try(() => assert.strictEqual(tried29, "ChromiumInputInvalid: GN arguments must name the reviewed Android WebView provider"))
+    const tried30 = try refusal(chromiumBuildPlan({ source, build, gnArgs: `${WEBVIEW_ARGS}target_os = "linux"\n`, target: "system_webview_apk" }))
+    try Effect.try(() => assert.strictEqual(tried30, "ChromiumInputInvalid: GN arguments must name the reviewed Android WebView provider", "an argument set twice is not reviewed"))
+    const tried31 = try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS, target: "content_shell_apk" }))
+    try Effect.try(() => assert.strictEqual(tried31, "ChromiumInputInvalid: target must be one of chrome_public_apk, system_webview_apk"))
+    const tried32 = try refusal(chromiumBuildPlan({ source, build, gnArgs: WEBVIEW_ARGS, target: "system_webview_apk", jobs: 0 }))
+    try Effect.try(() => assert.strictEqual(tried32, "ChromiumInputInvalid: jobs must be an integer between 1 and 256"))
+    const tried33 = try refusal(chromiumBuildPlan({ source, build: "/elsewhere/out", gnArgs: WEBVIEW_ARGS, target: "system_webview_apk" }))
+    try Effect.try(() => assert.strictEqual(tried33, "ChromiumInputInvalid: build must be a new directory inside the Chromium checkout"))
   }
 })
 
@@ -267,9 +301,12 @@ it.effect.skipIf(hostPlatform() === "linux")(`Refuse to compile Chromium for And
     const argsFile = path.join(work, "args.gn")
     try files.writeFileString(argsFile, WEBVIEW_ARGS)
     const options = { source, extension: path.join(work, "extension"), out: path.join(work, "out"), certificate: CERTIFICATE, build: path.join(source, "out", "webview"), argsFile, target: "system_webview_apk" }
-    assert.strictEqual(try refusal(buildChromium(options)), "ChromiumInputInvalid: Android Chromium compilation requires a Linux build host")
-    assert.isFalse(try files.exists(path.join(work, "out")))
-    assert.isFalse(try files.exists(path.join(source, "out")))
+    const tried34 = try refusal(buildChromium(options))
+    try Effect.try(() => assert.strictEqual(tried34, "ChromiumInputInvalid: Android Chromium compilation requires a Linux build host"))
+    const tried35 = try files.exists(path.join(work, "out"))
+    try Effect.try(() => assert.isFalse(tried35))
+    const tried36 = try files.exists(path.join(source, "out"))
+    try Effect.try(() => assert.isFalse(tried36))
   }
 })
 
@@ -287,30 +324,37 @@ it.effect.skipIf(skipped !== null)(`Prepare Android consumer browser inputs boun
     const built = try Effect.try(() => buildApk(tools, { directory: path.join(work, "apk"), manifest: `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${APPLICATION}" android:versionCode="1" android:versionName="1">\n  <application android:label="Fixture" />\n</manifest>\n`, signer, name: "launcher" }))
     const request = (output: string) => ({ source, expectedCommit: commit, apk: built.apk, output: path.join(work, output), application: APPLICATION, apksigner: tools.apksigner })
 
-    assert.strictEqual(try refusal(prepareAndroidConsumerInputs({ ...request("relative"), output: "relative/out" })), "ChromiumInputInvalid: Source, APK and output require absolute paths")
-    assert.strictEqual(try refusal(prepareAndroidConsumerInputs({ ...request("commit"), expectedCommit: "f".repeat(40) })), "ChromiumInputInvalid: Source differs from the reviewed commit")
-    assert.strictEqual(try refusal(prepareAndroidConsumerInputs({ ...request("nested"), source: path.join(source, "packages") })), "ChromiumInputInvalid: Source must be the checkout root")
+    const tried37 = try refusal(prepareAndroidConsumerInputs({ ...request("relative"), output: "relative/out" }))
+    try Effect.try(() => assert.strictEqual(tried37, "ChromiumInputInvalid: Source, APK and output require absolute paths"))
+    const tried38 = try refusal(prepareAndroidConsumerInputs({ ...request("commit"), expectedCommit: "f".repeat(40) }))
+    try Effect.try(() => assert.strictEqual(tried38, "ChromiumInputInvalid: Source differs from the reviewed commit"))
+    const tried39 = try refusal(prepareAndroidConsumerInputs({ ...request("nested"), source: path.join(source, "packages") }))
+    try Effect.try(() => assert.strictEqual(tried39, "ChromiumInputInvalid: Source must be the checkout root"))
 
     const prepared = try prepareAndroidConsumerInputs({
       ...request("inputs"),
       composeAssets: ({ assets }) => composeProtection(assets).then((composed) => ({ assets: composed, provenance: { protection: "default feeds" } })),
     })
-    assert.strictEqual(prepared.sourceCommit, commit)
-    assert.strictEqual(prepared.certificateSha256, signer.certificateSha256.toLowerCase(), "the extension is bound to the APK's verified signer")
-    assert.strictEqual(prepared.apkSha256, built.sha256)
-    assert.strictEqual(prepared.chromiumRevision, pin.revision)
-    assert.deepStrictEqual(prepared.composition, { protection: "default feeds" })
+    try Effect.try(() => assert.strictEqual(prepared.sourceCommit, commit))
+    try Effect.try(() => assert.strictEqual(prepared.certificateSha256, signer.certificateSha256.toLowerCase(), "the extension is bound to the APK's verified signer"))
+    try Effect.try(() => assert.strictEqual(prepared.apkSha256, built.sha256))
+    try Effect.try(() => assert.strictEqual(prepared.chromiumRevision, pin.revision))
+    try Effect.try(() => assert.deepStrictEqual(prepared.composition, { protection: "default feeds" }))
     const extension = path.join(work, "inputs", "extension")
     const written = try readAssets(extension)
-    assert.deepStrictEqual(Object.keys(written), Object.keys(prepared.resources).sort())
-    assert.deepStrictEqual(Object.keys(written), [...componentAssetNames(written)].sort())
-    for (const [name, digest] of Object.entries(prepared.resources)) assert.strictEqual(sha256(written[name] ?? new Uint8Array()), digest)
-    assert.isUndefined(assetsProblem(written, prepared.certificateSha256, APPLICATION))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(written), Object.keys(prepared.resources).sort()))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(written), [...componentAssetNames(written)].sort()))
+    for (const [name, digest] of Object.entries(prepared.resources)) (try orDie(Effect.try(() => assert.strictEqual(sha256(written[name] ?? new Uint8Array()), digest))))
+    try Effect.try(() => assert.isUndefined(assetsProblem(written, prepared.certificateSha256, APPLICATION)))
 
-    assert.strictEqual(try refusal(prepareAndroidConsumerInputs(request("inputs"))), "ChromiumInputInvalid: Output directory must be new")
-    assert.match(try refusal(prepareAndroidConsumerInputs({ ...request("dropped"), composeAssets: ({ assets }) => Promise.resolve({ assets: Object.fromEntries(Object.entries(assets).filter(([name]) => name !== "guide-font.mjs")) }) })), /^BrowserExtensionInvalid: Extension resource inventory changed/)
+    const tried40 = try refusal(prepareAndroidConsumerInputs(request("inputs")))
+    try Effect.try(() => assert.strictEqual(tried40, "ChromiumInputInvalid: Output directory must be new"))
+    const tried41 = try refusal(prepareAndroidConsumerInputs({ ...request("dropped"), composeAssets: ({ assets }) => Promise.resolve({ assets: Object.fromEntries(Object.entries(assets).filter(([name]) => name !== "guide-font.mjs")) }) }))
+    try Effect.try(() => assert.match(tried41, /^BrowserExtensionInvalid: Extension resource inventory changed/))
     try files.writeFileString(path.join(source, "packages", "os", "browser", "src", "unreviewed.mjs"), "export {}\n")
-    assert.strictEqual(try refusal(prepareAndroidConsumerInputs(request("dirty"))), "ChromiumInputInvalid: Browser build inputs must be clean")
-    assert.isFalse(try files.exists(path.join(work, "dirty")))
+    const tried42 = try refusal(prepareAndroidConsumerInputs(request("dirty")))
+    try Effect.try(() => assert.strictEqual(tried42, "ChromiumInputInvalid: Browser build inputs must be clean"))
+    const tried43 = try files.exists(path.join(work, "dirty"))
+    try Effect.try(() => assert.isFalse(tried43))
   }
 }, 300_000)

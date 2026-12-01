@@ -364,7 +364,7 @@ export effect function assembleContextPack(
 
   const sections: string[] = []
   if (resolvedEntities.length > 0) {
-    const lines = resolvedEntities.map((entity) => {
+    const lines = (try orDie(Effect.try(() => resolvedEntities.map((entity) => {
       const mapped = map.assignmentFor(entity.clusterId)
         ? " [cluster already pseudonymized — reuse its assignment]"
         : ""
@@ -374,7 +374,7 @@ export effect function assembleContextPack(
       return `- ${entity.clusterId} (${entity.kind}, confidence ${entity.confidence.toFixed(2)}${
         handles ? `, identities: ${handles}` : ""
       })${mapped}`
-    })
+    }))))
     sections.push(`Resolved entity candidates:\n${lines.join("\n")}`)
   }
   if (fragments.length > 0) {

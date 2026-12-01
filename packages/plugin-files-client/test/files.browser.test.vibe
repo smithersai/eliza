@@ -33,54 +33,78 @@ it.effect('Keep my browser files and change each only as I last saw it (spec/fil
   const tab = indexedLibrary(`files-library-${Date.now()}`)
   try Effect.provide(effect {
     const volume = try FilesVolume
-    assert.equal(try volume.createFolder("", "Download"), "Download")
-    assert.equal(try importLibraryFile("Download", { name: "lease.pdf", mimeType: "application/pdf", bytes: bytes("%PDF-1.7") }), "Download/lease.pdf")
-    assert.equal(try importLibraryFile("Download", { name: "memo.txt", mimeType: "text/plain", bytes: bytes("memo") }), "Download/memo.txt")
-    assert.equal(try status(importLibraryFile("Download", { name: "memo.txt", mimeType: "text/plain", bytes: bytes("again") })), "exists")
+    const tried1 = try volume.createFolder("", "Download")
+    try Effect.try(() => assert.equal(tried1, "Download"))
+    const tried2 = try importLibraryFile("Download", { name: "lease.pdf", mimeType: "application/pdf", bytes: bytes("%PDF-1.7") })
+    try Effect.try(() => assert.equal(tried2, "Download/lease.pdf"))
+    const tried3 = try importLibraryFile("Download", { name: "memo.txt", mimeType: "text/plain", bytes: bytes("memo") })
+    try Effect.try(() => assert.equal(tried3, "Download/memo.txt"))
+    const tried4 = try status(importLibraryFile("Download", { name: "memo.txt", mimeType: "text/plain", bytes: bytes("again") }))
+    try Effect.try(() => assert.equal(tried4, "exists"))
     const listed = try volume.list("Download")
-    assert.deepEqual({ names: listed.entries.map((entry) => entry.name).sort(), complete: listed.complete, empty: listed.empty },
-      { names: ["lease.pdf", "memo.txt"], complete: true, empty: false })
+    try Effect.try(() => assert.deepEqual({ names: listed.entries.map((entry) => entry.name).sort(), complete: listed.complete, empty: listed.empty },
+      { names: ["lease.pdf", "memo.txt"], complete: true, empty: false }))
 
     const selections = try librarySelections()
     const memo = try selections.select("Download/memo.txt")
-    assert.deepEqual(try selections.readText(memo.selectionId), { kind: "read", text: "memo", mimeType: "text/plain", bytes: 4 })
-    assert.deepEqual(try selections.attachment(memo.selectionId), { name: "memo.txt", mimeType: "text/plain", dataBase64: "bWVtbw==" })
+    const tried5 = try selections.readText(memo.selectionId)
+    try Effect.try(() => assert.deepEqual(tried5, { kind: "read", text: "memo", mimeType: "text/plain", bytes: 4 }))
+    const tried6 = try selections.attachment(memo.selectionId)
+    try Effect.try(() => assert.deepEqual(tried6, { name: "memo.txt", mimeType: "text/plain", dataBase64: "bWVtbw==" }))
     const selectedLease = try selections.select("Download/lease.pdf")
-    assert.equal(try status(selections.rename(selectedLease.selectionId, "MEMO.txt")), "exists")
-    assert.deepEqual(try selections.rename(selectedLease.selectionId, "contract.pdf"), { selectionId: selectedLease.selectionId, name: "contract.pdf", mimeType: "application/pdf", size: 8 })
-    assert.equal((try selections.bytes(selectedLease.selectionId)).name, "contract.pdf")
-    assert.equal(try volume.rename("Download/contract.pdf", "lease.pdf"), "Download/lease.pdf")
-    assert.equal(try status(selections.rename(selectedLease.selectionId, "again.pdf")), "changed")
+    const tried7 = try status(selections.rename(selectedLease.selectionId, "MEMO.txt"))
+    try Effect.try(() => assert.equal(tried7, "exists"))
+    const tried8 = try selections.rename(selectedLease.selectionId, "contract.pdf")
+    try Effect.try(() => assert.deepEqual(tried8, { selectionId: selectedLease.selectionId, name: "contract.pdf", mimeType: "application/pdf", size: 8 }))
+    const tried9 = try selections.bytes(selectedLease.selectionId)
+    try Effect.try(() => assert.equal((tried9).name, "contract.pdf"))
+    const tried10 = try volume.rename("Download/contract.pdf", "lease.pdf")
+    try Effect.try(() => assert.equal(tried10, "Download/lease.pdf"))
+    const tried11 = try status(selections.rename(selectedLease.selectionId, "again.pdf"))
+    try Effect.try(() => assert.equal(tried11, "changed"))
 
     const reviewed = try volume.reviewedIdentities(["Download/lease.pdf", "Download/memo.txt"])
-    assert.equal(try volume.rename("Download/memo.txt", "notes.txt"), "Download/notes.txt")
-    assert.equal(try status(selections.attachment(memo.selectionId)), "changed")
+    const tried12 = try volume.rename("Download/memo.txt", "notes.txt")
+    try Effect.try(() => assert.equal(tried12, "Download/notes.txt"))
+    const tried13 = try status(selections.attachment(memo.selectionId))
+    try Effect.try(() => assert.equal(tried13, "changed"))
     const trashed = try volume.trash({ paths: ["Download/lease.pdf", "Download/notes.txt"], reviewed })
-    assert.equal(trashed[0].status, "trashed")
-    assert.deepEqual(trashed[1], { path: "Download/notes.txt", status: "changed" })
-    assert.deepEqual(try volume.transfer({ paths: ["Download/notes.txt"], dest: "Download", copy: false }), [{ path: "Download/notes.txt", status: "unchanged", to: "Download/notes.txt" }])
-    assert.deepEqual(try volume.transfer({ paths: ["Download"], dest: "Download", copy: true }), [{ path: "Download", status: "invalid" }])
+    try Effect.try(() => assert.equal(trashed[0].status, "trashed"))
+    try Effect.try(() => assert.deepEqual(trashed[1], { path: "Download/notes.txt", status: "changed" }))
+    const tried14 = try volume.transfer({ paths: ["Download/notes.txt"], dest: "Download", copy: false })
+    try Effect.try(() => assert.deepEqual(tried14, [{ path: "Download/notes.txt", status: "unchanged", to: "Download/notes.txt" }]))
+    const tried15 = try volume.transfer({ paths: ["Download"], dest: "Download", copy: true })
+    try Effect.try(() => assert.deepEqual(tried15, [{ path: "Download", status: "invalid" }]))
 
     const inTrash = try volume.trashList()
-    assert.deepEqual(inTrash.flatMap((item) => item.unreadable === true ? [] : [{ name: item.name, origin: item.origin }]), [{ name: "lease.pdf", origin: "Download/lease.pdf" }])
-    assert.deepEqual([try status(volume.query({ folder: ".Trash-files" })), try status(volume.rename(".Trash-files", "Journal"))], ["invalid", "invalid"])
-    assert.deepEqual((try volume.list("")).entries.map((entry) => entry.name), ["Download"])
+    try Effect.try(() => assert.deepEqual(inTrash.flatMap((item) => item.unreadable === true ? [] : [{ name: item.name, origin: item.origin }]), [{ name: "lease.pdf", origin: "Download/lease.pdf" }]))
+    const tried16 = try status(volume.query({ folder: ".Trash-files" }))
+    const tried17 = try status(volume.rename(".Trash-files", "Journal"))
+    try Effect.try(() => assert.deepEqual([tried16, tried17], ["invalid", "invalid"]))
+    const tried18 = try volume.list("")
+    try Effect.try(() => assert.deepEqual((tried18).entries.map((entry) => entry.name), ["Download"]))
     try importLibraryFile("Download", { name: "lease.pdf", mimeType: "application/pdf", bytes: bytes("newer") })
-    assert.deepEqual(try volume.restore([inTrash[0].id]), [{ path: inTrash[0].id, status: "restored", to: "Download/lease (1).pdf" }])
-    assert.deepEqual(try volume.trashList(), [])
-    assert.equal(try status(volume.emptyTrash(["x"], false)), "confirmation-required")
+    const tried19 = try volume.restore([inTrash[0].id])
+    try Effect.try(() => assert.deepEqual(tried19, [{ path: inTrash[0].id, status: "restored", to: "Download/lease (1).pdf" }]))
+    const tried20 = try volume.trashList()
+    try Effect.try(() => assert.deepEqual(tried20, []))
+    const tried21 = try status(volume.emptyTrash(["x"], false))
+    try Effect.try(() => assert.equal(tried21, "confirmation-required"))
 
     const store = try LibraryStore
     const expiring = (try volume.trash({ paths: ["Download/lease (1).pdf"] }))[0]
-    assert.equal(expiring.status, "trashed")
+    try Effect.try(() => assert.equal(expiring.status, "trashed"))
     try TestClock.adjust("31 days")
-    assert.deepEqual(try volume.trashList(), [])
+    const tried22 = try volume.trashList()
+    try Effect.try(() => assert.deepEqual(tried22, []))
     const rows = try store.rows()
-    assert.equal(rows.some((row) => row.name === expiring.to || row.name === `${expiring.to}.json`), false)
+    try Effect.try(() => assert.equal(rows.some((row) => row.name === expiring.to || row.name === `${expiring.to}.json`), false))
     const notes = rows.find((row) => row.name === "notes.txt")
     const lease = rows.find((row) => row.name === "lease.pdf")
-    assert.equal(try map(Effect.flip(store.commit(deletePlan([{ id: notes?.id ?? "", expectedRevision: notes?.revision ?? "" }, { id: lease?.id ?? "", expectedRevision: "stale" }], true))), (failure) => failure._tag), "LibraryRefused")
-    assert.equal((try store.rows()).length, rows.length)
+    const tried23 = try map(Effect.flip(store.commit(deletePlan([{ id: notes?.id ?? "", expectedRevision: notes?.revision ?? "" }, { id: lease?.id ?? "", expectedRevision: "stale" }], true))), (failure) => failure._tag)
+    try Effect.try(() => assert.equal(tried23, "LibraryRefused"))
+    const tried24 = try store.rows()
+    try Effect.try(() => assert.equal((tried24).length, rows.length))
   }, libraryVolume()).pipe(Effect.provide(tab))
 })
 
@@ -90,7 +114,8 @@ it.effect('Torn browser trash record (spec/files/reviewedOperations.md, "A trash
     const volume = try FilesVolume
     const store = try LibraryStore
     const empty = try volume.trashList()
-    assert.equal(try volume.createFolder("", "Download"), "Download")
+    const tried25 = try volume.createFolder("", "Download")
+    try Effect.try(() => assert.equal(tried25, "Download"))
     try importLibraryFile("Download", { name: "lease.pdf", mimeType: "application/pdf", bytes: bytes("%PDF-1.7") })
     try importLibraryFile("Download", { name: "memo.txt", mimeType: "text/plain", bytes: bytes("memo") })
     try importLibraryFile("Download", { name: "note.txt", mimeType: "text/plain", bytes: bytes("note") })
@@ -117,7 +142,9 @@ it.effect('Torn browser trash record (spec/files/reviewedOperations.md, "A trash
     const erased = try volume.emptyTrash([torn, gone, stale], true)
     const staleRecordKept = (try store.rows()).some((row) => row.name === `${stale}.json`)
     const byId = <T extends { readonly id: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-    assert.deepEqual({
+    const tried26 = try volume.trashList()
+    const tried27 = try store.rows()
+    try Effect.try(() => assert.deepEqual({
       empty,
       trashed: [lease.status, memo.status, note.status, old.status],
       readable: listed.flatMap((item) => item.unreadable === true ? [] : [{ name: item.name, origin: item.origin }]).sort((a, b) => a.name < b.name ? -1 : 1),
@@ -128,8 +155,8 @@ it.effect('Torn browser trash record (spec/files/reviewedOperations.md, "A trash
       stillListed: byId(stillListed.map(({ id, unreadable }) => ({ id, unreadable }))),
       erased,
       staleRecordKept,
-      remaining: try volume.trashList(),
-      leftBehind: (try store.rows()).some((row) => [torn, `${torn}.json`, `${gone}.json`].includes(row.name)),
+      remaining: tried26,
+      leftBehind: (tried27).some((row) => [torn, `${torn}.json`, `${gone}.json`].includes(row.name)),
     }, {
       empty: [],
       trashed: ["trashed", "trashed", "trashed", "trashed"],
@@ -148,7 +175,7 @@ it.effect('Torn browser trash record (spec/files/reviewedOperations.md, "A trash
       staleRecordKept: true,
       remaining: [],
       leftBehind: false,
-    })
+    }))
   }, libraryVolume()).pipe(Effect.provide(tab))
 })
 
@@ -159,26 +186,37 @@ it.effect('Let a workflow save and read my browser files without repeating or ha
     const store = try LibraryStore
     const step = { name: "receipt.txt", mimeType: "text/plain", dataBase64: "cGFpZA==", operationId: "op-1" }
     const saved = try saveWorkflowAttachment(step)
-    assert.equal(saved.name, "receipt.txt")
-    assert.deepEqual(try saveWorkflowAttachment(step), saved)
-    assert.equal(try status(saveWorkflowAttachment({ ...step, dataBase64: "dW5wYWlk" })), "changed")
+    try Effect.try(() => assert.equal(saved.name, "receipt.txt"))
+    const tried28 = try saveWorkflowAttachment(step)
+    try Effect.try(() => assert.deepEqual(tried28, saved))
+    const tried29 = try status(saveWorkflowAttachment({ ...step, dataBase64: "dW5wYWlk" }))
+    try Effect.try(() => assert.equal(tried29, "changed"))
     const kept = (try store.rows()).find((row) => row.id === saved.id)
     try store.commit(deletePlan([{ id: kept?.id ?? "", expectedRevision: kept?.revision ?? "" }], true))
-    assert.deepEqual(try saveWorkflowAttachment(step), saved)
-    assert.deepEqual((try volume.list("Receipts")).entries, [])
+    const tried30 = try saveWorkflowAttachment(step)
+    try Effect.try(() => assert.deepEqual(tried30, saved))
+    const tried31 = try volume.list("Receipts")
+    try Effect.try(() => assert.deepEqual((tried31).entries, []))
 
     const trip = [{ path: "plan.txt", mimeType: "text/plain", bytes: bytes("day one") }, { path: "photos/beach.jpg", mimeType: "image/jpeg", bytes: bytes("jpeg") }]
-    assert.equal(try importLibraryFolder("Trip", trip), "Trip")
-    assert.deepEqual((try volume.list("Trip")).entries.map((entry) => entry.name).sort(), ["photos", "plan.txt"])
-    assert.equal(try status(importLibraryFolder("Trip", trip)), "exists")
-    assert.equal(try status(importLibraryFolder("Twice", [trip[0], trip[0]])), "invalid")
-    assert.equal(try status(importLibraryFolder("Bad", [{ ...trip[0], path: "../plan.txt" }])), "invalid")
-    assert.equal((try volume.list("")).entries.some((entry) => entry.name === "Twice" || entry.name === "Bad"), false)
+    const tried32 = try importLibraryFolder("Trip", trip)
+    try Effect.try(() => assert.equal(tried32, "Trip"))
+    const tried33 = try volume.list("Trip")
+    try Effect.try(() => assert.deepEqual((tried33).entries.map((entry) => entry.name).sort(), ["photos", "plan.txt"]))
+    const tried34 = try status(importLibraryFolder("Trip", trip))
+    try Effect.try(() => assert.equal(tried34, "exists"))
+    const tried35 = try status(importLibraryFolder("Twice", [trip[0], trip[0]]))
+    try Effect.try(() => assert.equal(tried35, "invalid"))
+    const tried36 = try status(importLibraryFolder("Bad", [{ ...trip[0], path: "../plan.txt" }]))
+    try Effect.try(() => assert.equal(tried36, "invalid"))
+    const tried37 = try volume.list("")
+    try Effect.try(() => assert.equal((tried37).entries.some((entry) => entry.name === "Twice" || entry.name === "Bad"), false))
 
     const source = try workflowFiles(true)
-    assert.deepEqual(source.files.map((file) => [file.name, file.contentStatus, file.text]).sort(), [["beach.jpg", "binary", undefined], ["plan.txt", "text", "day one"]])
-    try importLibraryFile("Trip", { name: "long.txt", mimeType: "text/plain", bytes: bytes("x".repeat(16_001)) })
-    assert.equal(try status(workflowFiles(false)), "invalid")
+    try Effect.try(() => assert.deepEqual(source.files.map((file) => [file.name, file.contentStatus, file.text]).sort(), [["beach.jpg", "binary", undefined], ["plan.txt", "text", "day one"]]))
+    try importLibraryFile("Trip", { name: "long.txt", mimeType: "text/plain", bytes: bytes((try orDie(Effect.try(() => "x".repeat(16_001))))) })
+    const tried38 = try status(workflowFiles(false))
+    try Effect.try(() => assert.equal(tried38, "invalid"))
   }, libraryVolume()).pipe(Effect.provide(tab))
 })
 
@@ -187,11 +225,14 @@ it.effect('Recognize a scan on the device and keep it to its review (spec/files/
   const config = { workerUrl: try Effect.try(() => engineUrl(false)), assetsUrl: "/ocr/", language: "eng" }
   const progress: OcrProgress[] = []
   const recognized = try recognizeLocalText(config, image, (value) => { progress.push(value) }, true)
-  assert.equal(recognized.text, "Total 12")
-  assert.equal(recognized.confidence, 91)
-  assert.equal(recognized.lines?.[0]?.text, "Total 12")
-  assert.deepEqual(progress, [{ status: "recognizing text", progress: 1 }])
-  assert.equal(try reason(recognizeLocalText(config, image, () => {}, false, () => false)), "not-current")
-  assert.equal(try reason(recognizeLocalText({ ...config, workerUrl: try Effect.try(() => engineUrl(true)) }, image)), "engine-start")
-  assert.equal(try reason(recognizeLocalText(config, try Effect.try(unsupportedImage))), "unsupported")
+  try Effect.try(() => assert.equal(recognized.text, "Total 12"))
+  try Effect.try(() => assert.equal(recognized.confidence, 91))
+  try Effect.try(() => assert.equal(recognized.lines?.[0]?.text, "Total 12"))
+  try Effect.try(() => assert.deepEqual(progress, [{ status: "recognizing text", progress: 1 }]))
+  const tried39 = try reason(recognizeLocalText(config, image, () => {}, false, () => false))
+  try Effect.try(() => assert.equal(tried39, "not-current"))
+  const tried40 = try reason(recognizeLocalText({ ...config, workerUrl: (try orDie(Effect.try(() => engineUrl(true)))) }, image))
+  try Effect.try(() => assert.equal(tried40, "engine-start"))
+  const tried41 = try reason(recognizeLocalText(config, try Effect.try(unsupportedImage)))
+  try Effect.try(() => assert.equal(tried41, "unsupported"))
 })

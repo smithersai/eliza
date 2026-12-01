@@ -1,4 +1,5 @@
 // spec/os/android/messages.md, "Story: Send only what I reviewed, once"; spec/os/android/messages.md, "Story: Mark a conversation read from its notice without sending anything"; spec/os/android/messages.md, "Story: Delete one message I chose"; spec/os/android/messages.md, "Story: Delete a conversation I chose"; spec/os/android/messages.md, "Story: Name the sender of my latest text without reading it"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { createDeferredDeletions } from "../../src/bridges/action-journal.vibe"
 import { MalformedReply, rejectionCode } from "../../src/bridges/bridge.vibe"
@@ -362,7 +363,7 @@ it.live("Send only what I reviewed, once: a repeated operation answers its recor
   const review = ("review" in reviewed ? reviewed.review : reviewed) as DirectSmsReview
   const checks = {
     tooMany: reviewSms({ ...draft, recipients: ["1", "2", "3", "4", "5", "6"] }, status, "direct"),
-    tooLong: reviewSms({ ...draft, body: "x".repeat(1601) }, status, "direct"),
+    tooLong: reviewSms({ ...draft, body: (try orDie(Effect.try(() => "x".repeat(1601)))) }, status, "direct"),
     empty: reviewSms({ ...draft, body: "  " }, status, "direct"),
     handoffSim: reviewSms({ ...draft, subscriptionId: 1 }, status),
     simRequired: reviewSms(draft, { ...status, subscriptions: [...(status.subscriptions ?? []), { id: 2, slot: 1, displayName: "Line 2", carrierName: "Carrier", defaultSms: false, defaultVoice: false }] }, "direct"),
@@ -374,7 +375,7 @@ it.live("Send only what I reviewed, once: a repeated operation answers its recor
   const reused = try refusal(() => client.sendSms({ ...review, body: "Something else" }, op("op-1")))
   phone.dropped.add("op-old")
   const expired = try refusal(() => client.sendSms(review, op("op-old")))
-  const tooManyParts = try promise(() => client.sendSms({ ...review, body: "y".repeat(1600) }, op("op-long")))
+  const tooManyParts = try promise(() => client.sendSms({ ...review, body: repeated("y", 1600) }, op("op-long")))
 
   phone.dialog = "ask"
   const { pending, cancel, cancelled } = try promise(async () => {
@@ -643,7 +644,7 @@ it.live("Keep my conversation list whole and current: a row too large to show ke
   const onlyClipped = try promise(() => pages({ threads: [clipped], next: "100:thread:3" }, noMessages).threadPage())
   const snippetRides = try refusal(() => pages({ threads: [{ ...clipped, snippet: "hi" }], next: null }, noMessages).threadPage())
   const unnamedReason = try refusal(() => pages({ threads: [{ ...clipped, reason: "other" }], next: null }, noMessages).threadPage())
-  const bodyRides = try refusal(() => pages(noThreads, { messages: [{ ...long, body: "x".repeat(10) }], next: null }).messagePage(thread))
+  const bodyRides = try refusal(() => pages(noThreads, { messages: [{ ...long, body: repeated("x", 10) }], next: null }).messagePage(thread))
   const otherKind = try refusal(() => pages(noThreads, { messages: [{ ...long, kind: "mms" }], next: null }).messagePage(thread))
   const sameCursor = try refusal(() => pages({ threads: [clipped], next: "100:thread:3" }, noMessages).threadPage("100:thread:3" as ThreadCursor))
   const emptyWithCursor = try refusal(() => pages({ threads: [], next: "100:thread:3" }, noMessages).threadPage())

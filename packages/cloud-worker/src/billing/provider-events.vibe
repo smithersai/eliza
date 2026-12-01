@@ -1,4 +1,5 @@
 // spec/cloud/billing/providerEvents.md, "Story: Apply each payment event once, whatever the delivery order"; spec/core/sessions.md, "Story: Retry an interaction without repeating its external effect"
+import { jsonText } from "@elizaos/total"
 import {
   apply, canClaim, drainBatch, drainBudget, drainEvery, drainOwner, elapse, holdsLease, initial, intakeAnswer,
   noExpiry, nowOf, parseState, verifiedDelivery, type Event, type HandlerError, type HandlerResult, type ProviderEvent, type ProviderEventType
@@ -83,7 +84,7 @@ export function providerEventAt(state: ProviderEvent, now: number): ProviderEven
 }
 
 function storedClaim(state: ProviderEvent): string {
-  return JSON.stringify({ ...state.lease, owner: legacyOwner })
+  return jsonText({ ...state.lease, owner: legacyOwner })
 }
 
 export function queuedState(row: Row): ProviderEvent | undefined {
@@ -161,7 +162,7 @@ effect function receive(context: RouteContext) {
   const deployment = try Deployment
   const billing = deployment.settings.billing
   if (billing === undefined) throw refused("CapabilityUnavailable")
-  const secret = deployment.secret(billing.webhookSecretEnv) catch effect () => { throw refused("ServiceUnavailable", "NoReason", context.now + 5_000) }
+  const secret = (try orDie(Effect.try(() => deployment.secret(billing.webhookSecretEnv)))) catch effect () => { throw refused("ServiceUnavailable", "NoReason", context.now + 5_000) }
   const raw = context.request.text catch effect () => { throw refused("InvalidRequest") }
   const signedAt = verifiedWebhookTime(raw, context.request.headers["stripe-signature"] ?? "", secret, context.now)
   if (signedAt === undefined) throw refused("InvalidRequest")
@@ -169,7 +170,7 @@ effect function receive(context: RouteContext) {
   const event = decoded(StripeEvent, parsedJson(raw))
   if (event === undefined || event.id === "" || !verifiedDelivery(providerEventAt(initial, context.now), true, signedAt, event.livemode, liveEnvironment))
     throw refused("InvalidRequest")
-  const payload = JSON.stringify(event)
+  const payload = (try orDie(Effect.try(() => JSON.stringify(event))))
   const store = try Store
   const intake = try store.transaction((tx) => record(tx, event, payload, signedAt, liveEnvironment, context.now))
   return json(intake === "duplicate" ? { received: true, duplicate: true } : { received: true, queued: true })

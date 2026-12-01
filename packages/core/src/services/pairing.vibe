@@ -1,4 +1,5 @@
 // spec/core/pairing/index.md, "Each request lookup selects the exact oldest live row for the normalized code"; spec/core/pairing/index.md, "A retained grant is captured before deletion of that request's ID"; spec/core/pairing/admission.md, "One read-check-write admission owns the captured row and exact payload"; spec/core/pairing/replies.md, "A live retained claim suppresses a reply and expired claims can rearm it"; spec/core/pairing/grants.md, "Both owner and grant-key indexes identify the same complete row"
+import { jsonText } from "@elizaos/total"
 import { randomUuid } from "../utils/uuid.vibe"
 import { compareMemoryIds } from "../database.vibe"
 import { asLegacy, foreign, foreignSync, runDetached } from "../edge.vibe"
@@ -232,7 +233,7 @@ effect function addToAllowlist(
   const existingEntry = (try getAllowlist(runtime, channel)).find((e) => e.senderId === senderId)
   if (existingEntry) return existingEntry
   const entry: PairingAllowlistEntry = {
-    id: try stringToUuid(JSON.stringify(["allowlist", runtime.agentId, channel, senderId])),
+    id: try stringToUuid((try orDie(Effect.try(() => JSON.stringify(["allowlist", runtime.agentId, channel, senderId]))))),
     channel,
     senderId,
     createdAt: new Date(),
@@ -295,7 +296,7 @@ export class PairingService extends Service {
     const now = Date.now()
     const ttl = this.pairing.config.requestTtlMs
     const claims = this.pairingReplyClaims
-    const key = JSON.stringify([channel, senderId])
+    const key = jsonText([channel, senderId])
     const claimedAt = claims.get(key)
     if (claimedAt !== undefined && now - claimedAt < ttl) return false
     if (claims.size >= MAX_PAIRING_REPLY_CLAIMS) {

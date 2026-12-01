@@ -104,7 +104,7 @@ export function mapsService(link: MapsCloudLink) {
     const now = try Clock.currentTimeMillis
     if (reply.kind === "changes-off") throw new MapsFailure({ code: "unauthorized", message: "Cloud refused this Maps request." })
     if (reply.kind === "refused") {
-      const body = JSON.stringify(reply.body ?? null)
+      const body = (try orDie(Effect.try(() => JSON.stringify(reply.body ?? null))))
       const refused = try tryPromise({
         try: () => readCloudError({ status: reply.status, headers: { get: () => null }, text: () => Promise.resolve(body) }, now),
         catch: unreachable,

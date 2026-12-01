@@ -1,4 +1,5 @@
 // spec/anthropic/index.md, "Provider errors classify retryability and failover without retrying credit or auth failures"
+import { jsonText } from "@elizaos/total"
 import {
   isElizaError,
   isInsufficientCreditsMessage,
@@ -228,7 +229,7 @@ export function toAnthropicStreamError(error: unknown): AnthropicFailed | Error 
   const statusCode =
     typeof body?.type === "string" ? ANTHROPIC_ERROR_TYPE_STATUS[body.type] : undefined
   const data = { type: "error", error: body ?? error }
-  const responseBody = JSON.stringify(data)
+  const responseBody = jsonText(data)
   return new AnthropicFailed({
     reason: message,
     ...(statusCode !== undefined ? { status: statusCode, statusCode } : {}),

@@ -37,7 +37,7 @@ const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unkno
 
 effect function send(link: Link, request: CloudLinkRequest, target: URL) {
   const headers = {
-    authorization: "Bearer " + Redacted.value(link.credential()),
+    authorization: "Bearer " + (try orDie(Effect.try(() => Redacted.value(link.credential())))),
     accept: "application/json",
     ...(request.idempotencyKey === undefined ? {} : { "idempotency-key": request.idempotencyKey }),
     ...(request.ifMatch === undefined ? {} : { "if-match": request.ifMatch }),

@@ -72,11 +72,12 @@ function appReturnText(target: AppReturn): string | null {
 }
 
 effect function signature(key: string, nonce: string) {
-  return try keyedDigest(JSON.stringify(["managed-google-connect", (try Deployment).environment, key, nonce]))
+  const tried1 = try Deployment
+  return try keyedDigest((try orDie(Effect.try(() => JSON.stringify(["managed-google-connect", (tried1).environment, key, nonce])))))
 }
 
 effect function mailboxDigest(email: string) {
-  return try keyedDigest(JSON.stringify(["managed-google-connected-email", email.toLowerCase()]))
+  return try keyedDigest((try orDie(Effect.try(() => JSON.stringify(["managed-google-connected-email", email.toLowerCase()])))))
 }
 
 effect function bindMailbox(tx: Tx, owner: Owner, binding: typeof EmailBinding.Type | undefined) {
@@ -135,7 +136,7 @@ effect function init(context: RouteContext) {
     const opened = try stepConnection(tx, key, at, { type: "begin", supported: true, configured: true, request }, { organization_id: caller.organizationId, user_id: caller.userId })
     try tx.query(
       "INSERT INTO google_connect_states (state_digest, organization_id, user_id, capabilities, redirect_url, verifier, expires_at, expected_email_digest) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)",
-      [tokenDigest(signed), caller.organizationId, caller.userId, JSON.stringify(body.capabilities), appReturnText(target), keptVerifier, opened.stateExpiresAt, expectedEmailDigest]
+      [tokenDigest(signed), caller.organizationId, caller.userId, (try orDie(Effect.try(() => JSON.stringify(body.capabilities)))), appReturnText(target), keptVerifier, opened.stateExpiresAt, expectedEmailDigest]
     )
     try stepConnection(tx, key, at, { type: "createResult", success: true })
   })
@@ -223,7 +224,7 @@ effect function keepConnection(tx: Tx, attempt: Attempt, landing: ManagedLanding
   } else {
     const tokens = try sealTokens(grant.tokens)
     try stepConnection(tx, attempt.key, landing.now, { type: "accountResult", success: true, subjectHeld: false }, {
-      subject: grant.subject, email: grant.email, granted_scopes: JSON.stringify(grant.grantedScopes), tokens, linked_at: landing.now
+      subject: grant.subject, email: grant.email, granted_scopes: (try orDie(Effect.try(() => JSON.stringify(grant.grantedScopes)))), tokens, linked_at: landing.now
     })
   }
   return grant.connectionId

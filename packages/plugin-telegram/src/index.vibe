@@ -31,7 +31,7 @@ export interface TelegramConnection {
 }
 
 export effect function connectTelegramAccount(runtime: IAgentRuntime, config: TelegramConnection) {
-  const token = Redacted.value(config.token)
+  const token = (try orDie(Effect.try(() => Redacted.value(config.token))))
   const key = try Effect.try({ try: () => pollerIdentity(token), catch: () => new TelegramRequestFailed({ stage: "identity" }) })
   if (activePollers.has(key.fingerprint)) throw new TelegramRequestFailed({ stage: "token-in-use" })
   activePollers.set(key.fingerprint, key.instanceId)
@@ -115,9 +115,9 @@ export effect function connectTelegramAccount(runtime: IAgentRuntime, config: Te
     }))
   }
 
-  bot.on("message", ctx => runPromise(inbound(ctx)))
-  bot.on("channel_post", ctx => runPromise(inbound(ctx)))
-  bot.catch(() => {})
+  try orDie(Effect.try(() => bot.on("message", ctx => runPromise(inbound(ctx)))))
+  try orDie(Effect.try(() => bot.on("channel_post", ctx => runPromise(inbound(ctx)))))
+  try orDie(Effect.try(() => bot.catch(() => {})))
   const connectedAt = try Clock.currentTimeMillis
   try poller.send({ type: "connectTelegramPoller", claim, updatedAt: connectedAt }, "TelegramHost")
   const worker = fork.detached ensuring(Effect.tryPromise(() => bot.launch({ dropPendingUpdates: false })), effect {

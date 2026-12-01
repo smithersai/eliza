@@ -192,7 +192,7 @@ export function libraryVolume(archiveName = "Files.zip") {
     effect function journalOf(id: string, trashId: string, base: Omit<typeof TrashRecord.Type, "row">) {
       return try machineOver(effect () => (recordRow(id) catch () => ({ kept: undefined })).kept?.row ?? fresh, (row: TrashRow) => effect {
         if (row.phase === "Visible" || row.phase === "Gone") return
-        const bytes = new TextEncoder().encode(JSON.stringify({ ...base, row }))
+        const bytes = new TextEncoder().encode((try orDie(Effect.try(() => JSON.stringify({ ...base, row })))))
         const { found } = try orDie(recordRow(id))
         const recordId = found?.id ?? (try orDie(allocateId))
         const at = try now

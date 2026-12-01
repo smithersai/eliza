@@ -76,7 +76,7 @@ export effect function scheduleSweeps(adapter: IDatabaseAdapter, sweeps: LogSwee
     name: retentionTask,
     execute: (runtime) => Effect.runPromise(effect {
       const swept = try sweep(adapter, retention)
-      if (swept.deleted > 0) runtime.logger.info({ src: "agent", agentId: runtime.agentId, ...swept }, "Log retention sweep deleted rows")
+      if (swept.deleted > 0) (try orDie(Effect.try(() => runtime.logger.info({ src: "agent", agentId: runtime.agentId, ...swept }, "Log retention sweep deleted rows"))))
       return undefined
     }),
   }

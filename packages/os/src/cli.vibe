@@ -191,7 +191,7 @@ effect function verifyBootedImage(argv: readonly string[]) {
   const expected: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new UsageError({ message: `${expectedFile} is not JSON` }) })
   const report = try verifyImage({ target, serial, user, expected, ...(found.values.adb === undefined ? {} : { adb: found.values.adb }) })
   const out = found.values.out
-  if (out !== undefined) try files.writeFileString(out, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx", mode: 0o600 })
+  if (out !== undefined) try files.writeFileString(out, `${(try orDie(Effect.try(() => JSON.stringify(report, null, 2))))}\n`, { flag: "wx", mode: 0o600 })
   if (!report.passed) throw new ImageNotVerified({ reason: `The booted image is not what was staged (${report.verdict})` })
   return report
 }
@@ -275,7 +275,7 @@ effect function main(argv: readonly string[]) {
     }
     return undefined
   }
-  if (result !== undefined) try Console.log(JSON.stringify(result, null, 2))
+  if (result !== undefined) try Console.log((try orDie(Effect.try(() => JSON.stringify(result, null, 2)))))
 }
 
 if (import.meta.main) NodeRuntime.runMain(Effect.provide(main(commandLine()), NodeServices.layer))

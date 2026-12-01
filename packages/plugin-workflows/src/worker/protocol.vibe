@@ -1,4 +1,5 @@
 // spec/workflow/execution.md, "A wakeup reserves the earliest due attempt for a persisted run"; spec/workflow/runScope.md, "A relative range resolves from the run's own day and needs a device that understands it"; spec/workflow/sourcePublication.md, "Only the reservation owner can publish or release an incomplete write"; spec/workflow/budget.md, "Step context compaction bounds every prompt input to the configured window"; spec/workflow/budget.md, "Parallel DAG waves batch only ready non-barrier steps"; spec/workflow/budget.md, "Fast evaluations and short step drafts route to the fast model tier"
+import { jsonText } from "@elizaos/total"
 import {
   compactStepOutput, nextParallelWaveIndices, phoneWorkflowBytes, phoneWorkflowLocalDay, resolvePhoneCalendarRange, selectWorkflowModelTier,
   validatePhoneWorkflowSpec, workflowSha, SELECTED_REMINDERS_WINDOW, WORKFLOW_DEFAULT_BUDGET,
@@ -73,7 +74,7 @@ export effect function decodeParentMessage(line: string): ParentMessage!WorkerSt
 }
 
 export function encodeWorkerMessage(message: WorkerMessage): string {
-  return JSON.stringify(message)
+  return jsonText(message)
 }
 
 effect function deviceOperation(step: PhoneStep, prior: string, anchor: number): WorkflowDeviceOperation!WorkerStepFailed {
@@ -94,7 +95,7 @@ effect function deviceOperation(step: PhoneStep, prior: string, anchor: number):
 
 function modelDraftPrompt(instruction: string, sourceText: string, maxContextChars: number = WORKFLOW_DEFAULT_BUDGET.maxContextChars): string {
   const bounded = compactStepOutput(sourceText, maxContextChars)
-  return `${WORKFLOW_MODEL_DRAFT_STATIC_PREFIX}\n---INPUT---\n${JSON.stringify({
+  return `${WORKFLOW_MODEL_DRAFT_STATIC_PREFIX}\n---INPUT---\n${jsonText({
     instruction,
     sourceText: bounded.text,
     ...(bounded.compacted ? { compactedFromChars: bounded.originalChars } : {}),

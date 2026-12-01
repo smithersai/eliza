@@ -10,14 +10,14 @@
   "dependencies": {
     "@elizaos/core": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.15",
     "unpdf": "^1.4.0",
     "@napi-rs/canvas": "^0.1.100"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13"
+    "vibelang": "0.0.15"
   },
   "exports": {
     ".": {

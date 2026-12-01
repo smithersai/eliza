@@ -20,15 +20,16 @@
     "@solana/transactions": "8.6.0",
     "effect": "4.1.1",
     "ethers": "^6.16.0",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "@solana/web3.js": "1.98.4",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   },

@@ -1,4 +1,5 @@
 // spec/anthropic/index.md, "Transport must support the request and keeps the requested output budget"; spec/anthropic/index.md, "Temperature and nucleus sampling are mutually exclusive"
+import { jsonText } from "@elizaos/total"
 import {
   ElizaError,
   logger,
@@ -200,7 +201,7 @@ export function getAnthropicEffort(
   if (!normalized) return undefined
   if (!isAnthropicEffortLevel(normalized)) {
     logger.warn(
-      `[Anthropic] ignoring invalid effort ${JSON.stringify(raw)} (expected ${ANTHROPIC_EFFORT_LEVELS.join("|")})`,
+      `[Anthropic] ignoring invalid effort ${jsonText(raw)} (expected ${ANTHROPIC_EFFORT_LEVELS.join("|")})`,
     )
     return undefined
   }
@@ -240,7 +241,7 @@ effect function parseIntegerSettingEffect(options: {
     return parsed
   }
   throw new ElizaError(
-    `Invalid ${setting} value ${JSON.stringify(value)}; expected a ${allowZero ? "non-negative" : "positive"} safe decimal integer`,
+    `Invalid ${setting} value ${(try orDie(Effect.try(() => JSON.stringify(value))))}; expected a ${allowZero ? "non-negative" : "positive"} safe decimal integer`,
     {
       code,
       context: {

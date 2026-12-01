@@ -1,4 +1,5 @@
 // spec/core/execution.md, "Story: Settle an action before publishing its callback"
+import { jsonText } from "@elizaos/total"
 import { isPlainObject } from "../utils/type-guards.vibe"
 
 const MAX_REPLY_ENVELOPE_DEPTH = 8
@@ -136,7 +137,7 @@ function inspectValue(
     return inspectString(value, fieldPath, depth)
   }
   if (isPlainObject(value) || Array.isArray(value)) {
-    return inspectParsedJson(value, JSON.stringify(value), fieldPath, depth)
+    return inspectParsedJson(value, jsonText(value), fieldPath, depth)
   }
   return { kind: "empty", fieldPath }
 }

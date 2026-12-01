@@ -676,7 +676,7 @@ effect function composeState(
   )
 
   const selectedProviderNames = providersToGet.map((provider) => provider.name)
-  const providerSelectionKey = JSON.stringify([...selectedProviderNames].sort())
+  const providerSelectionKey = (try orDie(Effect.try(() => JSON.stringify([...selectedProviderNames].sort()))))
   const selectionChanged = cachedState.data.__providerSelectionKey !== providerSelectionKey
 
   const refreshSet = refreshProviders !== null ? new Set(refreshProviders) : null

@@ -1,4 +1,5 @@
 // spec/assistant/evaluatorEvidencePages.md, "Story: Request an earlier complete page without applying the current response"; spec/assistant/evaluatorEvidencePages.md, "The preceding page includes only whole records before its cursor"; spec/assistant/evaluatorEvidencePages.md, "Restoration checks visibility and repeats before reading another page"
+import { jsonText } from "@elizaos/total"
 import type { Memory } from "@elizaos/core"
 import { previousPage, restorationDecision, type EvidencePage, type EvidencePageStatus, type EvidenceRow } from "../../gen/assistant__evaluatorEvidencePages.effect.vibe"
 
@@ -8,7 +9,7 @@ const transportFields = new Set(["recovery", "recoveryToken", "transport", "clie
 
 function modelFacing(message: Memory): string {
   const content = Object.fromEntries(Object.entries(message.content).filter(([name]) => !transportFields.has(name)))
-  return JSON.stringify({ id: message.id, entityId: message.entityId, createdAt: message.createdAt, content })
+  return jsonText({ id: message.id, entityId: message.entityId, createdAt: message.createdAt, content })
 }
 
 export function evidenceRows(messages: readonly Memory[]): EvidenceRow[] {

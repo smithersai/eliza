@@ -51,7 +51,8 @@ export type ManagedCode =
   | { readonly kind: "native"; readonly code: string; readonly expectedSubject: string | undefined }
 
 export effect function redeemManagedCode(google: GoogleProfile, request: ManagedCode) {
-  const secret = try orDie((try Deployment).secret(google.clientSecretEnv))
+  const tried1 = try Deployment
+  const secret = try orDie((try orDie(Effect.try(() => (tried1).secret(google.clientSecretEnv)))))
   const form = new URLSearchParams({ grant_type: "authorization_code", code: request.code, client_secret: secret })
   if (request.kind === "native") {
     form.set("client_id", google.serverClientId)

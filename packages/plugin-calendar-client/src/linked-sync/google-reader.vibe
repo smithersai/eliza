@@ -1,4 +1,5 @@
 // spec/calendar/linkedSync.md, "A link writes only to a verified owner destination, and a saved destination never switches"; spec/calendar/managedFeed.md, "The resident accepts only a whole Cloud answer for the exact selected calendar"
+import { jsonText, uriComponent } from "@elizaos/total"
 import type { ManagedGoogleCalendar, ManagedGoogleCalendarFeed, ManagedGoogleEvent } from "../feed/cloud-wire.schema.vibe"
 
 export const GOOGLE_CALENDAR_READ_CAPABILITY = "google.calendar.read"
@@ -82,13 +83,13 @@ export error GoogleCalendarFailureError { kind: GoogleCalendarErrorKind }
 export error GoogleCalendarInvalidRange {}
 
 const bindingKey = (binding: GoogleCalendarBinding) =>
-  JSON.stringify([binding.environment, binding.userId, binding.organizationId, binding.credentialId, binding.sessionId, binding.connectionId])
-const sourceId = (binding: GoogleCalendarBinding, calendarId: string) => `google:${encodeURIComponent(binding.connectionId)}:${encodeURIComponent(calendarId)}`
+  jsonText([binding.environment, binding.userId, binding.organizationId, binding.credentialId, binding.sessionId, binding.connectionId])
+const sourceId = (binding: GoogleCalendarBinding, calendarId: string) => `google:${uriComponent(binding.connectionId)}:${uriComponent(calendarId)}`
 const disconnected = (): GoogleCalendarFailure => ({ status: "not-connected", message: "Connect Google Calendar to read its calendars." })
 const permissionRequired = (): GoogleCalendarFailure => ({ status: "permission-required", message: "Reconnect Google with Calendar read access to show its events." })
 const unavailable = (): GoogleCalendarFailure => ({ status: "unavailable", message: "Google Calendar could not be loaded. Retry before relying on this schedule." })
 const readable = (calendar: GoogleCalendarSummary) => ["reader", "writer", "owner"].includes(calendar.accessRole)
-const summaryKey = (calendar: GoogleCalendarSummary) => JSON.stringify([calendar.calendarId, calendar.accessRole, calendar.timeZone])
+const summaryKey = (calendar: GoogleCalendarSummary) => jsonText([calendar.calendarId, calendar.accessRole, calendar.timeZone])
 
 function source(binding: GoogleCalendarBinding, account: GoogleCalendarAccount, calendar: GoogleCalendarSummary): GoogleCalendarSource {
   return { id: sourceId(binding, calendar.calendarId), name: calendar.summary || "Google Calendar", account: account.label, connectionId: binding.connectionId,
@@ -118,10 +119,10 @@ export effect function googleCalendarReadEvent(event: GoogleCalendarEvent, calen
     try Effect.try({ try: () => new Intl.DateTimeFormat("en-US", { timeZone }), catch: () => new GoogleCalendarInvalidResponse() })
   }
   return {
-    id: `${calendar.id}:${encodeURIComponent(event.externalId)}`, calendarId: calendar.id, providerEventId: event.externalId,
+    id: `${calendar.id}:${(try orDie(Effect.try(() => encodeURIComponent(event.externalId))))}`, calendarId: calendar.id, providerEventId: event.externalId,
     title: event.title || "Untitled event", body: event.description, location: event.location, begin, end, allDay: event.isAllDay,
     timeZone: event.isAllDay ? "UTC" : event.timezone ?? calendar.timeZone ?? "UTC",
-    revision: JSON.stringify([event.externalId, event.startAt, event.endAt, event.status, event.title, event.description, event.location]),
+    revision: (try orDie(Effect.try(() => JSON.stringify([event.externalId, event.startAt, event.endAt, event.status, event.title, event.description, event.location])))),
     source: "google", readOnly: true,
   }
 }

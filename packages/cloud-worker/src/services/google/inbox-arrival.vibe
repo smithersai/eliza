@@ -1,4 +1,5 @@
 // spec/cloud/services/google/mailRead.md, "Story: Notice new mail while I sign in privately"
+import { jsonText } from "@elizaos/total"
 import { inboxPageOutcome, inboxWatchCurrent, inboxWatchPageLimit, inboxWatchSelectionAllowed, startInboxWatch, type InboxWatch, type InboxWatchCaller } from "../../../gen/cloud__services__google__mailRead.effect.vibe"
 
 export const inboxArrivalPath = "/api/v1/eliza/google/gmail/inbox-v1/arrival"
@@ -30,7 +31,7 @@ export effect function inboxWatchInput(query: URLSearchParams, caller: InboxWatc
 }
 
 export function inboxWatchBinding(origin: string, owner: string, organization: string, grant: string, credential: { readonly kind: "device" | "browser"; readonly hash: string }): string {
-  return JSON.stringify(["cloud-google-inbox-arrival-v1", origin, owner, organization, grant, credential.kind, credential.hash])
+  return jsonText(["cloud-google-inbox-arrival-v1", origin, owner, organization, grant, credential.kind, credential.hash])
 }
 
 export effect function decodeInboxWatch(raw: string, now: number): InboxWatch!InboxWatchUnavailable {

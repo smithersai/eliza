@@ -1,5 +1,6 @@
 // spec/agent/plugins/bundle.md, "A bundle is built only when every listed plugin and the product plugin ship as packages and the load smoke loaded them"
 
+import { jsonText } from "@elizaos/total"
 module node {
   import { extname } from "node:path"
   import { fileURLToPath } from "node:url"
@@ -20,18 +21,18 @@ export const agentCliModule = cliModulePath(import.meta.url)
 
 export function bundleEntrySource({ plugins, productPlugin, cli = agentCliModule }: BundleEntryInput): string {
   const packages = productPlugin === undefined ? plugins : [...plugins, productPlugin]
-  const imports = packages.map((name, index) => `import * as plugin${index} from ${JSON.stringify(name)}`)
+  const imports = packages.map((name, index) => `import * as plugin${index} from ${jsonText(name)}`)
   const entries = packages.map((name, index) =>
-    `  { packageName: ${JSON.stringify(name)}, plugin: plugin${index}.default ?? plugin${index}.plugin },`)
+    `  { packageName: ${jsonText(name)}, plugin: plugin${index}.default ?? plugin${index}.plugin },`)
   return [
-    `import { runAgentCli } from ${JSON.stringify(cli)}`,
+    `import { runAgentCli } from ${jsonText(cli)}`,
     ...imports,
     "",
     "runAgentCli({",
     "  bundled: [",
     ...entries,
     "  ],",
-    ...(productPlugin === undefined ? [] : [`  productPlugin: ${JSON.stringify(productPlugin)},`]),
+    ...(productPlugin === undefined ? [] : [`  productPlugin: ${jsonText(productPlugin)},`]),
     "})",
     "",
   ].join("\n")

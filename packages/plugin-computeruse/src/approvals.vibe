@@ -1,4 +1,5 @@
 // spec/computerUse/approvals.md, "Story: Gate computer-use commands by approval mode and operator decisions"; spec/computerUse/approvals.md, "Approval policy maps mode and command risk to an unambiguous verdict"
+import { ranSync } from "@elizaos/total"
 import {
   apply as applyApproval,
   evaluateApprovalPolicy,
@@ -110,7 +111,7 @@ export class ComputerUseApprovalManager {
   }
 
   stepQueue(event: ApprovalEvent): { readonly accepted: boolean; readonly state: ApprovalQueue } {
-    const result = Effect.runSync(
+    const result = ranSync(
       Effect.result(applyApproval(this.queueState, event)),
     )
     if (Result.isFailure(result)) {

@@ -177,9 +177,9 @@ it.effect("A session owns one microphone capture, and a half-duplex session reop
   const junk: unknown[] = [
     null, "speech-start", { type: "agent_event", stream: "voice-transcript", payload: valid },
     frame(valid, "conversation"), frame({ ...valid, sessionId: "another-session" }), frame({ ...valid, turnId: "" }),
-    frame({ ...valid, turnId: "t".repeat(129) }), frame({ ...valid, phase: "partial", text: "hello", seq: 0 }),
+    frame({ ...valid, turnId: (try orDie(Effect.try(() => "t".repeat(129)))) }), frame({ ...valid, phase: "partial", text: "hello", seq: 0 }),
     frame({ ...valid, phase: "partial", text: "hello", seq: 1.5 }), frame({ ...valid, phase: "final" }),
-    frame({ ...valid, phase: "final", text: "x".repeat(16001) }), frame({ ...valid, phase: "thinking" }), frame({ ...valid, type: "voice" }),
+    frame({ ...valid, phase: "final", text: (try orDie(Effect.try(() => "x".repeat(16001)))) }), frame({ ...valid, phase: "thinking" }), frame({ ...valid, type: "voice" }),
   ]
   for (const envelope of junk) for (const listener of [...h.listeners]) listener(envelope)
   try promise(() => h.settle())

@@ -23,12 +23,12 @@ it.effect("The native session record keeps the same history visit times as the s
     { tabs: [], visits: history, cur: "", visitTimes: { ...visited, "http://docs.example.test/guide": 1.5, "https://elsewhere.example.test/": 9, "javascript:alert(1)": 7 } },
     () => undefined,
   )
-  assert.deepStrictEqual(timed, { history, tabs: [], cur: "", visitTimes: visited })
+  try Effect.try(() => assert.deepStrictEqual(timed, { history, tabs: [], cur: "", visitTimes: visited }))
   const untimed = { ...timed, visitTimes: { "http://docs.example.test/guide": 0 } }
   const native = try tryPromise(() => nativeSessions([
     { ...timed, visitTimes: { ...visited, "http://docs.example.test/guide": 1.5, "https://elsewhere.example.test/": 9, "javascript:alert(1)": 7 } },
     untimed,
     { ...untimed, visitTimes: { "http://docs.example.test/guide": 9_007_199_254_740_991, "https://news.example.test/today": 9_007_199_254_740_992 } },
   ]))
-  assert.deepStrictEqual(native, [timed, normalizeBrowsing(untimed), { ...normalizeBrowsing(untimed), visitTimes: { "http://docs.example.test/guide": 9_007_199_254_740_991 } }])
+  try Effect.try(() => assert.deepStrictEqual(native, [timed, normalizeBrowsing(untimed), { ...normalizeBrowsing(untimed), visitTimes: { "http://docs.example.test/guide": 9_007_199_254_740_991 } }]))
 }, 180_000)

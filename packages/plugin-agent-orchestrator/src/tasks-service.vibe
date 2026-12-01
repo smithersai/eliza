@@ -1,4 +1,5 @@
 // spec/agentOrchestrator/taskLifecycle.md, "Story: Track an orchestrated coding task from creation through verified completion"; spec/agentOrchestrator/index.md, "A task can pass its acceptance gate only with evidence for every required criterion"; spec/agentOrchestrator/verification.md, "Story: Verify subagent deliverables against concrete evidence and route fast evaluations cleanly"
+import { ranSync } from "@elizaos/total"
 module node {
   import { randomUUID } from "node:crypto"
   import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs"
@@ -489,7 +490,7 @@ export class OrchestratorTaskService extends Service {
     const sessions = existingIdx >= 0
       ? doc.sessions.map((s, idx) => (idx === existingIdx ? entry : s))
       : [...doc.sessions, entry]
-    const activated = runSync(effect { return this.transitionTask(taskId, { type: "activateTask" }, `Attached ${assignedRole} session ${session.id}`) catch () => doc })
+    const activated = ranSync(effect { return this.transitionTask(taskId, { type: "activateTask" }, `Attached ${assignedRole} session ${session.id}`) catch () => doc })
     const refreshed: OrchestratorTaskDocument = {
       ...activated,
       task: {
@@ -774,7 +775,7 @@ export class OrchestratorTaskService extends Service {
   pauseAll(): number {
     let paused = 0
     for (const doc of this.store.listDocuments()) {
-      const res = runSync(effect { return this.pauseTaskEffect(doc.task.id) catch () => undefined })
+      const res = ranSync(effect { return this.pauseTaskEffect(doc.task.id) catch () => undefined })
       if (res) paused += 1
     }
     return paused
@@ -784,7 +785,7 @@ export class OrchestratorTaskService extends Service {
     let resumed = 0
     for (const doc of this.store.listDocuments()) {
       if (!doc.task.paused) continue
-      const res = runSync(effect { return this.resumeTaskEffect(doc.task.id) catch () => undefined })
+      const res = ranSync(effect { return this.resumeTaskEffect(doc.task.id) catch () => undefined })
       if (res) resumed += 1
     }
     return resumed

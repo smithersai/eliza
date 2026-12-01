@@ -83,7 +83,8 @@ effect function refusalFault(response: HttpClientResponse.HttpClientResponse): P
 }
 
 effect function workersAiResponse<E>(name: string, { model, max_completion_tokens, ...body }: ProviderBody, beforeStart: void!E) {
-  const binding = try orDie((try Deployment).workersAiBinding(name))
+  const tried1 = try Deployment
+  const binding = try orDie((try orDie(Effect.try(() => (tried1).workersAiBinding(name)))))
   const input = max_completion_tokens === undefined ? body : { ...body, max_tokens: max_completion_tokens }
   try beforeStart
   const response = try tryPromise({ try: (signal) => binding.run(model, input, { returnRawResponse: true, signal }), catch: () => new ProviderUnreachable() })
@@ -92,7 +93,8 @@ effect function workersAiResponse<E>(name: string, { model, max_completion_token
 }
 
 effect function httpResponse<E>(provider: Exclude<LlmProvider, { kind: "workers-ai" }>, body: ProviderBody, beforeStart: void!E) {
-  const key = try orDie((try Deployment).secret(provider.apiKeyEnv))
+  const tried2 = try Deployment
+  const key = try orDie((try orDie(Effect.try(() => (tried2).secret(provider.apiKeyEnv)))))
   const target = `${provider.baseUrl}/chat/completions`
   let input = body
   if (body.max_tokens !== undefined && URL.parse(target)?.href === "https://api.openai.com/v1/chat/completions") {
@@ -101,7 +103,7 @@ effect function httpResponse<E>(provider: Exclude<LlmProvider, { kind: "workers-
   }
   const request = HttpClientRequest.post(target).pipe(
     HttpClientRequest.bearerToken(key),
-    HttpClientRequest.bodyText(JSON.stringify(input), "application/json")
+    HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify(input)))), "application/json")
   )
   try beforeStart
   return Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect () => { throw new ProviderUnreachable() }

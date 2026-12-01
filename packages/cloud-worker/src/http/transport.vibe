@@ -135,7 +135,7 @@ effect function dispatch(routes: ReadonlyArray<Route>, options: TransportOptions
     }
   }
   if (!offered) throw refused("CapabilityUnavailable")
-  if (compute === undefined) try admitPlanRate(route, caller, now, deployment.settings.capabilities.includes("billing"), rateCache)
+  if (compute === undefined) try admitPlanRate(route, caller, now, (try orDie(Effect.try(() => deployment.settings.capabilities.includes("billing")))), rateCache)
   if (authorization !== undefined) {
     const compatible = try compatibleResponse
     if (compatible !== undefined) return compatible

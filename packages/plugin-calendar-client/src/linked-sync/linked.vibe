@@ -1,4 +1,5 @@
 // spec/calendar/linkedReconcile.md, "The current checkpoint distinguishes clean, changed, missing and conflicting readings"; spec/calendar/linkedReconcile.md, "A push retains its operation and uses the exact provider preconditions"
+import { jsonText } from "@elizaos/total"
 import type { LinkRecord, SemanticEvent } from "./wire.schema.vibe"
 
 export type LinkedCalendarEventRecord = typeof LinkRecord.Type
@@ -51,7 +52,7 @@ function canonicalTime(value: string, allDay: boolean, normalize: boolean): stri
 }
 
 function semanticText(event: LinkedCalendarSemanticEvent, normalize: boolean): string {
-  return JSON.stringify({
+  return jsonText({
     title: event.title.trim(),
     description: event.description.trim(),
     location: event.location.trim(),

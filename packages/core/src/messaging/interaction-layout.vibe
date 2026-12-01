@@ -1,4 +1,5 @@
 // spec/core/messaging.md, "Story: Dispatch through a selected connector account"
+import { uriComponent } from "@elizaos/total"
 import { failingAs, foreignSync, thrown, type Foreign } from "../edge.vibe"
 import type { InteractionBlock, InteractionOption } from "../types/interactions.vibe"
 import type { Content } from "../types/primitives.vibe"
@@ -308,7 +309,7 @@ export function buildInteractionUrlResolver(
     resolveUrl: (block) => {
       switch (block.kind) {
         case "task":
-          return `${base}/orchestrator?taskId=${encodeURIComponent(block.threadId)}`
+          return `${base}/orchestrator?taskId=${uriComponent(block.threadId)}`
 
         default:
           return undefined
@@ -319,7 +320,7 @@ export function buildInteractionUrlResolver(
 
       const path = payload.startsWith("/")
         ? payload
-        : `/?view=${encodeURIComponent(payload)}`
+        : `/?view=${uriComponent(payload)}`
       return `${base}${path}`
     },
   }

@@ -80,7 +80,7 @@ effect function sendChange(cloud: Bench, rowKey: string, durable: string[], prov
 }
 
 effect function lookupChange(cloud: Bench, providerKey: string): ProviderReply<LookupResult>!!HttpClient.HttpClient {
-  const status = try call("GET", `${cloud.fakes.url}/receipts/changes/${encodeURIComponent(providerKey)}`)
+  const status = try call("GET", `${cloud.fakes.url}/receipts/changes/${(try orDie(Effect.try(() => encodeURIComponent(providerKey))))}`)
   if (status === 200) return { kind: "applied", value: { tag: "EffectSeen" } }
   if (status === 404) return { kind: "applied", value: { tag: "NothingSeen" } }
   return { kind: "unknown", cause: `the provider answered ${status}` }

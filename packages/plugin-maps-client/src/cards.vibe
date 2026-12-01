@@ -1,4 +1,5 @@
 // spec/maps/attribution.md, "Only the reply to the latest request, for the current view, is shown"; spec/maps/navigation.md, "A valid agent request prepares a route and never turns on guidance itself"
+import { jsonText, repeated } from "@elizaos/total"
 import { boundedText, TravelMode } from "./client/contracts.vibe"
 
 module browser {
@@ -112,7 +113,7 @@ export function withoutMapsCards(text: string): string {
 }
 
 export function serializeMapsCard(card: MapsCard): string {
-  return `[${mapsCardMarker}]\n${JSON.stringify(card)}\n[/${mapsCardMarker}]`
+  return `[${mapsCardMarker}]\n${jsonText(card)}\n[/${mapsCardMarker}]`
 }
 
 export function appendMapsCard(text: string, card: MapsCard): string {
@@ -120,6 +121,6 @@ export function appendMapsCard(text: string, card: MapsCard): string {
   const body = text.replace(/\s+$/, "")
   if (body.trim() === "") return marker
   const open = body.split(/\r?\n/).reduce<Fence | undefined>(fenceAfter, undefined)
-  const closed = open === undefined ? body : `${body}\n${open.character.repeat(open.length)}`
+  const closed = open === undefined ? body : `${body}\n${repeated(open.character, open.length)}`
   return `${closed}\n\n${marker}`
 }

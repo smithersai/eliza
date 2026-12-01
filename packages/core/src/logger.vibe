@@ -1,4 +1,5 @@
 // spec/core/logging/files.md, "Story: Open optional log files lazily and close their descriptors"; spec/core/logging/files.md, "A single initialization attempt opens output, prompt and chat sinks in order"; spec/core/logging/files.md, "Pending initialization owns no descriptor"; spec/core/logging/index.md, "Story: Retain recent diagnostics and notify current listeners"; spec/core/logging/index.md, "Retention preserves the newest entries under a positive configured cap"; spec/core/logging/index.md, "Listener registration is idempotent and reregistration resets its warning"; spec/core/security.md, "A secret never appears in a log line"
+import { jsonText, ranSync } from "@elizaos/total"
 import type { Logger, LoggerBindings } from "./logging.vibe"
 
 export type { Logger } from "./logging.vibe"
@@ -244,7 +245,7 @@ function resolveConfiguredLogLevel(
   if (Object.hasOwn(LOG_LEVEL_PRIORITY, level)) return level
   const known = Object.keys(LOG_LEVEL_PRIORITY).join(", ")
   const message = `[logger] ignoring unknown ${source}=${
-    JSON.stringify(raw)
+    jsonText(raw)
   }; expected one of ${known} (aliases: off, none, warning); using "${fallback}"`
   writeStderr(message)
   return fallback
@@ -352,9 +353,9 @@ effect function fileSinkMachine() {
   }
 }
 
-const sinks = Effect.runSync(fileSinkMachine())
+const sinks = ranSync(fileSinkMachine())
 
-const promptsAfterExit = Effect.runSync(Ref.make(0))
+const promptsAfterExit = ranSync(Ref.make(0))
 
 const unchanged = (fds: Descriptors) => [undefined, fds] as const
 

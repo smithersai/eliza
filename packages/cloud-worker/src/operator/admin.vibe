@@ -162,7 +162,7 @@ effect function carryOut(handler: OperatorCommandHandler, flags: OperatorFlags, 
 
 export effect function report(outcome: OperatorOutcome): void!OperatorRefused {
   if (outcome.kind === "refused") {
-    try Console.error(JSON.stringify(refusalBody(outcome.refusal)))
+    try Console.error((try orDie(Effect.try(() => JSON.stringify(refusalBody(outcome.refusal))))))
     throw new OperatorRefused({ refusal: outcome.refusal })
   }
   for (const line of outcome.lines) try Console.log(line)

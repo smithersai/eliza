@@ -127,7 +127,7 @@ effect function observeCheckout(customerId: string, plan: PaidPlanKey) {
   const billing = deployment.settings.billing
   const binding = billing?.plans[plan]
   if (billing === undefined || binding === undefined) throw refused("CapabilityUnavailable")
-  const key = try deployment.secret(billing.secretKeyEnv)
+  const key = try (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv))))
   return (try foreign("observe checkout subscription", () => readStripeSubscription(stripeClient(key, billing.apiUrl), {
     STRIPE_PRICE_ID: binding.priceId,
     STRIPE_PRODUCT_ID: binding.productId,
@@ -228,9 +228,9 @@ effect function pinCustomer(tx: Tx, organizationId: string, customerId: string, 
   const pinned = (try stepSubscription(subscription, { type: "pinCustomer", customerId })).state
   if (found === undefined) {
     try tx.query("INSERT INTO subscriptions (key, state, revision, status, plan_key, customer_id, updated_at) VALUES ($1, $2::jsonb, 1, 'none', 'free', $3, $4)",
-      [organizationId, JSON.stringify(pinned), customerId, now])
+      [organizationId, (try orDie(Effect.try(() => JSON.stringify(pinned)))), customerId, now])
   } else {
-    try tx.query("UPDATE subscriptions SET state = $2::jsonb, revision = revision + 1, customer_id = $3, updated_at = $4 WHERE key = $1", [organizationId, JSON.stringify(pinned), customerId, now])
+    try tx.query("UPDATE subscriptions SET state = $2::jsonb, revision = revision + 1, customer_id = $3, updated_at = $4 WHERE key = $1", [organizationId, (try orDie(Effect.try(() => JSON.stringify(pinned)))), customerId, now])
   }
 }
 

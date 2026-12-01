@@ -82,7 +82,7 @@ effect function contentParts(written: string, allowBlank: boolean): { title: str
 
 effect function checked(written: StickyNote): StickyNote!NotesRefused {
   const note = { ...written, title: written.title.toWellFormed(), body: written.body.toWellFormed() }
-  const authored = (note.title + note.body).trim() !== "" || authoredNoteText(note.format).trim() !== ""
+  const authored = (try orDie(Effect.try(() => (note.title + note.body).trim()))) !== "" || authoredNoteText(note.format).trim() !== ""
   if (!noteRecordAdmitted(note.title.length, note.body.length, authored, true)) {
     throw refused("NOTES_VALIDATION_FAILED", authored ? "The note exceeds its title or body bound." : "Stored note content must not be empty.")
   }

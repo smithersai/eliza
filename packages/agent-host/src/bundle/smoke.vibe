@@ -1,4 +1,5 @@
 // spec/agent/plugins/bundle.md, "A bundle is built only when every listed plugin and the product plugin ship as packages and the load smoke loaded them"; spec/agent/plugins/bundle.md, "A bundle is built only when its load smoke registered each action once under a non-empty name, each promoted action under a listed top-level umbrella"
+import { jsonText } from "@elizaos/total"
 import { promotedSubactionDescription, type ServiceClass } from "@elizaos/core"
 import { parseLaunch } from "../host/launch.vibe"
 import type { AgentPlugin, ModuleFactory } from "../host/module.vibe"
@@ -37,7 +38,7 @@ import { smokeFrame } from node
 export error SmokeNotReleased { code: number }
 
 function smokeLaunch(input: SmokeInput): string {
-  return JSON.stringify({
+  return jsonText({
     schema: 1,
     character: { name: "Bundle Smoke", system: "Answer the load smoke." },
     policy: {

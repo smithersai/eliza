@@ -1,4 +1,5 @@
 // spec/cloud/services/google/calendar.md, "Story: Read my calendar for a window"; spec/cloud/services/google/calendar.md, "Story: Change an event only at the revision I read"; spec/cloud/shared/dispatchOnce.md, "Story: Send a change once and recover its outcome without sending it again"
+import { jsonText, uriComponent } from "@elizaos/total"
 import { type Rejected, type NotAState, apply, decodeState, initial, isUnknown, canElapse, canReceiveReply, canResolve, connectorOf, receiptStatus, type Event, type LookupResult, type ProviderReply, type Receipt } from "../../../gen/cloud__shared__dispatchOnce.effect.vibe"
 import { calendarStaleAfter, feedByteLimit, requestFit, rowAccess, writeLifetime, type CalendarRole, type RecurrenceFit, type RevisionHeader, type WriteOp } from "../../../gen/cloud__services__google__calendar.effect.vibe"
 import { millisPerSecond, statusOf, type Refusal, type RefusalCode } from "../../../gen/cloud__shared__types.effect.vibe"
@@ -297,11 +298,11 @@ function google(grant: Grant, method: "GET" | "POST" | "PATCH" | "DELETE", path:
 }
 
 function eventsPath(calendarId: string): string {
-  return `/calendars/${encodeURIComponent(calendarId)}/events`
+  return `/calendars/${uriComponent(calendarId)}/events`
 }
 
 function eventPath(calendarId: string, eventId: string): string {
-  return `${eventsPath(calendarId)}/${encodeURIComponent(eventId)}`
+  return `${eventsPath(calendarId)}/${uriComponent(eventId)}`
 }
 
 effect function ownerFrom(context: RouteContext): Owner!Refused {
@@ -350,7 +351,7 @@ effect function writeBody<A>(context: RouteContext, schema: Schema.Codec<A>) {
 }
 
 effect function calendarAccess(grant: Grant & { readonly scopes: ReadonlyArray<string> }, calendarId: string) {
-  const entry = decoded(CalendarEntry, google(grant, "GET", `/users/me/calendarList/${encodeURIComponent(calendarId)}`) catch effect (failure) => { throw readRefusal(failure) })
+  const entry = decoded(CalendarEntry, google(grant, "GET", `/users/me/calendarList/${(try orDie(Effect.try(() => encodeURIComponent(calendarId))))}`) catch effect (failure) => { throw readRefusal(failure) })
   if (entry === undefined) throw refused("ProviderInvalidResponse")
   return rowAccess(knownScopes(grant.scopes), calendarRoles[entry.accessRole ?? "reader"])
 }
@@ -464,13 +465,13 @@ effect function feedRoute(context: RouteContext) {
       const event = decoded(GoogleEventSchema, item)
       const card = event === undefined ? null : eventCard(query.calendarId, event, zone ?? timeZone)
       if (card === null) continue
-      bytes += encoder.encode(JSON.stringify(card)).length + 1
+      bytes += encoder.encode((try orDie(Effect.try(() => JSON.stringify(card))))).length + 1
       if (bytes > feedByteLimit) throw refused("ContentTooLarge")
       events.push(card)
     }
   })
   const answer = { accountId: owner.userId, calendarId: query.calendarId, events, syncedAt: new Date(context.now).toISOString(), nextPageToken: null }
-  if (encoder.encode(JSON.stringify(answer)).length > feedByteLimit) throw refused("ContentTooLarge")
+  if (encoder.encode((try orDie(Effect.try(() => JSON.stringify(answer))))).length > feedByteLimit) throw refused("ContentTooLarge")
   return json(answer)
 }
 
@@ -559,7 +560,7 @@ function columns(write: Omit<Write, "receipt">, now: number) {
     calendar_id: write.planned.calendarId,
     event_id: write.planned.eventId,
     if_match: write.planned.ifMatch,
-    request: write.planned.body === null ? null : JSON.stringify(write.planned.body),
+    request: write.planned.body === null ? null : jsonText(write.planned.body),
     etag: write.etag,
     rejection: write.rejection,
     phase: phaseOf(receipt),

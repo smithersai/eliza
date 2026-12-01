@@ -1,4 +1,5 @@
 // spec/webSearch/index.md, "Story: Search the web through my selected profile"; spec/webSearch/edge.md, "Story: Bound edge provider selection and public article fetches"
+import { jsonText, repeated } from "@elizaos/total"
 import { afterEach, describe, expect, it, vi } from "@effect/vitest"
 import type { IAgentRuntime, Memory } from "@elizaos/core"
 import {
@@ -143,13 +144,13 @@ describe("webSearchEdgePlugin and edge evidence", () => {
   it("extracts structured and prose URLs, rejects credentials/private hosts, and bounds hostile JSON", () => {
     expect(
       webSearchSourceUrls(
-        `${JSON.stringify({ results: [{ url: "https://example.com/a" }, { url: "https://www.google.com/search?q=a" }] })}\n` +
+        `${jsonText({ results: [{ url: "https://example.com/a" }, { url: "https://www.google.com/search?q=a" }] })}\n` +
           "Source: https://news.example.org/story). Ignore https://u:p@example.net/private and https://www.google.com/preferences and https://google.com/advanced_search and https://www.google.com/url?q=https%3A%2F%2Fnews.example.org%2Fstory",
       ),
     ).toEqual(["https://example.com/a", "https://news.example.org/story"])
 
     const keptWhenBodyMentionsSearchUi = webSearchSourceEvidence(
-      JSON.stringify({
+      jsonText({
         results: [{ url: "https://rail.example/schedules", title: "Rail Schedules", text: "Found via https://www.google.com/search?q=trains" }],
       }),
     )
@@ -157,7 +158,7 @@ describe("webSearchEdgePlugin and edge evidence", () => {
     expect(keptWhenBodyMentionsSearchUi.sources).toHaveLength(1)
 
     const exact = "https://example.com/path)."
-    const structured = webSearchSourceEvidence(JSON.stringify({ results: [{ url: exact, text: "Exact" }] }))
+    const structured = webSearchSourceEvidence(jsonText({ results: [{ url: exact, text: "Exact" }] }))
     expect(structured.sourceUrls).toEqual([exact])
     expect(structured.sources[0]?.url).toBe(exact)
     expect(
@@ -165,9 +166,9 @@ describe("webSearchEdgePlugin and edge evidence", () => {
         "Source: (https://en.wikipedia.org/wiki/Function_(mathematics)). Nested: https://example.com/a_(b_(c)));",
       ),
     ).toEqual(["https://en.wikipedia.org/wiki/Function_(mathematics)", "https://example.com/a_(b_(c))"])
-    expect(webSearchSourceUrls(`https://example.com/path${")".repeat(50_000)}`)).toEqual(["https://example.com/path"])
+    expect(webSearchSourceUrls(`https://example.com/path${repeated(")", 50_000)}`)).toEqual(["https://example.com/path"])
 
-    const decoded = JSON.stringify({
+    const decoded = jsonText({
       results: [
         {
           url: "https://example.com/article",
@@ -182,7 +183,7 @@ describe("webSearchEdgePlugin and edge evidence", () => {
     ])
 
     const unsafeFiltered = webSearchSourceEvidence(
-      JSON.stringify({
+      jsonText({
         results: [
           { url: "http://127.0.0.1/admin", text: "local" },
           { url: "https://public.example/result", text: "See http://127.0.0.1/admin" },
@@ -196,7 +197,7 @@ describe("webSearchEdgePlugin and edge evidence", () => {
     ])
 
     const parentChild = webSearchSourceEvidence(
-      JSON.stringify({
+      jsonText({
         url: "https://example.com/collection",
         title: "Collection",
         results: [{ url: "https://example.com/a", text: "value A 10 USD" }],
@@ -218,7 +219,7 @@ describe("webSearchEdgePlugin and edge evidence", () => {
       cursor.next = next
       cursor = next
     }
-    expect(webSearchSourceEvidence(JSON.stringify(nested))).toMatchObject({ sources: [], overflowed: true })
+    expect(webSearchSourceEvidence(jsonText(nested))).toMatchObject({ sources: [], overflowed: true })
 
     const digest = compactWebSearchDigest("q", "parallel", "plain", { sources: [], sourceUrls: [] }, 4)
     expect(digest.results).toHaveLength(1)

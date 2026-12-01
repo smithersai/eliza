@@ -142,7 +142,7 @@ effect function stagedFile(fs: FileSystem.FileSystem, target: string) {
 
 effect function writeAtomically(fs: FileSystem.FileSystem, file: string, value: object) {
   const temporary = `${file}.tmp`
-  try fs.writeFileString(temporary, JSON.stringify(value, null, 2) + "\n")
+  try fs.writeFileString(temporary, (try orDie(Effect.try(() => JSON.stringify(value, null, 2)))) + "\n")
   try fs.rename(temporary, file)
 }
 

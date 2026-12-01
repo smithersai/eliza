@@ -1,4 +1,5 @@
 // spec/cloud/services/google/mailOperations.md, "Story: Change or send from my mailbox once, as I reviewed it"; spec/cloud/shared/dispatchOnce.md, "Story: Send a change once and recover its outcome without sending it again"
+import { jsonText } from "@elizaos/total"
 import { type Rejected, type NotAState, apply, decodeState, elapse, initial, isUnknown, canReceiveReply, canResolve, receiptStatus, type Event, type LookupResult, type ProviderReply, type Receipt, type RefusalCause } from "../../../gen/cloud__shared__dispatchOnce.effect.vibe"
 import { millisPerDay, millisPerSecond } from "../../../gen/cloud__shared__types.effect.vibe"
 import { draftBytesMatch } from "../../../gen/cloud__services__google__mailOperations.effect.vibe"
@@ -221,7 +222,7 @@ function operationColumns(scope: Scope, kind: OperationKind, now: number, result
     phase: wireState(receipt),
     dispatched_at: receipt.claimedAt > 0 ? receipt.claimedAt : null,
     updated_at: now,
-    ...(result === null || receipt.settlement !== "Succeeded" ? {} : { provider_result: JSON.stringify(result) })
+    ...(result === null || receipt.settlement !== "Succeeded" ? {} : { provider_result: jsonText(result) })
   })
 }
 

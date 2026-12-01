@@ -202,7 +202,7 @@ effect function restoreLegacyConnection(tx: Tx, owner: Owner, connectionId: stri
   try tx.query(
     `UPDATE google_connections SET state = $2::jsonb, revision = revision + 1, status = $3, refreshing_until = $4, tokens = NULLIF(tokens, ''),
        granted_scopes = CASE WHEN $3 = 'Revoked' THEN '[]'::jsonb ELSE granted_scopes END WHERE key = $1`,
-    [connectionId, JSON.stringify(state), state.status, lease]
+    [connectionId, (try orDie(Effect.try(() => JSON.stringify(state)))), state.status, lease]
   )
 }
 
@@ -221,7 +221,7 @@ export effect function storeGrant(tx: Tx, landing: GrantLanding) {
     user_id: landing.owner.userId,
     subject: landing.subject,
     email: landing.email,
-    granted_scopes: JSON.stringify([...new Set(landing.grantedScopes)]),
+    granted_scopes: (try orDie(Effect.try(() => JSON.stringify([...new Set(landing.grantedScopes)])))),
     tokens: sealed,
     linked_at: landing.now
   }))

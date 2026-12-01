@@ -95,7 +95,7 @@ effect function runBatch(run: EvaluatorRun, route: EvaluatorInput, evaluators: r
         const resolved = local ? (Effect.try({ try: () => entry.evaluator.resolveOutput?.(promptContext), catch: reason }) catch () => undefined) : undefined
         const prompt = entry.staged !== undefined || local ? "" : (Effect.try({ try: () => entry.evaluator.prompt(promptContext), catch: reason }) catch () => undefined)
         if (local) {
-          resolvedOutput[position] = resolved === undefined ? undefined : JSON.stringify(resolved)
+          resolvedOutput[position] = resolved === undefined ? undefined : (try orDie(Effect.try(() => JSON.stringify(resolved))))
           outcome = "PrepareResolved"
           payload = resolvedOutput[position] === undefined ? 0 : bytesOf(resolvedOutput[position] ?? "")
         } else if (prompt !== undefined) {
@@ -112,7 +112,7 @@ effect function runBatch(run: EvaluatorRun, route: EvaluatorInput, evaluators: r
     let sections: Readonly<Record<string, unknown>> = {}
     if (state.phase === "InferringBatch") {
       const asked = entries.filter((_, position) => fresh(laneAt(state, position)))
-      const prompt = asked.map((entry) => `## ${entry.evaluator.name}\nOutput schema: ${JSON.stringify(entry.evaluator.schema)}\n${prompts[entries.indexOf(entry)] ?? ""}`).join("\n\n")
+      const prompt = (try orDie(Effect.try(() => asked.map((entry) => `## ${entry.evaluator.name}\nOutput schema: ${JSON.stringify(entry.evaluator.schema)}\n${prompts[entries.indexOf(entry)] ?? ""}`)))).join("\n\n")
       const answered = tryPromise({ try: () => run.runtime.useModel(ModelType.TEXT_LARGE, { system: mergedSystem, prompt, responseFormat: { type: "json_object" } }), catch: reason }) catch () => undefined
       const parsed = typeof answered === "string" ? (Effect.try({ try: () => JSON.parse(answered) as unknown, catch: reason }) catch () => undefined) : undefined
       const ok = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
@@ -134,7 +134,7 @@ effect function runBatch(run: EvaluatorRun, route: EvaluatorInput, evaluators: r
       const entry = entries[position]
       if (entry === undefined) break
       const promptContext = { ...context, state: composed, prepared: prepared[position] }
-      const raw = entry.staged?.output ?? resolvedOutput[position] ?? (Object.hasOwn(sections, entry.evaluator.name) ? JSON.stringify(sections[entry.evaluator.name]) : undefined)
+      const raw = entry.staged?.output ?? resolvedOutput[position] ?? (Object.hasOwn(sections, entry.evaluator.name) ? (try orDie(Effect.try(() => JSON.stringify(sections[entry.evaluator.name])))) : undefined)
       const source = lane.candidate.stagedPayload > 0 ? "staged" : lane.resolved > 0 ? "resolved" : "model"
       const value = raw === undefined ? undefined : (Effect.try({ try: () => JSON.parse(raw) as unknown, catch: reason }) catch () => undefined)
       const output = value === undefined ? undefined

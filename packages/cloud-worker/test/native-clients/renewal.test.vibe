@@ -24,8 +24,8 @@ interface Key {
 }
 
 effect function signedInTablet(cloud: TestCloud, accessToken: string) {
-  const state = "s".repeat(43)
-  const verifier = "v".repeat(43)
+  const state = (try orDie(Effect.try(() => "s".repeat(43))))
+  const verifier = (try orDie(Effect.try(() => "v".repeat(43))))
   const connected = try cloud.call("/api/v1/app-auth/connect", { headers: bearer(accessToken), json: { ...binding, state, codeChallenge: s256(verifier), codeChallengeMethod: "S256", deviceName: "Ada's tablet" } })
   const minted = try cloud.call("/api/v1/app-auth/mobile/token", { json: { ...binding, grantType: "authorization_code", code: (connected.body as { readonly code: string }).code, state, codeVerifier: verifier } })
   const key = minted.body as Key & { readonly lease: { readonly refresh: string } }

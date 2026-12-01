@@ -65,7 +65,7 @@ export function slackModuleWith(options: SlackModuleOptions = {}): ModuleFactory
       capabilities: ["send_message", "read_messages", "search_messages"], supportedTargetKinds: ["channel", "user", "thread"], contexts: ["slack"],
       description: `The owner's own Slack account in ${account.teamName}. Sends wait for the owner's review.`,
       sendHandler: (_runtime, target, content): Promise<SendHandlerOutcome> => runPromise(effect {
-        const text = content.text?.trim() ?? ""
+        const text = (try orDie(Effect.try(() => content.text?.trim()))) ?? ""
         if (target.channelId === undefined || text === "") return { kind: "not_delivered", code: "SLACK_INVALID_CONTENT", message: "Slack needs a conversation and text." }
         const shown = workspaces.info(account.accountId, target.channelId) catch () => undefined
         const destination = shown === undefined ? target.channelId : shown.kind === "channel" || shown.kind === "private" ? `#${shown.title}` : shown.title
@@ -93,7 +93,7 @@ export function slackModuleWith(options: SlackModuleOptions = {}): ModuleFactory
         return found.matches.slice(0, Math.min(Math.max(params.limit ?? 20, 1), 50)).map((match) => memoryOf(account, match.channel, match))
       }.pipe(Effect.orElseSucceed(() => []))),
       resolveTargets: (query) => runPromise(effect {
-        const wanted = query.trim().replace(/^[#@]/, "").toLowerCase()
+        const wanted = (try orDie(Effect.try(() => query.trim().replace(/^[#@]/, "").toLowerCase())))
         const rooms = (try workspaces.recent(account.accountId, 1000)).filter((conversation) => conversation.name.toLowerCase().includes(wanted)).slice(0, 10)
         const people = try workspaces.users(account.accountId, wanted)
         const directs = (try workspaces.recent(account.accountId, 1000)).filter((conversation) => conversation.kind === "direct")

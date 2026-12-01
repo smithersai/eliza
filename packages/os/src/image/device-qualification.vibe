@@ -366,6 +366,6 @@ export effect function main(argv: readonly string[]) {
     try files.writeFileString(path.join(rawDirectory, `${key}.txt`), value, { flag: "wx" })
   }
   const record = { schemaVersion: 1, tool: "@elizaos/os/image", capturedAt, requirementsPath, ...qualified }
-  try files.writeFileString(path.join(output, "record.json"), `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" })
+  try files.writeFileString(path.join(output, "record.json"), `${(try orDie(Effect.try(() => JSON.stringify(record, null, 2))))}\n`, { flag: "wx" })
   return record
 }

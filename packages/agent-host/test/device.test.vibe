@@ -1,4 +1,5 @@
 // spec/agent/host/launch.md, "Story: Start the agent from one launch document"; spec/agent/access/auth.md, "Story: Admit only the supervising host"; spec/agent/access/transport.md, "Story: Answer each local request exactly once"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { text } from "./support/cloud-fake.ts"
 import { cloudFake, deviceKey, host, scratch } from "./support/kernel.vibe"
@@ -30,7 +31,7 @@ it.effect('An owner starts the agent and receives a complete streamed reply (spe
   const publicAuth = try host("anonymous authorization status", () => request(socket, { method: "GET", path: "/api/auth/status" }))
   const noIdentity = try host("anonymous identity refused", () => request(socket, { method: "GET", path: "/api/auth/me" }))
   const owner = try host("authenticated owner identity", () => request(socket, { method: "GET", path: "/api/auth/me", token }))
-  const deviceHeaders = { "x-eliza-device-id": running.status.agentId, "x-eliza-device-key": "a".repeat(64) }
+  const deviceHeaders = { "x-eliza-device-id": running.status.agentId, "x-eliza-device-key": (try orDie(Effect.try(() => "a".repeat(64)))) }
   const contextPath = "/api/client-devices/context"
   const unrootedDevice = try host("device credential without the launch token", () => request(socket, { method: "GET", path: contextPath, headers: deviceHeaders }))
   const unregisteredDevice = try host("device context before enrollment", () => request(socket, { method: "GET", path: contextPath, token, headers: deviceHeaders }))
@@ -43,7 +44,7 @@ it.effect('An owner starts the agent and receives a complete streamed reply (spe
   const enrollment = try Schema.decodeUnknownEffect(Enrollment)(registeredDevice.json)
   const deviceContext = try Schema.decodeUnknownEffect(DeviceContext)(contextOfDevice.json)
   const anotherKey = try host("reject another key", () => request(socket, {
-    method: "GET", path: contextPath, token, headers: { ...deviceHeaders, "x-eliza-device-key": "b".repeat(64) },
+    method: "GET", path: contextPath, token, headers: { ...deviceHeaders, "x-eliza-device-key": repeated("b", 64) },
   }))
   const calendarRoom = try host("open a conversation on the calendar view", () => request(socket, { method: "POST", path: "/api/conversations", token, body: {} }))
   if (!("json" in calendarRoom)) return try die("The calendar conversation was refused")
@@ -53,7 +54,7 @@ it.effect('An owner starts the agent and receives a complete streamed reply (spe
     method: "POST", path: `/api/conversations/${calendarView.id}/messages`, token,
     headers: { ...deviceHeaders, "x-eliza-device-capabilities": "calendar.agenda-read.v1" },
     body: { text: "Read my agenda for today.", metadata: { clientDevice: {
-      calendarAgendaSource: { sourceId: "calendar-1", sourceRevision: "c".repeat(64) },
+      calendarAgendaSource: { sourceId: "calendar-1", sourceRevision: repeated("c", 64) },
       context: { view: "calendar", revision: 1, sensitive: false, timeZone: "Etc/UTC", calendarDay: { date: "2026-11-18", timeZone: "Etc/UTC" } },
     } } },
   }))

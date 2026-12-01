@@ -66,7 +66,7 @@ const retention = { days: 0.25, maxRowsPerRoom: 200, intervalMinutes: 30 }
 
 effect function launched(state: Scratch, persistMemory: boolean) {
   const frame = launchFrame()
-  const parsed = try parseLaunch(JSON.stringify(launchDocument({ persistMemory, retention })), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({ persistMemory, retention }))))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   return try acquireRelease(
     startAgent({ ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: state.file(`agent-${String(persistMemory)}.sock`) } }),
     (agent) => orDie(host("retire agent", () => agent.stop())),

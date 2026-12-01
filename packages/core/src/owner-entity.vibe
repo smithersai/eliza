@@ -41,7 +41,7 @@ effect function resolveOwnerEntityId(runtime: IAgentRuntime) {
     }
     return null
   }
-  const worldOwnerId = try Effect.catchCause(scan, (cause): never!(Foreign | ElizaError)! => {
+  const worldOwnerId = try Effect.catchCause(scan, (cause): never!(Foreign | ElizaError) => {
     if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
     return Effect.fail(new ElizaError("Owner identity lookup failed; restore storage access and retry.", {
       code: "OWNER_ENTITY_LOOKUP_FAILED",

@@ -223,7 +223,7 @@ it.effect("A private tab's pages stay out of history and its pop-ups open in its
     normal.findResult({ session: S, id: "t1", index: -4, count: 1e9 }, "t1"),
     normal.findResult({ session: "x", id: "t1", index: 0, count: 1 }, "t1"),
   ]
-  const notice = normal.notice({ session: S, id: "t1", message: "x".repeat(500) })?.length
+  const notice = normal.notice({ session: S, id: "t1", message: (try orDie(Effect.try(() => "x".repeat(500)))) })?.length
   try Effect.try(() => assert.deepStrictEqual(
     { privatePage, privateBinding, popup, popupRevision, reopened, foreign, normalPopup, askedPrivate, find, notice, foreignNotice: normal.notice({ session: "x", id: "t1", message: "m" }) },
     {

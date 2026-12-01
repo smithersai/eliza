@@ -5,7 +5,7 @@ packages:
 
 # One version of each shared dependency; a package writes "catalog:".
 # Effect and VibeLang are pinned exactly in the root package.json instead,
-# where `spec init` reads them: VibeLang 0.0.13 accepts Effect 4.1.1 only.
+# where `spec init` reads them: VibeLang 0.0.15 is pinned with Effect 4.1.1.
 catalog:
   "@alchemy.run/cloudflare": 2.0.0-beta.85
   "@alchemy.run/test": 2.0.0-beta.85
@@ -73,4 +73,4 @@ allowBuilds:
   workerd: true
 
 patchedDependencies:
-  vibelang@0.0.13: vibestack/patches/vibelang@0.0.13.patch
+  vibelang@0.0.15: vibestack/patches/vibelang@0.0.15.patch

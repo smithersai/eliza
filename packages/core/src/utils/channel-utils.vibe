@@ -1,4 +1,5 @@
 // spec/core/protocols.md, "Story: Share canonical values across hosts and plugins"
+import { fixed } from "@elizaos/total"
 import { type Foreign, foreign, runDetached } from "../edge.vibe"
 
 export type NormalizedChatType = "direct" | "group" | "channel"
@@ -343,7 +344,7 @@ function formatAccuracy(accuracy?: number): string {
 }
 
 function formatCoords(latitude: number, longitude: number): string {
-  return `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`
+  return `${fixed(latitude, 6)}, ${fixed(longitude, 6)}`
 }
 
 export function formatLocationText(location: NormalizedLocation): string {

@@ -1,4 +1,5 @@
 // spec/agent/plugins/profile.md, "The worker never receives the credential, the launch token or the storage key"; spec/workflow/execution.md, "A wakeup reserves the earliest due attempt for a persisted run"; spec/core/occurrenceWindow.md, "An occurrence more than thirty minutes past its scheduled instant is missed, and stays missed"; spec/workflow/execution.md, "A worker that overruns its run, its check or its line is stopped"
+import { jsonText } from "@elizaos/total"
 import { agentProcessStartedAtMs, computeNextCronRunAtMs, ModelType, NotificationService, type IAgentRuntime, type Task, type UUID } from "@elizaos/core"
 import { cloudServiceType, type CloudLinkService } from "@elizaos/agent-host"
 import { createCloudClient } from "@elizaos/cloud"
@@ -140,7 +141,7 @@ function workerPort(runtime: IAgentRuntime): WorkflowWorkerPort | undefined {
     effect open(runId) {
       const child = try tryPromise({ try: () => openChild(service, runId, workerLineLimitBytes), catch: (cause) => new WorkflowWorkerUnavailable({ reason: String(cause) }) })
       return {
-        send: (message: ParentMessage) => sync(() => child.send(JSON.stringify(message))),
+        send: (message: ParentMessage) => sync(() => child.send(jsonText(message))),
         next: map(promise(() => child.next()), (line): WorkerMessage | undefined => {
           if (child.overlong()) return { type: "failed", message: `The workflow worker sent a message over ${workerLineLimitBytes / 1_048_576} MiB, so it was stopped.`, cancelled: false }
           if (line === undefined) return undefined

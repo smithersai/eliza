@@ -188,7 +188,7 @@ export function effectAdapter(name: string, source: string, text: string, namesp
     `      return found === undefined ? start`,
     `        : try decodeState(try Effect.try({ try: () => JSON.parse(found) as unknown, catch: () => new NotAState({ input: found }) }))`,
     `    }`,
-    `    return try machineOver(load, (next) => orDie(store.set(key, JSON.stringify(next))))`,
+    `    return try machineOver(load, (next) => orDie(flatMap(Effect.try(() => JSON.stringify(next)), (kept) => store.set(key, kept))))`,
     `  })`,
     `}`,
     ``,

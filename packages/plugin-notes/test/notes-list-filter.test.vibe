@@ -3,13 +3,19 @@ import { assert, it } from "@effect/vitest"
 import { decodeNotesOrganizeOperation } from "@elizaos/plugin-notes-client"
 
 it.effect('Decode a list filter only by text and kind, and refuse the rest (spec/notes/listFilter.md, "Story: Let the agent narrow my Notes list only after I review it")', effect () => {
-  assert.deepEqual(try decodeNotesOrganizeOperation({ type: "notes_list_filter", text: "groceries", kind: "text" }), { type: "notes_list_filter", text: "groceries", kind: "text" })
-  assert.deepEqual(try decodeNotesOrganizeOperation({ type: "notes_list_filter", kind: "list" }), { type: "notes_list_filter", kind: "list" })
+  const tried1 = try decodeNotesOrganizeOperation({ type: "notes_list_filter", text: "groceries", kind: "text" })
+  try Effect.try(() => assert.deepEqual(tried1, { type: "notes_list_filter", text: "groceries", kind: "text" }))
+  const tried2 = try decodeNotesOrganizeOperation({ type: "notes_list_filter", kind: "list" })
+  try Effect.try(() => assert.deepEqual(tried2, { type: "notes_list_filter", kind: "list" }))
   const refusedReason = (value: unknown) => map(Effect.flip(decodeNotesOrganizeOperation(value)), (error) => error.reason)
-  assert.deepEqual([
-    try refusedReason({ type: "notes_list_filter", folder: "Work" }),
-    try refusedReason({ type: "notes_list_filter", kind: "bogus" }),
-    try refusedReason({ type: "notes_list_filter" }),
-    try refusedReason({ type: "notes_list_filter", text: "g".repeat(200) + " " }),
-  ], ["Unexpected Notes field", "Invalid note kind", "Empty Notes filter", "Invalid Notes text"])
+  const tried3 = try refusedReason({ type: "notes_list_filter", folder: "Work" })
+  const tried4 = try refusedReason({ type: "notes_list_filter", kind: "bogus" })
+  const tried5 = try refusedReason({ type: "notes_list_filter" })
+  const tried6 = try refusedReason({ type: "notes_list_filter", text: (try orDie(Effect.try(() => "g".repeat(200)))) + " " })
+  try Effect.try(() => assert.deepEqual([
+    tried3,
+    tried4,
+    tried5,
+    tried6,
+  ], ["Unexpected Notes field", "Invalid note kind", "Empty Notes filter", "Invalid Notes text"]))
 })

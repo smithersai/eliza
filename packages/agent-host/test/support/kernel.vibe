@@ -96,7 +96,7 @@ export effect function startInProcess(options: InProcessOptions = {}) {
   const binding: Transport = options.http === true ? { kind: "http", port: 0 } : { kind: "socket", path: state.file("agent.sock") }
   const [{ parseLaunch }, { startAgent }] = try host("agent host modules", () =>
     Promise.all([import("../../src/host/launch.vibe"), import("../../src/host/process.vibe")]))
-  const parsed = try parseLaunch(JSON.stringify(document), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   const agent = try acquireRelease(
     startAgent({
       ...parsed, stateDirectory: state.path, binding,

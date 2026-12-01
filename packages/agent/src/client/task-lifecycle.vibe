@@ -1,4 +1,5 @@
 // spec/agent/tasks/wire.md, "Story: Stop a task even before its creation reply arrives"; spec/agent/tasks/wire.md, "A view shows six public fields of the held task, or null"
+import { ranSync } from "@elizaos/total"
 import { TASK_ID_PATTERN } from "@elizaos/core"
 import {
   Machine, admitView, canBeginControl, canFinishFollowUp, canRefresh, machine, shownOr,
@@ -164,7 +165,7 @@ effect function hold() {
 }
 
 function open({ request, changed, messages }: Pick<Session, "request" | "changed" | "messages">): Session {
-  return { request, changed, messages, machine: Effect.runSync(hold()), stop: new AbortController(), shown: idle, queued: undefined, reads: 0 }
+  return { request, changed, messages, machine: ranSync(hold()), stop: new AbortController(), shown: idle, queued: undefined, reads: 0 }
 }
 
 function run<A>(session: Session, work: A!Rejected, otherwise: A): Promise<A> {
@@ -199,11 +200,11 @@ export class TaskLifecycle {
   }
 
   retry(): Promise<boolean> {
-    return this.control(commands[Effect.runSync(this.#session.machine.get()).command].retry)
+    return this.control(commands[ranSync(this.#session.machine.get()).command].retry)
   }
 
   interruptStart(): void {
-    if (Effect.runSync(this.#session.machine.get()).creating > 0) void this.control("pause")
+    if (ranSync(this.#session.machine.get()).creating > 0) void this.control("pause")
   }
 
   start(goalRef: string): Promise<boolean> {

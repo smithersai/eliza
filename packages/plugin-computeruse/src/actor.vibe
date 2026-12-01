@@ -1,4 +1,5 @@
 // spec/computerUse/observation.md, "Change detection, image attachment policy, pixel budgets, and coordinate bounds obey pure safety laws"; spec/computerUse/observation.md, "Bounded observation window enforces history and retained-image ceilings while tracking saved tokens"
+import { ranSync } from "@elizaos/total"
 import { ModelType, type IAgentRuntime } from "@elizaos/core"
 import {
   estimateImageTokens,
@@ -640,7 +641,7 @@ export function createTrajectoryMiddleware(sink: Array<Record<string, unknown>>)
   return {
     name: "trajectory",
     afterStep: (ctx) => {
-      const res = Effect.runSync(
+      const res = ranSync(
         Effect.result(
           buildComputerUseAgentStepTrajectoryPayload({
             step: ctx.step,

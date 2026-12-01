@@ -1,4 +1,5 @@
 // spec/calendar/linkedReconcile.md, "A push retains its operation and uses the exact provider preconditions"; spec/calendar/linkedSync.md, "Failed control writes preserve the previously committed row"
+import { jsonText } from "@elizaos/total"
 import { LinkDocument, LinkRecord, SyncBinding } from "./wire.schema.vibe"
 import {
   CalendarSyncAborted, CalendarSyncRefused, digestText, randomId,
@@ -29,7 +30,7 @@ const decodeBinding = Schema.decodeUnknownEffect(SyncBinding, { onExcessProperty
 const recreated = /^(?::recreate:[a-f0-9]{64})*$/
 
 const refused = () => new CalendarSyncRefused({ message: "Calendar sync checkpoints changed or need recovery. Existing data is retained." })
-const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length
+const bytes = (value: unknown) => new TextEncoder().encode(jsonText(value)).length
 
 export class CalendarLinkedStore implements LinkedCalendarCheckpointStore {
   readonly scope: string
@@ -54,9 +55,9 @@ export class CalendarLinkedStore implements LinkedCalendarCheckpointStore {
       // eslint-disable-next-line no-control-regex -- Request key namespaces exclude C0 controls, DEL, and the colon separator.
       if (!/^[^\u0000-\u001f\u007f:]{1,64}$/.test(namespace)) throw refused()
       const binding = try mapError(decodeBinding(input), refused)
-      const scope = try digestText(JSON.stringify([binding.environment, binding.userId, binding.organizationId, binding.connectionId,
-        binding.providerAccountId, binding.calendarId, binding.agentId, binding.localSourceId, binding.localSourceRevision]))
-      const sourceScope = try digestText(JSON.stringify([binding.environment, binding.localSourceId, binding.localSourceRevision]))
+      const scope = try digestText((try orDie(Effect.try(() => JSON.stringify([binding.environment, binding.userId, binding.organizationId, binding.connectionId,
+        binding.providerAccountId, binding.calendarId, binding.agentId, binding.localSourceId, binding.localSourceRevision])))))
+      const sourceScope = try digestText((try orDie(Effect.try(() => JSON.stringify([binding.environment, binding.localSourceId, binding.localSourceRevision])))))
       const store = new CalendarLinkedStore(scope, sourceScope, binding, current, storage, namespace)
       try store.#read()
       return store
@@ -135,7 +136,7 @@ export class CalendarLinkedStore implements LinkedCalendarCheckpointStore {
     const held = try this.#validate(structuredClone(expected))
     const before = try this.#read()
     const actual = before?.links.find((row) => row.id === held.id)
-    if (before === null || JSON.stringify(actual) !== JSON.stringify(held)) throw refused()
+    if (before === null || (try orDie(Effect.try(() => JSON.stringify(actual)))) !== (try orDie(Effect.try(() => JSON.stringify(held))))) throw refused()
     const now = DateTime.toEpochMillis(try DateTime.now)
     const next = try this.#validate({ ...held, ...structuredClone(patch),
       updatedAt: new Date(Math.max(now, Date.parse(held.updatedAt) + 1)).toISOString() })

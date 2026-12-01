@@ -509,7 +509,7 @@ export effect function runFastCodeEval(args: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${env.CEREBRAS_API_KEY.trim()}`,
       },
-      body: JSON.stringify({
+      body: (try orDie(Effect.try(() => JSON.stringify({
         model: target.model,
         temperature: 0,
         max_tokens: args.maxTokens,
@@ -517,7 +517,7 @@ export effect function runFastCodeEval(args: {
           { role: "system", content: args.systemPrefix },
           { role: "user", content: args.userPayload },
         ],
-      }),
+      })))),
     }), Duration.millis(15_000)) catch () => undefined
     if (response !== undefined && response.ok) {
       const json = tryPromise({
@@ -556,7 +556,7 @@ export effect function runFastCodeEval(args: {
       lane: target.lane,
       provider: target.provider === "runtime_text_large" ? "runtime_text_large" : "runtime_text_small",
       model: fallbackModel,
-      content: typeof out === "string" ? out : JSON.stringify(out),
+      content: typeof out === "string" ? out : (try orDie(Effect.try(() => JSON.stringify(out)))),
       latencyMs: Date.now() - startedAt,
       cachedPromptTokens: 0,
     }

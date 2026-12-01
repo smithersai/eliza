@@ -1,4 +1,5 @@
 // spec/assistant/reminders.md, "Story: Create the reminder I asked for, and only that"; spec/assistant/goals.md, "Story: Keep my goals and check in on them when I asked"; spec/assistant/todos.md, "Story: Keep my to-do list as I asked, once"; spec/assistant/routines.md, "Story: Keep my habits on their cadence"; spec/assistant/routines.md, "Story: Keep my habits from the conversation"; spec/assistant/checkin.md, "Story: Summarize my day only from a real answer"; spec/assistant/timezone.md, "Story: Run my day on my own clock"; spec/assistant/travel.md, "Story: Keep my trip to the day I said I am back"; spec/assistant/reminderEscalation.md, "Story: Nudge me again about a reminder I did not answer, never in my quiet hours"; spec/assistant/reminders.md, "Story: Propose a reminder or alarm on my phone only as I asked"; spec/assistant/checkin.md, "Story: Check in on me at the times I chose"; spec/assistant/checkin.md, "Story: Brief me on my morning, evening or week when I ask"
+import { jsonText } from "@elizaos/total"
 import { Service, type EvaluatorRunResult, type IAgentRuntime, type Provider, type RegisteredEvaluator } from "@elizaos/core"
 import { type AgentPlugin, registerDeviceProposalFamily } from "@elizaos/agent-host"
 import { briefAction } from "./brief.vibe"
@@ -135,7 +136,7 @@ function zonePrompt(text: string): string {
   return [
     "Read the owner's latest message and say whether it states which time zone is their own now.",
     "zone: when the owner says what their own time zone is or asks you to use one as theirs, that zone as an IANA name such as America/New_York or Europe/Berlin, or as they wrote it when you cannot tell which IANA zone they mean. An empty string for anything else, including a zone named only for an event, a place or another person, a trip, and a question about a zone.",
-    `The owner's message: ${JSON.stringify(text)}`,
+    `The owner's message: ${jsonText(text)}`,
   ].join("\n")
 }
 

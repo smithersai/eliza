@@ -1,4 +1,5 @@
 // spec/agent/plugins/bundle.md, "A bundle is built only when its load smoke registered each action once under a non-empty name, each promoted action under a listed top-level umbrella"; spec/agent/host/process.md, "The exit code is the boot failure's code, else 0 after a clean release and 1 after a failed one"; spec/agent/host/process.md, "The first signal stops the runtime at once, and a repeated signal joins that stop"; spec/agent/host/launch.md, "Each boot failure has one exit code, and every code outside the table is a crash"; spec/agent/plugins/profile.md, "Host runtime services register with storage before every listed plugin, never under an agent service's name, and a pinned worker is the workflow-worker service"
+import { jsonText } from "@elizaos/total"
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { installNodeRuntimeAdapters } from "@elizaos/core-node"
@@ -125,7 +126,7 @@ effect function smoke<R>(cli: AgentCli<R>, arguments_: readonly string[]) {
     ...(runtimeServices === undefined ? {} : { runtimeServices }),
     plugins: [...bundled.keys()].filter((name) => name !== cli.productPlugin),
   })
-  try promise(() => writeLine(JSON.stringify(report)))
+  try promise(() => writeLine(jsonText(report)))
 }
 
 effect function main<R>(cli: AgentCli<R>) {

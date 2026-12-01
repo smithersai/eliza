@@ -1,4 +1,5 @@
 // spec/cloud/client.md, "Story: Use the cloud from the device as configured"
+import { uriComponent } from "@elizaos/total"
 import type { AuthClass, DeviceRoute, HttpMethod, RouteLookup, Segment } from "../../gen/cloud__client.ts"
 import { admitsHeader as tableAdmitsHeader, baseHeaders, deviceRoutes, idempotencyKey, ifMatch, renewedCredential, routeFor } from "../../gen/cloud__client.effect.vibe"
 
@@ -170,7 +171,7 @@ export function pathOf<R extends NamedRoute<string>>(route: R, ...[params]: R ex
 }
 
 export function renderPath(route: DeviceRoute, values: Readonly<Record<string, string>>): string {
-  return route.path.map((segment) => `/${segment.tag === "Param" ? encodeURIComponent(values[segment.name] ?? "") : segment.text}`).join("")
+  return route.path.map((segment) => `/${segment.tag === "Param" ? uriComponent(values[segment.name] ?? "") : segment.text}`).join("")
 }
 
 export function admitsHeader(route: DeviceRoute, name: string): boolean {

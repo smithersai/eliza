@@ -36,12 +36,13 @@
     "@elizaos/plugin-workflow-client": "workspace:*",
     "effect": "4.1.1",
     "typescript": "catalog:",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "@types/node": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   }

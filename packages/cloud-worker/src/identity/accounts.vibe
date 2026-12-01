@@ -111,7 +111,7 @@ export effect function landAccount(tx: Tx, given: Identity, verifiedEmail: strin
   })
   try insertIdentity(tx, userId, identity)
   try tx.query("INSERT INTO referral_codes (code, user_id) VALUES ($1, $2)", [referralCode, userId])
-  try tx.query("INSERT INTO funds (key, state, revision, updated_at) VALUES ($1, $2::jsonb, 1, $3)", [organizationId, JSON.stringify(fundsRows.initial), now])
+  try tx.query("INSERT INTO funds (key, state, revision, updated_at) VALUES ($1, $2::jsonb, 1, $3)", [organizationId, (try orDie(Effect.try(() => JSON.stringify(fundsRows.initial)))), now])
   return { userId, organizationId, email: email ?? null, created: true }
 }
 

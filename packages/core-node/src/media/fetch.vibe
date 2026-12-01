@@ -387,7 +387,7 @@ effect function readBoundedBody(
           if (onOverflow === "throw") {
             throw exceedsMaxBytes(res, maxBytes)
           }
-          chunks.push(value.subarray(0, maxBytes - total))
+          chunks.push((try orDie(Effect.try(() => value.subarray(0, maxBytes - total)))))
           total = maxBytes
           truncated = true
           break

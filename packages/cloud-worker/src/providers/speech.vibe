@@ -1,4 +1,5 @@
 // spec/cloud/services/speech.md, "Story: Speak a reply as audio"; spec/cloud/shared/metering.md, "Story: Settle every call once"; spec/cloud/index.md, "Story: Transcribe a recording"; spec/cloud/services/speechRelay.md, "Story: Speak the relay protocol on one socket"
+import { jsonText } from "@elizaos/total"
 import { Base64 } from "effect/encoding"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Socket } from "effect/socket"
@@ -283,7 +284,8 @@ effect function released(response: HttpClientResponse.HttpClientResponse): void!
 }
 
 effect function accepted(settings: SpeechSettings, request: HttpClientRequest.HttpClientRequest, beforeStart: void!Refused): HttpClientResponse.HttpClientResponse!(ProviderRefused | ProviderUnreachable | Refused)!SpeechContext {
-  const key = try orDie((try Deployment).secret(settings.apiKeyEnv))
+  const tried1 = try Deployment
+  const key = try orDie((try orDie(Effect.try(() => (tried1).secret(settings.apiKeyEnv)))))
   const keyed = request.pipe(HttpClientRequest.setHeaders({ "x-api-key": key, "cartesia-version": restVersion }))
   try beforeStart
   const response = Effect.provideService(HttpClient.execute(keyed), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect () => { throw new ProviderUnreachable() }
@@ -299,7 +301,7 @@ effect function within<A, E, R>(budget: Millis, call: A!E!R): A!(E | ProviderTim
 
 export effect function synthesize(settings: SpeechSettings, synthesis: Synthesis, timed: boolean, beforeStart: void!Refused = Effect.void): Stream.Stream<Uint8Array, SpeechFailure>!(SpeechFailure | Refused)!SpeechContext {
   const deadline = (try Clock.currentTimeMillis) + synthesisBudget
-  const request = HttpClientRequest.post(settings.baseUrl + (timed ? "/tts/timestamps" : "/tts/bytes")).pipe(HttpClientRequest.bodyText(JSON.stringify(synthesisBody(synthesis)), "application/json"))
+  const request = HttpClientRequest.post(settings.baseUrl + (timed ? "/tts/timestamps" : "/tts/bytes")).pipe(HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify(synthesisBody(synthesis))))), "application/json"))
   const response = try within(synthesisBudget, accepted(settings, request, beforeStart))
   if (!timed && !(response.headers["content-type"] ?? "").toLowerCase().startsWith("audio/")) {
     try released(response)
@@ -384,7 +386,8 @@ effect function pump<A>(reader: Socket.Reader, edges: Edges<A>, closed: Deferred
 
 effect function connected<A>(url: string, version: string, decode: (chunk: string | Uint8Array) => Decoded<A>, beforeStart: void!Refused) {
   const settings = try speechSettings()
-  const key = try orDie((try Deployment).secret(settings.apiKeyEnv))
+  const tried2 = try Deployment
+  const key = try orDie((try orDie(Effect.try(() => (tried2).secret(settings.apiKeyEnv)))))
   const authorized = effect {
     beforeStart catch effect (cause) => {
       throw new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind: "Unknown", cause }) })
@@ -418,7 +421,7 @@ export effect function openStt(beforeStart: void!Refused = Effect.void): SttLink
   return {
     send: (pcm: Uint8Array) => link.write(pcm),
     drain: effect () => {
-      const canAwaitClose = link.write(JSON.stringify({ type: "close" })) catch (failure) => failure._tag === "ProviderClosedBeforeWrite"
+      const canAwaitClose = link.write((try orDie(Effect.try(() => JSON.stringify({ type: "close" }))))) catch (failure) => failure._tag === "ProviderClosedBeforeWrite"
       if (canAwaitClose === false) return false
       return (try timeoutOrElse(Deferred.await(link.closed), { duration: drainBudget, orElse: () => succeed(undefined) })) === 1000
     },
@@ -430,7 +433,7 @@ export effect function openStt(beforeStart: void!Refused = Effect.void): SttLink
 export effect function openTts(beforeStart: void!Refused = Effect.void): TtsLink!(SpeechFailure | Refused)!(Deployment | Scope.Scope) {
   const settings = try speechSettings()
   const link = try connected(`${settings.realtimeUrl}/tts/websocket`, ttsVersion, ttsEdgeOf, beforeStart)
-  const phrase = (id: string, text: string, continuation: boolean, flush: boolean) => link.write(JSON.stringify({
+  const phrase = (id: string, text: string, continuation: boolean, flush: boolean) => link.write(jsonText({
     model_id: settings.tts.defaultModelId,
     transcript: text,
     voice: { mode: "id", id: settings.tts.defaultVoiceId },
@@ -443,7 +446,7 @@ export effect function openTts(beforeStart: void!Refused = Effect.void): TtsLink
   return {
     speak: (id: string, text: string, flush: boolean) => phrase(id, text, true, flush),
     finish: (id: string) => phrase(id, "", false, false),
-    cancel: (id: string) => link.write(JSON.stringify({ context_id: id, cancel: true })),
+    cancel: (id: string) => link.write(jsonText({ context_id: id, cancel: true })),
     closeCode: link.closeCode,
     edges: link.edges
   }

@@ -1,4 +1,5 @@
 // spec/notes/records.md, "Story: Keep my notes as one collection the agent edits only as I asked"; spec/notes/records.md, "Story: Keep the notes I saved before this version"; spec/notes/read.md, "Story: Search private notes and share only what I select"; spec/notes/trash.md, "Story: Recover a deleted note"; spec/notes/trash.md, "Story: Let deleted notes expire after three days when I choose that"; spec/notes/organize.md, "Story: Organize my notes only where I can see it"; spec/notes/client.md, "Story: Read and save a note under the current connection"; spec/notes/read.md, "Story: Ask about or change a phone note in my own words"; spec/notes/trash.md, "Story: Delete the phone note I asked to delete"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { negotiation, validate, type DeviceOperation, type LocalRoute } from "@elizaos/agent"
@@ -111,36 +112,40 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   const f = fixture()
   const notes = notesOver(f)
   const first = try notes.create({ content: "Groceries\n- milk", creationId: "step-1" })
-  assert.deepEqual([first.value.note.id, first.value.replayed, first.snapshot.revision], ["note-1", false, 1])
+  try Effect.try(() => assert.deepEqual([first.value.note.id, first.value.replayed, first.snapshot.revision], ["note-1", false, 1]))
   const replayed = try notes.create({ content: "Groceries\n- milk", creationId: "step-1" })
-  assert.deepEqual([replayed.value.note.id, replayed.value.replayed, replayed.snapshot.revision], ["note-1", true, 1])
+  try Effect.try(() => assert.deepEqual([replayed.value.note.id, replayed.value.replayed, replayed.snapshot.revision], ["note-1", true, 1]))
   const plainAgain = try notes.create({ content: "Groceries\n- milk" })
-  assert.equal(plainAgain.value.note.id, "note-1")
+  try Effect.try(() => assert.equal(plainAgain.value.note.id, "note-1"))
   const draft = try notes.create({ content: "Groceries\n- milk", forceNew: true })
-  assert.notEqual(draft.value.note.id, "note-1")
-  assert.equal(draft.snapshot.notes.length, 2)
-  assert.equal(try code(notes.update({ id: "note-1" }, { textEdit: { field: "body", oldText: "milk", newText: "oat milk" } }, 0)), "NOTES_EDIT_CONFLICT")
+  try Effect.try(() => assert.notEqual(draft.value.note.id, "note-1"))
+  try Effect.try(() => assert.equal(draft.snapshot.notes.length, 2))
+  const tried1 = try code(notes.update({ id: "note-1" }, { textEdit: { field: "body", oldText: "milk", newText: "oat milk" } }, 0))
+  try Effect.try(() => assert.equal(tried1, "NOTES_EDIT_CONFLICT"))
   const literal = try notes.update({ id: "note-1" }, { textEdit: { field: "body", oldText: "milk", newText: "oat milk" } })
-  assert.equal(literal.value.body, "\n- oat milk")
-  assert.equal(try code(notes.update({ id: "note-1" }, { textEdit: { action: "append", field: "item", text: "eggs" } })), "NOTES_EDIT_REVISION_REQUIRED")
+  try Effect.try(() => assert.equal(literal.value.body, "\n- oat milk"))
+  const tried2 = try code(notes.update({ id: "note-1" }, { textEdit: { action: "append", field: "item", text: "eggs" } }))
+  try Effect.try(() => assert.equal(tried2, "NOTES_EDIT_REVISION_REQUIRED"))
   const appended = try notes.update({ id: "note-1" }, { textEdit: { action: "append", field: "item", text: "eggs" } }, literal.snapshot.revision)
-  assert.equal(appended.value.body, "\n- oat milk\n- eggs")
-  assert.equal(try code(notes.update({ selector: "query", value: "groceries" }, { color: "green" }, appended.snapshot.revision)), "NOTES_AMBIGUOUS_NOTE")
-  assert.equal(try code(notes.update({ id: "note-1" }, { content: "Groceries" }, literal.snapshot.revision)), "NOTES_EDIT_CONFLICT")
+  try Effect.try(() => assert.equal(appended.value.body, "\n- oat milk\n- eggs"))
+  const tried3 = try code(notes.update({ selector: "query", value: "groceries" }, { color: "green" }, appended.snapshot.revision))
+  try Effect.try(() => assert.equal(tried3, "NOTES_AMBIGUOUS_NOTE"))
+  const tried4 = try code(notes.update({ id: "note-1" }, { content: "Groceries" }, literal.snapshot.revision))
+  try Effect.try(() => assert.equal(tried4, "NOTES_EDIT_CONFLICT"))
   const receipted = [try noteChangeResult("WriteCreate", "Created", first.value.note, first.snapshot.revision), try noteChangeResult("WriteCreate", "Already saved", replayed.value.note, replayed.snapshot.revision, true),
     try noteChangeResult("WriteMove", "Moved to Work:", appended.value, appended.snapshot.revision)]
-  assert.deepEqual(receipted.map((result) => [result.data?.op, result.data?.noteId, ...(result.effectReceipts ?? []).map((receipt) => [receipt.operation, receipt.outcome, receipt.resource, receipt.idempotency.replayed])]), [
+  try Effect.try(() => assert.deepEqual(receipted.map((result) => [result.data?.op, result.data?.noteId, ...(result.effectReceipts ?? []).map((receipt) => [receipt.operation, receipt.outcome, receipt.resource, receipt.idempotency.replayed])]), [
     ["create", "note-1", ["notes.note.create", "applied", { kind: "notes.note", id: "note-1", version: "1" }, false]],
     ["create", "note-1", ["notes.note.create", "noop", { kind: "notes.note", id: "note-1", version: "1" }, true]],
     ["update", "note-1", ["notes.note.update", "applied", { kind: "notes.note", id: "note-1", version: String(appended.snapshot.revision) }, false]],
-  ])
+  ]))
   const choice = try notesRefusalResult(notes, try Effect.flip(notes.update({ selector: "query", value: "groceries" }, { color: "green" }, appended.snapshot.revision)))
   const stale = try notesRefusalResult(notes, try Effect.flip(notes.update({ id: "note-1" }, { content: "Groceries" }, literal.snapshot.revision)))
   const missing = try notesRefusalResult(notes, try Effect.flip(notes.update({ id: "note-404" }, { color: "green" }, appended.snapshot.revision)))
   const size = (value: unknown) => Array.isArray(value) ? value.length : 0
-  assert.deepEqual(
+  try Effect.try(() => assert.deepEqual(
     [choice, stale, missing].map((result) => [result.data?.code, result.data?.awaitingUserInput, size(result.data?.candidates), result.transcriptVisibility, result.data?.coachingFailure]),
-    [["NOTES_AMBIGUOUS_NOTE", true, 2, undefined, undefined], ["NOTES_EDIT_CONFLICT", undefined, 0, "internal", true], ["NOTES_NOT_FOUND", undefined, 0, undefined, undefined]])
+    [["NOTES_AMBIGUOUS_NOTE", true, 2, undefined, undefined], ["NOTES_EDIT_CONFLICT", undefined, 0, "internal", true], ["NOTES_NOT_FOUND", undefined, 0, undefined, undefined]]))
 
   const plugin = notesPlugin(notes)
   const room = roomCache()
@@ -148,35 +153,45 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   const live = effect () => (try notes.snapshot()).notes.map((note) => note.id)
   const guessed = try deleting(message("delete my groceries note", undefined, turnId(1)), { noteId: draft.value.note.id })
   const guessedAgain = try deleting(message("delete my groceries note", undefined, turnId(1)), { noteId: draft.value.note.id })
-  assert.deepEqual([guessed.success, guessed.data?.code, guessed.data?.candidateIds, guessed.data?.awaitingUserInput, guessedAgain.data?.code, try live()],
-    [false, "NOTES_AMBIGUOUS_NOTE", [draft.value.note.id, "note-1"], true, "NOTES_AMBIGUOUS_NOTE", [draft.value.note.id, "note-1"]])
+  const tried5 = try live()
+  try Effect.try(() => assert.deepEqual([guessed.success, guessed.data?.code, guessed.data?.candidateIds, guessed.data?.awaitingUserInput, guessedAgain.data?.code, tried5],
+    [false, "NOTES_AMBIGUOUS_NOTE", [draft.value.note.id, "note-1"], true, "NOTES_AMBIGUOUS_NOTE", [draft.value.note.id, "note-1"]]))
   const picked = try deleting(message("the one with just milk", undefined, turnId(2)), { noteId: draft.value.note.id })
-  assert.deepEqual([picked.success, picked.data?.noteId, try live()], [true, draft.value.note.id, ["note-1"]])
+  const tried6 = try live()
+  try Effect.try(() => assert.deepEqual([picked.success, picked.data?.noteId, tried6], [true, draft.value.note.id, ["note-1"]]))
   const closest = try deleting(message("get rid of the grocery note"), { content: "oat milk" })
-  assert.deepEqual([closest.success, closest.data?.code, closest.data?.candidateIds, closest.text?.includes('"Groceries"')], [false, "NOTES_DELETE_NAME_MISMATCH", ["note-1"], true])
+  try Effect.try(() => assert.deepEqual([closest.success, closest.data?.code, closest.data?.candidateIds, closest.text?.includes('"Groceries"')], [false, "NOTES_DELETE_NAME_MISMATCH", ["note-1"], true]))
   const trip = try notes.create({ content: "Trip\npack the tent" })
   const byTitle = try deleting(message("get rid of my camping note"), { content: "trip" })
-  assert.deepEqual([byTitle.success, byTitle.data?.noteId], [true, trip.value.note.id])
-  assert.deepEqual((try notes.snapshot()).trash?.map((entry) => entry.note.id), [draft.value.note.id, trip.value.note.id])
+  try Effect.try(() => assert.deepEqual([byTitle.success, byTitle.data?.noteId], [true, trip.value.note.id]))
+  const tried7 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual((tried7).trash?.map((entry) => entry.note.id), [draft.value.note.id, trip.value.note.id]))
   const errands = (try notes.create({ content: "Errands\nbank" })).value.note.id
   try notes.create({ content: "Errands\npost office" })
   const byModel = { ownerChose: [] }
-  assert.equal(try code(notes.delete({ selector: "query", value: "errands" }, byModel)), "NOTES_AMBIGUOUS_NOTE")
-  assert.equal(try code(notes.delete({ id: errands }, byModel)), "NOTES_AMBIGUOUS_NOTE")
-  assert.equal((try notes.delete({ id: errands })).value.id, errands)
+  const tried8 = try code(notes.delete({ selector: "query", value: "errands" }, byModel))
+  try Effect.try(() => assert.equal(tried8, "NOTES_AMBIGUOUS_NOTE"))
+  const tried9 = try code(notes.delete({ id: errands }, byModel))
+  try Effect.try(() => assert.equal(tried9, "NOTES_AMBIGUOUS_NOTE"))
+  const tried10 = try notes.delete({ id: errands })
+  try Effect.try(() => assert.equal((tried10).value.id, errands))
   const milk = [try notes.create({ content: "Milk\nbuy two", forceNew: true }), try notes.create({ content: "Milk\nbuy two", forceNew: true })].map((made) => made.value.note.id)
-  assert.equal((try notes.update({ id: milk[0] ?? "" }, { textEdit: { field: "body", oldText: "two", newText: "two" } }, undefined, byModel)).value.id, milk[0])
-  assert.isTrue(milk.includes((try notes.delete({ selector: "query", value: "milk" }, byModel)).value.id))
+  const tried11 = try notes.update({ id: milk[0] ?? "" }, { textEdit: { field: "body", oldText: "two", newText: "two" } }, undefined, byModel)
+  try Effect.try(() => assert.equal((tried11).value.id, milk[0]))
+  const tried12 = try notes.delete({ selector: "query", value: "milk" }, byModel)
+  try Effect.try(() => assert.isTrue(milk.includes((tried12).value.id)))
   const afterMilk = try notes.snapshot()
-  assert.deepEqual([afterMilk.notes.filter((note) => milk.includes(note.id)).length, afterMilk.trash?.filter((entry) => milk.includes(entry.note.id)).length], [0, 2])
+  try Effect.try(() => assert.deepEqual([afterMilk.notes.filter((note) => milk.includes(note.id)).length, afterMilk.trash?.filter((entry) => milk.includes(entry.note.id)).length], [0, 2]))
   const chores = [try notes.create({ content: "Chores\nsweep", forceNew: true }), try notes.create({ content: "Chores\nsweep", forceNew: true })].map((made) => made.value.note.id)
   const mopped = try notes.update({ selector: "title", value: "chores" }, { textEdit: { field: "body", oldText: "sweep", newText: "mop" } })
-  assert.isTrue(chores.includes(mopped.value.id))
-  assert.deepEqual(mopped.snapshot.notes.filter((note) => note.title === "Chores").map((note) => [note.id, note.body]), [[mopped.value.id, "\nmop"]])
+  try Effect.try(() => assert.isTrue(chores.includes(mopped.value.id)))
+  try Effect.try(() => assert.deepEqual(mopped.snapshot.notes.filter((note) => note.title === "Chores").map((note) => [note.id, note.body]), [[mopped.value.id, "\nmop"]]))
   const lists = [try notes.create({ content: "Lists\none" }), try notes.create({ content: "Lists\ntwo" })].map((made) => made.value.note.id)
   const renumber = { textEdit: { field: "body", oldText: "one", newText: "1" } }
-  assert.equal(try code(notes.update({ selector: "query", value: "lists" }, renumber)), "NOTES_AMBIGUOUS_NOTE")
-  assert.equal((try notes.update({ id: lists[0] ?? "" }, renumber)).value.body, "\n1")
+  const tried13 = try code(notes.update({ selector: "query", value: "lists" }, renumber))
+  try Effect.try(() => assert.equal(tried13, "NOTES_AMBIGUOUS_NOTE"))
+  const tried14 = try notes.update({ id: lists[0] ?? "" }, renumber)
+  try Effect.try(() => assert.equal((tried14).value.body, "\n1"))
   const updating = action(plugin, "NOTES_UPDATE", room)
   const reading = action(plugin, "NOTES_LIST", room)
   const second = { noteId: lists[1] ?? "", textEdit: { field: "body", oldText: "two", newText: "2" } }
@@ -190,18 +205,22 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   try Effect.sync(() => room.age(11 * 60_000))
   const expired = try updating(message("the first one", undefined, turnId(6)), firstList)
   const unique = try updating(message("add oat to my groceries note", undefined, turnId(7)), { noteId: "note-1", textEdit: { field: "body", oldText: "eggs", newText: "oat eggs" } })
-  assert.deepEqual([read.success, unasked.data?.code, unasked.data?.candidateIds, chosen.success, try bodyOf(lists[1] ?? "")(), later.data?.code, expired.data?.code, try bodyOf(lists[0] ?? "")(), unique.success],
-    [true, "NOTES_AMBIGUOUS_NOTE", [...lists].reverse(), true, "\n2", "NOTES_AMBIGUOUS_NOTE", "NOTES_AMBIGUOUS_NOTE", "\n1", true])
+  const tried15 = try bodyOf(lists[1] ?? "")()
+  const tried16 = try bodyOf(lists[0] ?? "")()
+  try Effect.try(() => assert.deepEqual([read.success, unasked.data?.code, unasked.data?.candidateIds, chosen.success, tried15, later.data?.code, expired.data?.code, tried16, unique.success],
+    [true, "NOTES_AMBIGUOUS_NOTE", [...lists].reverse(), true, "\n2", "NOTES_AMBIGUOUS_NOTE", "NOTES_AMBIGUOUS_NOTE", "\n1", true]))
 
   const folders = readNoteFolders({ notesFolders: [{ id: "folder-home", name: "Home  stuff" }, { id: "folder-work", name: "Work" }] })
   const home = findNoteFolder(folders ?? [], "home stuff")
-  assert.deepEqual(home, { id: "folder-home", name: "Home stuff" })
+  try Effect.try(() => assert.deepEqual(home, { id: "folder-home", name: "Home stuff" }))
   try notes.move({ id: "note-1" }, home?.id ?? null)
-  assert.equal((try notes.snapshot()).notes.find((note) => note.id === "note-1")?.format?.data.folderId, "folder-home")
+  const tried17 = try notes.snapshot()
+  try Effect.try(() => assert.equal((tried17).notes.find((note) => note.id === "note-1")?.format?.data.folderId, "folder-home"))
   const packing = [try notes.create({ content: "Packing\n- tent", forceNew: true }), try notes.create({ content: "Packing\n- tent", forceNew: true })].map((made) => made.value.note.id)
   try notes.move({ selector: "query", value: "packing" }, findNoteFolder(folders ?? [], "work")?.id ?? null)
-  assert.deepEqual((try notes.snapshot()).notes.filter((note) => packing.includes(note.id)).map((note) => note.format?.data.folderId), ["folder-work", "folder-work"])
-  assert.isUndefined(readNoteFolders({ notesFolders: [{ id: "a", name: "Work" }, { id: "b", name: "work" }] }))
+  const tried18 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual((tried18).notes.filter((note) => packing.includes(note.id)).map((note) => note.format?.data.folderId), ["folder-work", "folder-work"]))
+  try Effect.try(() => assert.isUndefined(readNoteFolders({ notesFolders: [{ id: "a", name: "Work" }, { id: "b", name: "work" }] })))
 
   const listed = try action(plugin, "NOTES_LIST")(message("latest note"), { latestBy: "createdAt" })
   const none = try action(notesPlugin(notesOver(fixture())), "NOTES_LIST")(message("list my notes"), {})
@@ -213,28 +232,31 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   const packingSinceYesterday = try action(notesPlugin(datedNotes), "NOTES_LIST")(message("find notes about packing from today"), {
     content: "packing", dateRange: { field: "createdAt", start: new Date(dated.clock.ms).toISOString() },
   })
-  assert.deepEqual((packingSinceYesterday.data?.notes as readonly { id: string }[]).map(({ id }) => id), [recentPacking.id])
-  assert.isTrue((plugin.actions ?? []).every((candidate) => satisfiesContextGate(["general"], { contexts: candidate.contexts }, ["OWNER"])))
+  try Effect.try(() => assert.deepEqual((packingSinceYesterday.data?.notes as readonly { id: string }[]).map(({ id }) => id), [recentPacking.id]))
+  try Effect.try(() => assert.isTrue((plugin.actions ?? []).every((candidate) => satisfiesContextGate(["general"], { contexts: candidate.contexts }, ["OWNER"]))))
   const farEast = { voiceUi: { uiTimeZone: "Pacific/Kiritimati" } }
   const zoned = [try action(plugin, "NOTES_GET")(message("when did I write note-1", farEast), { noteId: "note-1" }), try action(plugin, "NOTES_GET")(message("when did I write note-1"), { noteId: "note-1" }),
     try action(plugin, "NOTES_GET")(message("when did I write note-1", { voiceUi: { uiTimeZone: "Nowhere/Land" } }), { noteId: "note-1" })]
   const shownTimes = zoned.map((read) => read.data?.noteTimestampDisplay as { readonly timeZone: string; readonly createdAt: string } | undefined)
-  assert.deepEqual(shownTimes.map((times) => [times?.timeZone, times?.createdAt.startsWith("Nov 21, 2026")]), [["Pacific/Kiritimati", true], [undefined, undefined], [undefined, undefined]])
-  assert.deepEqual([listed.success, listed.data?.actionName, listed.data?.op, listed.effectReceipts, listed.emptyTrackedState, { ...none.emptyTrackedState, observedAt: "" }],
-    [true, "NOTES_LIST", "list", undefined, undefined, { resource: "notes", scope: "entire_current_inventory", count: 0, revision: 0, observedAt: "" }])
-  assert.deepEqual((plugin.providers ?? []).map((provider) => provider.name), ["SAVED_NOTES"])
+  try Effect.try(() => assert.deepEqual(shownTimes.map((times) => [times?.timeZone, times?.createdAt.startsWith("Nov 21, 2026")]), [["Pacific/Kiritimati", true], [undefined, undefined], [undefined, undefined]]))
+  try Effect.try(() => assert.deepEqual([listed.success, listed.data?.actionName, listed.data?.op, listed.effectReceipts, listed.emptyTrackedState, { ...none.emptyTrackedState, observedAt: "" }],
+    [true, "NOTES_LIST", "list", undefined, undefined, { resource: "notes", scope: "entire_current_inventory", count: 0, revision: 0, observedAt: "" }]))
+  try Effect.try(() => assert.deepEqual((plugin.providers ?? []).map((provider) => provider.name), ["SAVED_NOTES"]))
   const saved = (plugin.providers ?? []).find((provider) => provider.name === "SAVED_NOTES")
   const savedText = (try promise(() => saved!.get(undefined as never, message("what is in my trip note"), undefined as never))).text ?? ""
-  assert.include(savedText, "If no row has the note title the owner asked for, read by that title with NOTES_GET instead of citing another note.")
+  try Effect.try(() => assert.include(savedText, "If no row has the note title the owner asked for, read by that title with NOTES_GET instead of citing another note."))
   const groceries = (try notes.snapshot()).notes.find((note) => note.id === "note-1")!
   const reference = notes.sourceReference(groceries)
   try notes.assertSourceReference(reference)
-  assert.equal(try code(notes.assertSourceReference({ ...reference, agentId: "another-agent" })), "CALENDAR_NOTE_SOURCE_CONFLICT")
+  const tried19 = try code(notes.assertSourceReference({ ...reference, agentId: "another-agent" }))
+  try Effect.try(() => assert.equal(tried19, "CALENDAR_NOTE_SOURCE_CONFLICT"))
   try notes.update({ id: "note-1" }, { textEdit: { field: "title", oldText: "Groceries", newText: "Shopping" } })
-  assert.equal(try code(notes.assertSourceReference(reference)), "CALENDAR_NOTE_SOURCE_CONFLICT")
-  assert.deepEqual(f.published, ["note:created", "note:created", "note:updated", "note:updated", "note:deleted", "note:created", "note:deleted", "note:created", "note:created", "note:deleted", "note:created", "note:created", "note:updated", "note:deleted", "note:created", "note:created", "note:updated", "note:created", "note:created", "note:updated", "note:updated", "note:updated", "note:moved", "note:created", "note:created", "note:moved", "note:updated"])
+  const tried20 = try code(notes.assertSourceReference(reference))
+  try Effect.try(() => assert.equal(tried20, "CALENDAR_NOTE_SOURCE_CONFLICT"))
+  try Effect.try(() => assert.deepEqual(f.published, ["note:created", "note:created", "note:updated", "note:updated", "note:deleted", "note:created", "note:deleted", "note:created", "note:created", "note:deleted", "note:created", "note:created", "note:updated", "note:deleted", "note:created", "note:created", "note:updated", "note:created", "note:created", "note:updated", "note:updated", "note:updated", "note:moved", "note:created", "note:created", "note:moved", "note:updated"]))
   const asked = try action(plugin, "NOTES_CREATE")(message("add a note: call the plumber Tuesday"), { content: "Call the plumber Tuesday" })
-  assert.deepEqual([asked.success, asked.data?.op, (try notes.snapshot()).notes.some((note) => note.title === "Call the plumber Tuesday")], [true, "create", true])
+  const tried21 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual([asked.success, asked.data?.op, (tried21).notes.some((note) => note.title === "Call the plumber Tuesday")], [true, "create", true]))
   const creating = action(plugin, "NOTES_CREATE")
   const trek = try creating(message("start a trek checklist: tent, stove"), { content: "Trek", checklist: ["tent", "stove"] })
   const trekAgain = try creating(message("make me a new trek checklist with tent and stove"), { content: "Trek", checklist: ["tent", "stove"] })
@@ -251,12 +273,12 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
     try creating(message("make a checklist with tent and a blank line"), { content: "Blank", checklist: ["tent", " "] }),
     try creating(message("make a trek checklist with tent and a note to bring snacks"), { content: "Trek\nbring snacks", checklist: ["tent"] }),
     try creating(message("make a long checklist"), { content: "Long", checklist: [...fullItems, "one more"] }),
-    try creating(message("make a checklist with one very long item"), { content: "Long", checklist: ["x".repeat(noteLimits.checklistItem + 1)] }),
+    try creating(message("make a checklist with one very long item"), { content: "Long", checklist: [(try orDie(Effect.try(() => "x".repeat(noteLimits.checklistItem + 1))))] }),
   ]
   const trekList = { kind: "list", data: { items: [{ t: "tent", done: false }, { t: "stove", done: false }] } }
   const afterRefused = try notes.snapshot()
   const packed = afterRefused.notes.find((note) => note.id === full.data?.noteId)
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     [trek.success, trek.data?.op, trekAgain.success, trekAgain.data?.op, trekAgain.data?.noteId === trek.data?.noteId],
     afterRefused.notes.filter((note) => note.title === "Trek").map((note) => [note.body, note.format]),
     [full.success, packed?.title, packed?.format?.kind === "list" && Array.isArray(packed.format.data.items) ? packed.format.data.items.length : 0],
@@ -273,16 +295,16 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
       { code: "NOTES_CHECKLIST_UNTITLED", readOnlyOperation: true, awaitingUserInput: true, requiresInput: true }]),
     true,
     false,
-  ])
+  ]))
   const described = (name: string) => (plugin.actions ?? []).find((candidate) => candidate.name === name)
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     described("NOTES_CREATE")?.description.includes("A new checklist the owner asks for is a creation, never items added to a checklist already saved: put the title the owner gave it alone in content and the owner's items, in their order, in checklist"),
     described("NOTES_CREATE")?.description.includes(`at most ${noteLimits.checklistItems} items of at most ${noteLimits.checklistItem} characters each.`) && described("NOTES_CREATE")?.description.includes("When the owner gave the checklist no title, ask what to call it instead of creating it."),
     described("NOTES_CREATE")?.description.includes("Adding an item to a named list that has no note yet (e.g. add milk to my shopping list) creates that list as a checklist: its name alone in content, the item in checklist."),
     described("NOTES_CREATE")?.parameters?.some((parameter) => parameter.name === "checklist" && parameter.schema.items?.maxLength === noteLimits.checklistItem),
     described("NOTES_UPDATE")?.description.includes("adds one list item in the note's own form, to a note the owner named, never as a new checklist the owner asked for (that is NOTES_CREATE with checklist)"),
     described("NOTES_GET")?.description.includes("A title no saved note has reads nothing and never cites another note in its place: when one saved note's title holds those words, it names that note's noteId, which you read to answer about, show or open the note when it is plainly the note meant; before changing or deleting it, or when it may not be the one, ask the owner which note they mean."),
-  ], [true, true, true, true, true, true])
+  ], [true, true, true, true, true, true]))
   const getting = action(plugin, "NOTES_GET")
   const weekend = try notes.create({ content: "Weekend\nbring the gear bag" })
   const absentTitle = try getting(message("what's in my gear note"), { title: "gear" })
@@ -300,7 +322,7 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   const trekIds = [trek.data?.noteId, trekAgain.data?.noteId]
   const offered: unknown = sharedTitle.data?.candidateIds
   const shown: unknown = sharedTitle.data?.candidates
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     [absentTitle.success, absentTitle.data?.code, absentTitle.data?.awaitingUserInput, absentTitle.data?.requiresInput, absentTitle.data?.candidateIds, absentTitle.data?.candidates, absentTitle.text?.includes("bring the gear bag")],
     [weekendRead.success, weekendRead.data?.noteId],
     [sharedTitle.success, sharedTitle.data?.code, sharedTitle.data?.awaitingUserInput, sharedTitle.data?.requiresInput, sharedTitle.data?.note, sharedTitle.data?.noteId],
@@ -320,12 +342,14 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
     [true, plan.value.note.id],
     [true, "NOTES_TITLE_NOT_FOUND", true, [plan.value.note.id, shopping.value.note.id].sort()],
     [true, true, false, false],
-  ])
+  ]))
 
   const camp = try notes.create({ content: "Camp", format: { kind: "list", data: { items: [{ t: "tent", done: false }] } } })
-  const oversized = { field: "checklist", index: 0, expectedText: "tent", text: "x".repeat(262_145) } as const
-  assert.equal(try code(notes.update({ id: camp.value.note.id }, { authoredEdit: oversized }, camp.snapshot.revision)), "NOTES_VALIDATION_FAILED")
-  assert.equal((try notes.snapshot()).revision, camp.snapshot.revision)
+  const oversized = { field: "checklist", index: 0, expectedText: "tent", text: (try orDie(Effect.try(() => "x".repeat(262_145)))) } as const
+  const tried22 = try code(notes.update({ id: camp.value.note.id }, { authoredEdit: oversized }, camp.snapshot.revision))
+  try Effect.try(() => assert.equal(tried22, "NOTES_VALIDATION_FAILED"))
+  const tried23 = try notes.snapshot()
+  try Effect.try(() => assert.equal((tried23).revision, camp.snapshot.revision))
 
   const shoppingList = try notes.create({ content: "Shopping List", format: { kind: "list", data: { items: [{ t: "eggs", done: false }, { t: "milk", done: false }, { t: "bread", done: true }] } } })
   const listId = shoppingList.value.note.id
@@ -337,21 +361,22 @@ it.effect(`Keep notes as one collection edited only on the owner's words (spec/n
   const listAfter = (try notes.snapshot()).notes.find((note) => note.id === listId)
   const plainList = try notes.create({ content: "Groceries\neggs\nmilk\nbread" })
   const plainRemoved = try notes.update({ id: plainList.value.note.id }, { textEdit: { field: "body", oldText: "milk\n", newText: "" } })
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     removed.value.format?.data.items, removed.value.title, changedItem, outside, firstOff.value.format?.data.items, lastOff.value.format?.data.items, listAfter?.title, listAfter?.format?.kind,
     plainRemoved.value.title, plainRemoved.value.body,
   ], [
     [{ t: "eggs", done: false }, { t: "bread", done: true }], "Shopping List", "NOTES_EDIT_CONFLICT", "NOTES_EDIT_CONFLICT", [{ t: "bread", done: true }], [], "Shopping List", "list",
     "Groceries", "\neggs\nbread",
-  ])
+  ]))
 
   const lone = try notes.create({ content: "Trip \uD83C\nTent \uDC00 poles 🏕" })
   const retitled = try notes.update({ id: lone.value.note.id }, { title: "Camp \uDFD5 trip" }, lone.snapshot.revision)
   const literalLone = try notes.update({ id: lone.value.note.id }, { textEdit: { field: "body", oldText: "poles", newText: "pegs \uD800" } })
   const titled = try notes.create({ title: "Hike \uDC00", body: "boots" })
-  assert.deepEqual(
-    [lone.value.note.title, lone.value.note.body, retitled.value.title, literalLone.value.body, titled.value.note.title, (try notes.create({ title: "Hike \uDC00", body: "boots" })).value.note.id],
-    ["Trip �", "\nTent � poles 🏕", "Camp � trip", "\nTent � pegs � 🏕", "Hike �", titled.value.note.id])
+  const tried24 = try notes.create({ title: "Hike \uDC00", body: "boots" })
+  try Effect.try(() => assert.deepEqual(
+    [lone.value.note.title, lone.value.note.body, retitled.value.title, literalLone.value.body, titled.value.note.title, (tried24).value.note.id],
+    ["Trip �", "\nTent � poles 🏕", "Camp � trip", "\nTent � pegs � 🏕", "Hike �", titled.value.note.id]))
 })
 
 it.effect('Search notes by their written text (spec/notes/records.md, "A read by a title no saved note has reads nothing and offers the one note whose title holds it")', effect () => {
@@ -375,7 +400,7 @@ it.effect('The edit forms the Notes actions describe pass their own parameter sc
     const target = action === "NOTES_UPDATE" ? { noteId: "note-1", expectedRevision: 1 } : {}
     return validateToolArgs(found, { ...target, [name]: value }).errors
   }
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     errorsOf("NOTES_UPDATE", "textEdit", { action: "append", field: "item", text: "milk" }),
     errorsOf("NOTES_UPDATE", "textEdit", { field: "body", oldText: "milk\n", newText: "" }),
     errorsOf("NOTES_UPDATE", "authoredEdit", { field: "checklist", action: "append", text: "milk" }),
@@ -385,7 +410,7 @@ it.effect('The edit forms the Notes actions describe pass their own parameter sc
     errorsOf("NOTES_UPDATE", "authoredEdit", JSON.stringify({ field: "checklist", action: "remove", index: 2, expectedText: "milk" })),
     errorsOf("NOTES_UPDATE", "authoredEdit", { field: "checklist", action: "erase", index: 0, expectedText: "eggs" }).length > 0,
     errorsOf("NOTES_UPDATE", "authoredEdit", { field: "checklist", action: "remove", index: 0, expectedText: "eggs", extra: true }).length > 0,
-  ], [[], [], [], [], [], [], [], true, true])
+  ], [[], [], [], [], [], [], [], true, true]))
 })
 
 it.effect('Restore a deleted note exactly, at the revision the owner saw (spec/notes/trash.md, "Story: Recover a deleted note")', effect () => {
@@ -394,16 +419,21 @@ it.effect('Restore a deleted note exactly, at the revision the owner saw (spec/n
   const made = try notes.create({ content: "Passport\nrenew in March", color: "rose" })
   const deleted = try notes.delete({ id: made.value.note.id })
   const entry = deleted.snapshot.trash?.[0]
-  assert.isDefined(entry)
-  assert.equal(try code(notes.restore({ id: made.value.note.id, expectedRevision: made.snapshot.revision })), "NOTES_EDIT_CONFLICT")
-  assert.equal(try code(notes.restore({ id: made.value.note.id, expectedRevision: deleted.snapshot.revision, deletedAt: "2020-01-01T00:00:00.000Z" })), "NOTES_NOT_FOUND")
+  try Effect.try(() => assert.isDefined(entry))
+  const tried25 = try code(notes.restore({ id: made.value.note.id, expectedRevision: made.snapshot.revision }))
+  try Effect.try(() => assert.equal(tried25, "NOTES_EDIT_CONFLICT"))
+  const tried26 = try code(notes.restore({ id: made.value.note.id, expectedRevision: deleted.snapshot.revision, deletedAt: "2020-01-01T00:00:00.000Z" }))
+  try Effect.try(() => assert.equal(tried26, "NOTES_NOT_FOUND"))
   const restored = try notes.restore({ id: made.value.note.id, expectedRevision: deleted.snapshot.revision, deletedAt: entry!.deletedAt })
-  assert.deepEqual(restored.value, made.value.note)
-  assert.deepEqual([restored.snapshot.notes, restored.snapshot.trash], [[made.value.note], []])
-  assert.equal(try code(notes.restore({ id: made.value.note.id, expectedRevision: restored.snapshot.revision })), "NOTES_NOT_FOUND")
-  assert.equal(try code(notes.eraseTrash({ scope: "all", expectedRevision: restored.snapshot.revision })), "NOTES_TRASH_RETENTION_DISABLED")
+  try Effect.try(() => assert.deepEqual(restored.value, made.value.note))
+  try Effect.try(() => assert.deepEqual([restored.snapshot.notes, restored.snapshot.trash], [[made.value.note], []]))
+  const tried27 = try code(notes.restore({ id: made.value.note.id, expectedRevision: restored.snapshot.revision }))
+  try Effect.try(() => assert.equal(tried27, "NOTES_NOT_FOUND"))
+  const tried28 = try code(notes.eraseTrash({ scope: "all", expectedRevision: restored.snapshot.revision }))
+  try Effect.try(() => assert.equal(tried28, "NOTES_TRASH_RETENTION_DISABLED"))
   f.kept.value = { ...(f.kept.value as object), schemaVersion: 3 }
-  assert.equal(try code(notes.snapshot()), "NOTES_STORE_UNAVAILABLE")
+  const tried29 = try code(notes.snapshot())
+  try Effect.try(() => assert.equal(tried29, "NOTES_STORE_UNAVAILABLE"))
 })
 
 it.effect('Import the earlier notes once, exactly, and never over the collection (spec/notes/records.md, "Story: Keep the notes I saved before this version"; spec/notes/records.md, "The earlier document is imported once, exactly, and never over the collection")', effect () => {
@@ -414,42 +444,49 @@ it.effect('Import the earlier notes once, exactly, and never over the collection
     trash: [{ note: gone, deletedAt: "2026-10-03T08:00:00.000Z" }], noteRevisions: { "trip-plan": 7 }, noteCreations: { "workflow-step": "trip-plan" },
   }
   const f = fixture()
-  f.prior.raw = JSON.stringify(earlier)
+  f.prior.raw = (try orDie(Effect.try(() => JSON.stringify(earlier))))
   const notes = notesOver(f, { prior: true })
   f.kept.loseNext = true
-  assert.equal(try code(notes.snapshot()), "NOTES_COMMIT_UNCONFIRMED")
-  assert.isUndefined(f.kept.value)
+  const tried30 = try code(notes.snapshot())
+  try Effect.try(() => assert.equal(tried30, "NOTES_COMMIT_UNCONFIRMED"))
+  try Effect.try(() => assert.isUndefined(f.kept.value))
   const imported = try notes.snapshot()
-  assert.deepEqual(imported, { notes: [saved], revision: 8, trash: [{ note: gone, deletedAt: "2026-10-03T08:00:00.000Z" }] })
+  try Effect.try(() => assert.deepEqual(imported, { notes: [saved], revision: 8, trash: [{ note: gone, deletedAt: "2026-10-03T08:00:00.000Z" }] }))
   const persisted = try promise(() => f.storage.get())
   const receipt = typeof persisted === "object" && persisted !== null && "imported" in persisted ? persisted.imported : undefined
-  assert.deepEqual(receipt, {
+  try Effect.try(() => assert.deepEqual(receipt, {
     source: "notes-state", schemaVersion: 3, sourceRevision: 7, sourceDigest: "a".repeat(64), notes: 1, trash: 1, importedAt: "2026-11-20T10:00:00.000Z",
-  })
+  }))
   const replay = try notes.create({ content: "Trip\npack the tent", creationId: "workflow-step" })
-  assert.deepEqual([replay.value.replayed, replay.value.note.id], [true, "trip-plan"])
+  try Effect.try(() => assert.deepEqual([replay.value.replayed, replay.value.note.id], [true, "trip-plan"]))
   try notes.create({ content: "New since the update" })
-  f.prior.raw = JSON.stringify({ ...earlier, notes: [] })
-  assert.deepEqual((try notes.snapshot()).notes.map((note) => note.id), ["note-2", "trip-plan"])
-  assert.equal(f.prior.reads, 2)
+  f.prior.raw = (try orDie(Effect.try(() => JSON.stringify({ ...earlier, notes: [] }))))
+  const tried31 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual((tried31).notes.map((note) => note.id), ["note-2", "trip-plan"]))
+  try Effect.try(() => assert.equal(f.prior.reads, 2))
 
   const legacy = fixture()
-  legacy.prior.raw = JSON.stringify({ schemaVersion: 1, revision: 0, persistedAt: "2026-01-01T00:00:00.000Z", notes: [{ ...saved, body: "pack the tent" }] })
-  assert.equal((try notesOver(legacy, { prior: true }).snapshot()).notes[0]?.body, "\npack the tent")
+  legacy.prior.raw = (try orDie(Effect.try(() => JSON.stringify({ schemaVersion: 1, revision: 0, persistedAt: "2026-01-01T00:00:00.000Z", notes: [{ ...saved, body: "pack the tent" }] }))))
+  const tried32 = try notesOver(legacy, { prior: true }).snapshot()
+  try Effect.try(() => assert.equal((tried32).notes[0]?.body, "\npack the tent"))
   const broken = fixture()
-  broken.prior.raw = JSON.stringify({ ...earlier, notes: [saved, saved] })
-  assert.equal(try code(notesOver(broken, { prior: true }).snapshot()), "NOTES_STORE_UNAVAILABLE")
-  broken.prior.raw = JSON.stringify({
+  broken.prior.raw = (try orDie(Effect.try(() => JSON.stringify({ ...earlier, notes: [saved, saved] }))))
+  const tried33 = try code(notesOver(broken, { prior: true }).snapshot())
+  try Effect.try(() => assert.equal(tried33, "NOTES_STORE_UNAVAILABLE"))
+  broken.prior.raw = (try orDie(Effect.try(() => JSON.stringify({
     ...earlier,
     notes: [{ ...saved, format: { kind: "voice", data: { audioId: "audio-retained", durationMs: 1000 } } }],
     trashRecordingCleanup: [{ operationId: turnId(1), noteId: "erased-voice", audioId: "audio-retained", deletedAt: earlier.persistedAt }],
-  })
-  assert.equal(try code(notesOver(broken, { prior: true }).snapshot()), "NOTES_STORE_UNAVAILABLE")
+  }))))
+  const tried34 = try code(notesOver(broken, { prior: true }).snapshot())
+  try Effect.try(() => assert.equal(tried34, "NOTES_STORE_UNAVAILABLE"))
   broken.prior.raw = "{"
-  assert.equal(try code(notesOver(broken, { prior: true }).snapshot()), "NOTES_STORE_UNAVAILABLE")
-  assert.isUndefined(broken.kept.value)
+  const tried35 = try code(notesOver(broken, { prior: true }).snapshot())
+  try Effect.try(() => assert.equal(tried35, "NOTES_STORE_UNAVAILABLE"))
+  try Effect.try(() => assert.isUndefined(broken.kept.value))
   const absent = fixture()
-  assert.deepEqual(try notesOver(absent, { prior: true }).snapshot(), { notes: [], revision: 0, trash: [] })
+  const tried36 = try notesOver(absent, { prior: true }).snapshot()
+  try Effect.try(() => assert.deepEqual(tried36, { notes: [], revision: 0, trash: [] }))
 })
 
 it.effect(`Erase only a reviewed, unshared deletion, sweep after three days and retire a recording only on the device's literal proof (spec/notes/trash.md, "Story: Let deleted notes expire after three days when I choose that"; spec/notes/trash.md, "Story: Erase or recover only the recording of my reviewed note"; spec/notes/trash.md, "The proof of erase comes from the service's own verifier, else the host's verifier found when the cleanup is acknowledged, and only a literal true is proof"; spec/notes/trash.md, "A pending cleanup reserves the note and recording until its exact receipt is acknowledged")`, effect () => {
@@ -470,24 +507,32 @@ it.effect(`Erase only a reviewed, unshared deletion, sweep after three days and 
   const memoRow = rows.find((row) => row.note.id === memo.value.note.id)!
   const sharedRow = rows.find((row) => row.note.id === shared.value.note.id)!
   const unclearRow = rows.find((row) => row.note.id === unclear.value.note.id)!
-  assert.equal(try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision - 1, id: memoRow.note.id, deletedAt: memoRow.deletedAt })), "NOTES_EDIT_CONFLICT")
-  assert.equal(try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: sharedRow.note.id, deletedAt: sharedRow.deletedAt })), "NOTES_TRASH_RECORDING_UNAVAILABLE")
-  assert.equal(try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: unclearRow.note.id, deletedAt: unclearRow.deletedAt })), "NOTES_TRASH_RECORDING_UNAVAILABLE")
+  const tried37 = try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision - 1, id: memoRow.note.id, deletedAt: memoRow.deletedAt }))
+  try Effect.try(() => assert.equal(tried37, "NOTES_EDIT_CONFLICT"))
+  const tried38 = try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: sharedRow.note.id, deletedAt: sharedRow.deletedAt }))
+  try Effect.try(() => assert.equal(tried38, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
+  const tried39 = try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: unclearRow.note.id, deletedAt: unclearRow.deletedAt }))
+  try Effect.try(() => assert.equal(tried39, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
 
   f.kept.loseNext = true
-  assert.equal(try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: memoRow.note.id, deletedAt: memoRow.deletedAt })), "NOTES_COMMIT_UNCONFIRMED")
+  const tried40 = try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: memoRow.note.id, deletedAt: memoRow.deletedAt }))
+  try Effect.try(() => assert.equal(tried40, "NOTES_COMMIT_UNCONFIRMED"))
   f.kept.refuseNext = true
-  assert.equal(try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: memoRow.note.id, deletedAt: memoRow.deletedAt })), "NOTES_COMMIT_UNCONFIRMED")
+  const tried41 = try code(notes.eraseTrash({ scope: "entry", expectedRevision: trashed.snapshot.revision, id: memoRow.note.id, deletedAt: memoRow.deletedAt }))
+  try Effect.try(() => assert.equal(tried41, "NOTES_COMMIT_UNCONFIRMED"))
   const pending = try notes.readTrashRecordingCleanup()
-  assert.deepEqual(pending.map((row) => [row.noteId, row.audioId]), [[memo.value.note.id, "audio-memo"]])
+  try Effect.try(() => assert.deepEqual(pending.map((row) => [row.noteId, row.audioId]), [[memo.value.note.id, "audio-memo"]]))
   const receipt = pending[0]!
   const beforeReuse = try notes.snapshot()
   const alias = { ...unclearFormat, data: { ...unclearFormat.data, audioId: receipt.audioId } }
-  assert.deepEqual([
-    try code(notes.create({ content: "Reuse recording", format: flatMemo })),
-    try code(notes.update({ id: live.value.note.id }, { format: alias }, beforeReuse.revision)),
-  ], ["NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE"])
-  assert.deepEqual(try notes.snapshot(), beforeReuse)
+  const tried42 = try code(notes.create({ content: "Reuse recording", format: flatMemo }))
+  const tried43 = try code(notes.update({ id: live.value.note.id }, { format: alias }, beforeReuse.revision))
+  try Effect.try(() => assert.deepEqual([
+    tried42,
+    tried43,
+  ], ["NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE"]))
+  const tried44 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual(tried44, beforeReuse))
 
   const kept = try Schema.decodeUnknownEffect(StoredDocument)(try promise(() => f.storage.get()))
   const earlier = fixture()
@@ -495,65 +540,84 @@ it.effect(`Erase only a reviewed, unshared deletion, sweep after three days and 
   earlier.kept.value = { ...kept, trash: [...kept.trash, { note: copy, deletedAt: receipt.deletedAt }] }
   const recovery = notesOver(earlier, { threeDayTrash: true, verify: async () => true })
   const retained = try recovery.snapshot()
-  assert.equal(retained.trash?.at(-1)?.note.id, copy.id)
-  assert.deepEqual([
-    try code(recovery.restore({ id: copy.id, expectedRevision: retained.revision, deletedAt: receipt.deletedAt })),
-    try code(recovery.canVerifyRecordingCleanup(receipt)),
-    try code(recovery.acknowledgeTrashRecordingCleanup(receipt)),
-  ], ["NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE"])
-  assert.deepEqual(try recovery.readTrashRecordingCleanup(), [receipt])
+  try Effect.try(() => assert.equal(retained.trash?.at(-1)?.note.id, copy.id))
+  const tried45 = try code(recovery.restore({ id: copy.id, expectedRevision: retained.revision, deletedAt: receipt.deletedAt }))
+  const tried46 = try code(recovery.canVerifyRecordingCleanup(receipt))
+  const tried47 = try code(recovery.acknowledgeTrashRecordingCleanup(receipt))
+  try Effect.try(() => assert.deepEqual([
+    tried45,
+    tried46,
+    tried47,
+  ], ["NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE", "NOTES_TRASH_RECORDING_UNAVAILABLE"]))
+  const tried48 = try recovery.readTrashRecordingCleanup()
+  try Effect.try(() => assert.deepEqual(tried48, [receipt]))
 
   const cancelled = new AbortController()
   const another = { ...receipt, operationId: turnId(9) }
-  assert.deepEqual([
-    try notes.canVerifyRecordingCleanup(receipt),
-    try notes.canVerifyRecordingCleanup(another),
-  ], [true, false])
+  const tried49 = try notes.canVerifyRecordingCleanup(receipt)
+  const tried50 = try notes.canVerifyRecordingCleanup(another)
+  try Effect.try(() => assert.deepEqual([
+    tried49,
+    tried50,
+  ], [true, false]))
   f.hostVerifier.verify = async () => {
     cancelled.abort()
     return true
   }
-  assert.isFalse(try notes.acknowledgeTrashRecordingCleanup(receipt, cancelled.signal))
-  assert.isFalse(try notes.canVerifyRecordingCleanup(receipt, cancelled.signal))
-  assert.deepEqual(try notes.readTrashRecordingCleanup(), [receipt])
+  const tried51 = try notes.acknowledgeTrashRecordingCleanup(receipt, cancelled.signal)
+  try Effect.try(() => assert.isFalse(tried51))
+  const tried52 = try notes.canVerifyRecordingCleanup(receipt, cancelled.signal)
+  try Effect.try(() => assert.isFalse(tried52))
+  const tried53 = try notes.readTrashRecordingCleanup()
+  try Effect.try(() => assert.deepEqual(tried53, [receipt]))
 
   f.hostVerifier.verify = undefined
-  assert.equal(try code(notes.acknowledgeTrashRecordingCleanup(receipt)), "NOTES_TRASH_RECORDING_UNAVAILABLE")
+  const tried54 = try code(notes.acknowledgeTrashRecordingCleanup(receipt))
+  try Effect.try(() => assert.equal(tried54, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
   f.hostVerifier.verify = async () => "true"
-  assert.equal(try code(notes.acknowledgeTrashRecordingCleanup(receipt)), "NOTES_TRASH_RECORDING_UNAVAILABLE")
+  const tried55 = try code(notes.acknowledgeTrashRecordingCleanup(receipt))
+  try Effect.try(() => assert.equal(tried55, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
   f.hostVerifier.verify = async () => { throw new Error("device offline") }
-  assert.equal(try code(notes.acknowledgeTrashRecordingCleanup(receipt)), "NOTES_TRASH_RECORDING_UNAVAILABLE")
+  const tried56 = try code(notes.acknowledgeTrashRecordingCleanup(receipt))
+  try Effect.try(() => assert.equal(tried56, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
   const asked: string[] = []
   f.hostVerifier.verify = async (proof) => {
     asked.push(`host:${proof.audioId}`)
     return true
   }
   const withOwn = notesOver(f, { threeDayTrash: true, verify: async (proof) => { asked.push(`own:${proof.audioId}`); return false } })
-  assert.equal(try code(withOwn.acknowledgeTrashRecordingCleanup(receipt)), "NOTES_TRASH_RECORDING_UNAVAILABLE")
-  assert.equal(try notes.acknowledgeTrashRecordingCleanup({ ...receipt, operationId: "99999999-9999-4999-8999-999999999999" }), false)
-  assert.equal(try notes.acknowledgeTrashRecordingCleanup(receipt), true)
-  assert.deepEqual(asked, ["own:audio-memo", "host:audio-memo"])
-  assert.deepEqual(try notes.readTrashRecordingCleanup(), [])
+  const tried57 = try code(withOwn.acknowledgeTrashRecordingCleanup(receipt))
+  try Effect.try(() => assert.equal(tried57, "NOTES_TRASH_RECORDING_UNAVAILABLE"))
+  const tried58 = try notes.acknowledgeTrashRecordingCleanup({ ...receipt, operationId: "99999999-9999-4999-8999-999999999999" })
+  try Effect.try(() => assert.equal(tried58, false))
+  const tried59 = try notes.acknowledgeTrashRecordingCleanup(receipt)
+  try Effect.try(() => assert.equal(tried59, true))
+  try Effect.try(() => assert.deepEqual(asked, ["own:audio-memo", "host:audio-memo"]))
+  const tried60 = try notes.readTrashRecordingCleanup()
+  try Effect.try(() => assert.deepEqual(tried60, []))
 
   f.clock.ms = start + 3 * day - 1
-  assert.deepEqual((try notes.snapshot()).trash?.map((row) => row.note.id), [shared.value.note.id, unclear.value.note.id, plain.value.note.id])
+  const tried61 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual((tried61).trash?.map((row) => row.note.id), [shared.value.note.id, unclear.value.note.id, plain.value.note.id]))
   f.clock.ms = start + 3 * day
-  assert.equal(try code(notes.restore({ id: plain.value.note.id, expectedRevision: (try notes.snapshot()).revision })), "NOTES_NOT_FOUND")
-  assert.deepEqual((try notes.snapshot()).trash?.map((row) => row.note.id), [shared.value.note.id, unclear.value.note.id])
-  assert.isTrue(f.published.includes("trash:expired"))
+  const tried62 = try code(notes.restore({ id: plain.value.note.id, expectedRevision: (try notes.snapshot()).revision }))
+  try Effect.try(() => assert.equal(tried62, "NOTES_NOT_FOUND"))
+  const tried63 = try notes.snapshot()
+  try Effect.try(() => assert.deepEqual((tried63).trash?.map((row) => row.note.id), [shared.value.note.id, unclear.value.note.id]))
+  try Effect.try(() => assert.isTrue(f.published.includes("trash:expired")))
 })
 
 it.effect('Offer organizing and recording only where the device advertised and can review it (spec/notes/organize.md, "Story: Organize my notes only where I can see it")', effect () => {
   const recordOnly = ["notes.record.v1"]
   const legacyPair = ["notes.organize.v1", "notes.local-record.v1"]
-  assert.deepEqual(["notes_move", "constructor"].map(isNotesOrganizeType), [true, false])
+  try Effect.try(() => assert.deepEqual(["notes_move", "constructor"].map(isNotesOrganizeType), [true, false]))
   const recordFirst: NotesOrganizeType[] = ["notes_record", "notes_move", "notes_folder_create", "notes_restore", "notes_filter"]
-  assert.deepEqual(recordFirst.map((type) => notesOrganizeOffered(type, recordOnly)), [true, false, false, false, false])
+  try Effect.try(() => assert.deepEqual(recordFirst.map((type) => notesOrganizeOffered(type, recordOnly)), [true, false, false, false, false]))
   const legacyTypes: NotesOrganizeType[] = ["notes_record", "notes_move", "notes_list_filter"]
-  assert.deepEqual(legacyTypes.map((type) => notesOrganizeOffered(type, legacyPair)), [true, true, false])
-  assert.isFalse(notesOrganizeOffered("notes_move", ["notes.organize.v1"]))
-  assert.isTrue(notesOrganizeOffered("notes_list_filter", ["notes.list-filter.v1"]))
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual(legacyTypes.map((type) => notesOrganizeOffered(type, legacyPair)), [true, true, false]))
+  try Effect.try(() => assert.isFalse(notesOrganizeOffered("notes_move", ["notes.organize.v1"])))
+  try Effect.try(() => assert.isTrue(notesOrganizeOffered("notes_list_filter", ["notes.list-filter.v1"])))
+  try Effect.try(() => assert.deepEqual([
     notesOrganizeContextAllowed({ view: "home" }, "notes_move"),
     notesOrganizeContextAllowed({ view: "notes" }, "notes_restore"),
     notesOrganizeContextAllowed({ view: "home" }, "notes_record"),
@@ -562,18 +626,25 @@ it.effect('Offer organizing and recording only where the device advertised and c
     notesOrganizeContextAllowed({ view: "calendar" }, "notes_filter"),
     notesOrganizeContextAllowed({ view: "notes", selectedObject: { kind: "canonical-note-source", id: "notes", revision: "4" } }, "notes_list_filter"),
     notesOrganizeContextAllowed({ view: "notes" }, "notes_list_filter"),
-  ], [true, true, false, true, false, false, true, false])
-  assert.deepEqual([notesOrganizeRunsDirectly("notes_record", true, false), notesOrganizeRunsDirectly("notes_move", true, false), notesOrganizeRunsDirectly("notes_filter", true, true)], [true, false, false])
-  assert.deepEqual(try decodeNotesOrganizeOperation({ type: "notes_folder_create", name: "  Trip   plans " }), { type: "notes_folder_create", name: "Trip plans" })
-  assert.deepEqual(try decodeNotesOrganizeOperation({ type: "notes_record", action: "stop" }), { type: "notes_record", action: "stop" })
-  assert.deepEqual(try decodeNotesOrganizeOperation({ type: "notes_move", target, folder: " Work " }), { type: "notes_move", target, folder: "Work" })
+  ], [true, true, false, true, false, false, true, false]))
+  try Effect.try(() => assert.deepEqual([notesOrganizeRunsDirectly("notes_record", true, false), notesOrganizeRunsDirectly("notes_move", true, false), notesOrganizeRunsDirectly("notes_filter", true, true)], [true, false, false]))
+  const tried64 = try decodeNotesOrganizeOperation({ type: "notes_folder_create", name: "  Trip   plans " })
+  try Effect.try(() => assert.deepEqual(tried64, { type: "notes_folder_create", name: "Trip plans" }))
+  const tried65 = try decodeNotesOrganizeOperation({ type: "notes_record", action: "stop" })
+  try Effect.try(() => assert.deepEqual(tried65, { type: "notes_record", action: "stop" }))
+  const tried66 = try decodeNotesOrganizeOperation({ type: "notes_move", target, folder: " Work " })
+  try Effect.try(() => assert.deepEqual(tried66, { type: "notes_move", target, folder: "Work" }))
   const refusedReason = (value: unknown) => map(Effect.flip(decodeNotesOrganizeOperation(value)), (error) => error.reason)
-  assert.deepEqual([
-    try refusedReason({ type: "notes_record", action: "start", title: "Memo" }),
-    try refusedReason({ type: "notes_folder_create", name: "x".repeat(41) }),
-    try refusedReason({ type: "notes_filter" }),
-    try refusedReason({ type: "notes_list_filter", folder: "Work" }),
-  ], ["Unexpected Notes field", "Invalid folder name", "Empty Notes filter", "Unexpected Notes field"])
+  const tried67 = try refusedReason({ type: "notes_record", action: "start", title: "Memo" })
+  const tried68 = try refusedReason({ type: "notes_folder_create", name: (try orDie(Effect.try(() => "x".repeat(41)))) })
+  const tried69 = try refusedReason({ type: "notes_filter" })
+  const tried70 = try refusedReason({ type: "notes_list_filter", folder: "Work" })
+  try Effect.try(() => assert.deepEqual([
+    tried67,
+    tried68,
+    tried69,
+    tried70,
+  ], ["Unexpected Notes field", "Invalid folder name", "Empty Notes filter", "Unexpected Notes field"]))
 })
 
 function routed(routes: readonly LocalRoute[]) {
@@ -604,31 +675,34 @@ it.effect('Read and save through the owner\'s client, adopting only the committe
   const notes = notesOver(f, { threeDayTrash: true })
   const client = createNotesClient(routed(notesRoutes(notes)))
   const empty = try promise(() => client.readState())
-  assert.deepEqual(empty, { notes: [], revision: 0, trash: [], deleteAtRevision: true })
+  try Effect.try(() => assert.deepEqual(empty, { notes: [], revision: 0, trash: [], deleteAtRevision: true }))
   const format = { kind: "list", data: { items: [{ t: "tent", done: true }, { t: "stove" }], recordingHandle: "local-only" } }
   const created = try promise(() => client.interact("create-note", { content: "Camping", format, forceNew: true }))
   const note: StickyNote = created.note!
-  assert.deepEqual(created.target, { id: note.id, revision: 1 })
-  assert.equal(authoredNoteText(note.format), "tent\nstove")
-  assert.equal(noteScheduleText(note), "stove")
-  assert.deepEqual(noteShareText(note), { title: "Camping", text: "Camping\n\n[x] tent\n[ ] stove" })
-  assert.isDefined(try promise(() => recordNoteOriginFor(note)))
-  assert.isUndefined(parseNoteFormat({ kind: "list", data: { bad: Number.NaN } }))
+  try Effect.try(() => assert.deepEqual(created.target, { id: note.id, revision: 1 }))
+  try Effect.try(() => assert.equal(authoredNoteText(note.format), "tent\nstove"))
+  try Effect.try(() => assert.equal(noteScheduleText(note), "stove"))
+  try Effect.try(() => assert.deepEqual(noteShareText(note), { title: "Camping", text: "Camping\n\n[x] tent\n[ ] stove" }))
+  const tried71 = try promise(() => recordNoteOriginFor(note))
+  try Effect.try(() => assert.isDefined(tried71))
+  try Effect.try(() => assert.isUndefined(parseNoteFormat({ kind: "list", data: { bad: Number.NaN } })))
   const stale = try exit(promise(() => client.interact("update-note", { id: note.id, content: "Camping trip", expectedRevision: 0 })))
-  assert.isTrue(Exit.isFailure(stale))
+  try Effect.try(() => assert.isTrue(Exit.isFailure(stale)))
   const updated = try promise(() => client.interact("update-note", { id: note.id, authoredEdit: { field: "checklist", index: 1, expectedText: "stove", done: true }, expectedRevision: 1 }))
-  assert.equal(noteScheduleText(updated.note!), "")
+  try Effect.try(() => assert.equal(noteScheduleText(updated.note!), ""))
   const staleDelete = try exit(promise(() => client.interact("delete-note", { id: note.id, expectedRevision: created.state.revision })))
   const searchedDelete = try exit(promise(() => client.interact("delete-note", { title: note.title, expectedRevision: updated.state.revision })))
-  assert.deepEqual([Exit.isFailure(staleDelete), Exit.isFailure(searchedDelete), try promise(() => client.readState())], [true, true, { ...updated.state, deleteAtRevision: true }])
+  const tried72 = try promise(() => client.readState())
+  try Effect.try(() => assert.deepEqual([Exit.isFailure(staleDelete), Exit.isFailure(searchedDelete), tried72], [true, true, { ...updated.state, deleteAtRevision: true }]))
   const deleted = try promise(() => client.interact("delete-note", { id: note.id, expectedRevision: updated.state.revision }))
   const state = try promise(() => client.readState())
-  assert.deepEqual(deleted.target, { id: note.id, revision: updated.state.revision + 1 })
-  assert.deepEqual(state, { ...deleted.state, deleteAtRevision: true })
+  try Effect.try(() => assert.deepEqual(deleted.target, { id: note.id, revision: updated.state.revision + 1 }))
+  try Effect.try(() => assert.deepEqual(state, { ...deleted.state, deleteAtRevision: true }))
   const row = state.trash![0]!
   const erased = try promise(() => client.eraseTrash({ scope: "entry", expectedRevision: state.revision, id: row.note.id, deletedAt: row.deletedAt }))
-  assert.deepEqual([erased.erased, erased.recordingCleanup, erased.state.trash], [1, [], []])
-  assert.deepEqual(try promise(() => client.readTrashRecordingCleanup()), [])
+  try Effect.try(() => assert.deepEqual([erased.erased, erased.recordingCleanup, erased.state.trash], [1, [], []]))
+  const tried73 = try promise(() => client.readTrashRecordingCleanup())
+  try Effect.try(() => assert.deepEqual(tried73, []))
 })
 
 it.effect('Read one note via get-note by exact title, unique query, or ID and refuse ambiguous matches (spec/notes/records.md, "A read by a title no saved note has reads nothing and offers the one note whose title holds it"; spec/notes/records.md, "Story: Keep my notes as one collection the agent edits only as I asked")', effect () => {
@@ -661,7 +735,7 @@ it.effect('Read one note via get-note by exact title, unique query, or ID and re
   const suppliesTitle = try callRoute({ title: "supplies" })
   const identicalCopy = try promise(() => notesInteract(notes, "get-note", { title: "copy" }))
 
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     [bodyOnlyTitle.status, bodyOnlyTitle.body.result.success, bodyOnlyTitle.body.result.code],
     [partialTitle.status, partialTitle.body.result.success, partialTitle.body.result.code],
     [exactTitle.status, exactTitle.body.result.success, exactTitle.body.result.data?.note.id],
@@ -685,7 +759,7 @@ it.effect('Read one note via get-note by exact title, unique query, or ID and re
     [409, false, "NOTES_AMBIGUOUS_NOTE"],
     [200, true, supplies.id],
     [true, true],
-  ])
+  ]))
 })
 
 const collection = "11111111-1111-4111-8111-111111111111"
@@ -726,8 +800,8 @@ effect function vaultFixture() {
     confirmed: true, claimLive: true, chose: "one", offered: [], reviewed: undefined,
   }
   effect function write(revision: string, records: readonly unknown[], file = ownFile) {
-    const raw = JSON.stringify({ version: 2, collectionId: collection, records, deleted: [] })
-    try files.writeFileString(file, JSON.stringify({ revision, raw }))
+    const raw = (try orDie(Effect.try(() => JSON.stringify({ version: 2, collectionId: collection, records, deleted: [] }))))
+    try files.writeFileString(file, (try orDie(Effect.try(() => JSON.stringify({ revision, raw })))))
   }
   try write("original", [two, one])
   try write("foreign", [{ ...one, id: "foreign", body: "Foreign account body" }], otherFile)
@@ -759,25 +833,33 @@ effect function vaultFixture() {
 it.effect('Select and review a current local note and share its exact receipt (spec/notes/read.md, "Story: Search private notes and share only what I select"; spec/notes/read.md, "A query receipt carries the original query, an allowed basis and a record only on a match")', effect () => {
   provide NodeServices.layer {
     const { local, controls, write } = try vaultFixture()
-    const selected = try local.prepare(title, proposal)
-    assert.deepEqual(controls.offered, [{ id: "two", title: two.title }, { id: "one", title: one.title }])
-    assert.deepEqual(controls.reviewed, { target, fields: record.fields })
-    assert.deepEqual(try selected.execute(claim), { version: 1, kind: "notes_query", query: title.query, basis: "title-match", target, record })
-    assert.equal(try refused(selected.execute(claim)), "not_current")
-    assert.deepEqual(try (try local.prepare(direct, proposal)).execute(claim), record)
-    assert.deepEqual(try (try local.prepare(latest, proposal)).execute(claim),
-      { version: 1, kind: "notes_query", query: latest.query, basis: "owner-choice-uncertain", target, record })
+    const selected = try (try orDie(Effect.try(() => local.prepare(title, proposal))))
+    try Effect.try(() => assert.deepEqual(controls.offered, [{ id: "two", title: two.title }, { id: "one", title: one.title }]))
+    try Effect.try(() => assert.deepEqual(controls.reviewed, { target, fields: record.fields }))
+    const tried74 = try selected.execute(claim)
+    try Effect.try(() => assert.deepEqual(tried74, { version: 1, kind: "notes_query", query: title.query, basis: "title-match", target, record }))
+    const tried75 = try refused(selected.execute(claim))
+    try Effect.try(() => assert.equal(tried75, "not_current"))
+    const tried76 = try (try local.prepare(direct, proposal)).execute(claim)
+    try Effect.try(() => assert.deepEqual(tried76, record))
+    const tried77 = try (try local.prepare(latest, proposal)).execute(claim)
+    try Effect.try(() => assert.deepEqual(tried77,
+      { version: 1, kind: "notes_query", query: latest.query, basis: "owner-choice-uncertain", target, record }))
     const updated = { type: "notes_query", query: { kind: "latest", by: "updated" } } as const
-    assert.deepEqual(try (try local.prepare(updated, proposal)).execute(claim),
-      { version: 1, kind: "notes_query", query: updated.query, basis: "latest-updated", target, record })
+    const tried78 = try (try local.prepare(updated, proposal)).execute(claim)
+    try Effect.try(() => assert.deepEqual(tried78,
+      { version: 1, kind: "notes_query", query: updated.query, basis: "latest-updated", target, record }))
     try write("legacy-dates", [two, { ...one, createdAt: "2026-02-31T10:12:30Z" }])
-    const uncertain = try (try local.prepare(latest, proposal)).execute(claim)
-    assert.equal(uncertain.kind === "notes_query" && uncertain.basis, "owner-choice-uncertain")
+    const tried79 = try local.prepare(latest, proposal)
+    const uncertain = try (try orDie(Effect.try(() => (tried79).execute(claim))))
+    try Effect.try(() => assert.equal(uncertain.kind === "notes_query" && uncertain.basis, "owner-choice-uncertain"))
     try write("sole-note", [one])
-    const only = try (try local.prepare(latest, proposal)).execute(claim)
-    assert.equal(only.kind === "notes_query" && only.basis, "only-note")
-    assert.deepEqual(try (try local.prepare(missing, proposal)).execute(claim),
-      { version: 1, kind: "notes_query", query: missing.query, basis: "no-match" })
+    const tried80 = try local.prepare(latest, proposal)
+    const only = try (try orDie(Effect.try(() => (tried80).execute(claim))))
+    try Effect.try(() => assert.equal(only.kind === "notes_query" && only.basis, "only-note"))
+    const tried81 = try (try local.prepare(missing, proposal)).execute(claim)
+    try Effect.try(() => assert.deepEqual(tried81,
+      { version: 1, kind: "notes_query", query: missing.query, basis: "no-match" }))
   }
 })
 
@@ -785,50 +867,63 @@ it.effect('Decline publication after cancellation, authority drift or a changed 
   provide NodeServices.layer {
     const { local, controls, write, remove } = try vaultFixture()
     const held = controls.authority
-    const approved = try local.prepare(title, proposal)
+    const approved = try (try orDie(Effect.try(() => local.prepare(title, proposal))))
     const wrongScope = { ...alice, scope: "another-scope" }
     controls.authority = { ...held, owner: wrongScope }
-    assert.equal(try refused(approved.execute(claim)), "not_current")
+    const tried82 = try refused(approved.execute(claim))
+    try Effect.try(() => assert.equal(tried82, "not_current"))
     controls.authority = { ...held, owner: { ...alice, ownerId: "bob" } }
-    assert.equal(try refused(local.prepare(title, proposal)), "not_current")
+    const tried83 = try refused(local.prepare(title, proposal))
+    try Effect.try(() => assert.equal(tried83, "not_current"))
     controls.authority = held
-    const previous = try local.prepare(direct, proposal)
-    const replacement = try local.prepare(direct, proposal)
-    assert.equal(try refused(previous.execute(claim)), "not_current")
+    const previous = try (try orDie(Effect.try(() => local.prepare(direct, proposal))))
+    const replacement = try (try orDie(Effect.try(() => local.prepare(direct, proposal))))
+    const tried84 = try refused(previous.execute(claim))
+    try Effect.try(() => assert.equal(tried84, "not_current"))
     controls.afterRead = () => { controls.authority = { ...held, owner: { ...alice, ownerId: "bob" } } }
-    assert.equal(try refused(replacement.execute(claim)), "not_current")
+    const tried85 = try refused(replacement.execute(claim))
+    try Effect.try(() => assert.equal(tried85, "not_current"))
     controls.afterRead = undefined
     controls.authority = held
-    const changed = try local.prepare(direct, proposal)
+    const changed = try (try orDie(Effect.try(() => local.prepare(direct, proposal))))
     try write("original", [two, { ...one, body: "Changed after review" }])
-    assert.equal(try refused(changed.execute(claim)), "source_changed")
-    assert.equal(try refused(local.prepare(direct, proposal)), "source_changed")
+    const tried86 = try refused(changed.execute(claim))
+    try Effect.try(() => assert.equal(tried86, "source_changed"))
+    const tried87 = try refused(local.prepare(direct, proposal))
+    try Effect.try(() => assert.equal(tried87, "source_changed"))
     try write("other-revision", [two, one])
-    const empty = try local.prepare(missing, proposal)
+    const empty = try (try orDie(Effect.try(() => local.prepare(missing, proposal))))
     controls.afterRead = () => { controls.claimLive = false }
-    assert.equal(try refused(empty.execute(claim)), "not_current")
+    const tried88 = try refused(empty.execute(claim))
+    try Effect.try(() => assert.equal(tried88, "not_current"))
     controls.afterRead = undefined
     controls.claimLive = true
     controls.confirmed = false
-    assert.equal(try refused(local.prepare(direct, proposal)), "cancelled")
+    const tried89 = try refused(local.prepare(direct, proposal))
+    try Effect.try(() => assert.equal(tried89, "cancelled"))
     controls.confirmed = true
-    const revoked = try local.prepare(direct, proposal)
+    const revoked = try (try orDie(Effect.try(() => local.prepare(direct, proposal))))
     controls.authority = { ...held, permitted: false, view: "sensitive", viewRevision: 2, foreground: false }
-    assert.equal(try refused(revoked.execute(claim)), "not_current")
+    const tried90 = try refused(revoked.execute(claim))
+    try Effect.try(() => assert.equal(tried90, "not_current"))
     controls.authority = { ...held, viewRevision: 3 }
-    assert.equal(try refused(revoked.execute(claim)), "not_current")
+    const tried91 = try refused(revoked.execute(claim))
+    try Effect.try(() => assert.equal(tried91, "not_current"))
     controls.chose = "two"
     try write("checklist", [one, { ...two, kind: "list" }])
-    assert.equal(try refused(local.prepare(title, proposal)), "not_shareable")
-    try write("over-wire-budget", [{ ...one, body: "界".repeat(25_000) }])
-    assert.equal(try refused(local.prepare(title, proposal)), "oversize")
+    const tried92 = try refused(local.prepare(title, proposal))
+    try Effect.try(() => assert.equal(tried92, "not_shareable"))
+    try write("over-wire-budget", [{ ...one, body: (try orDie(Effect.try(() => "界".repeat(25_000)))) }])
+    const tried93 = try refused(local.prepare(title, proposal))
+    try Effect.try(() => assert.equal(tried93, "oversize"))
     try remove()
-    assert.equal(try refused(local.prepare(missing, proposal)), "unavailable")
+    const tried94 = try refused(local.prepare(missing, proposal))
+    try Effect.try(() => assert.equal(tried94, "unavailable"))
   }
 })
 
 const phoneCapabilities = "notes.local-record.v1,notes.query.v1,notes.search.v1,notes.organize.v1,device.named-target.v1"
-const phoneNote = { sourceId: "phone-notes", sourceRevision: "a".repeat(64), noteId: "note-7", revision: "b".repeat(64) }
+const phoneNote = { sourceId: "phone-notes", sourceRevision: repeated("a", 64), noteId: "note-7", revision: repeated("b", 64) }
 const openPhoneNote = { kind: "note", id: phoneNote.noteId, revision: phoneNote.revision, accountId: phoneNote.sourceId, sourceRevision: phoneNote.sourceRevision }
 
 function phoneModel(replies: string[]) {
@@ -863,19 +958,19 @@ function phoneTurn(runtime: IAgentRuntime, words: string, observation: DeviceTur
 
 const sharedNote = (title: string, body: string) => ({ version: 1, kind: "notes_read_selected", sourceId: phoneNote.sourceId, noteId: phoneNote.noteId, revision: phoneNote.revision, fields: { title, body } })
 const titleFound = (text: string, body: string) => ({ version: 1, kind: "notes_query", query: { kind: "title", text }, basis: "title-match", target: phoneNote, record: sharedNote(text, body) })
-const patch = (textEdit: unknown, changes: unknown[] = []) => JSON.stringify({ requiresInput: false, clarification: null, changes, textEdit })
+const patch = (textEdit: unknown, changes: unknown[] = []) => jsonText({ requiresInput: false, clarification: null, changes, textEdit })
 const question = "What should the note say instead?"
 const deletedRequestId = stringToUuid("Delete this note")
 
 it.effect(`Ask about, delete or change a phone note only as the owner said it (spec/notes/read.md, "Story: Ask about or change a phone note in my own words"; spec/notes/read.md, "A phone Notes operation is offered only where the turn's own screen selects the phone's Notes"; spec/notes/read.md, "A phone note proposal names only words the owner said and only the note the owner has open"; spec/notes/read.md, "A phone note is edited only from the note the owner shared, in a review of its own"; spec/notes/trash.md, "Story: Delete the phone note I asked to delete"; spec/notes/trash.md, "A phone note a lookup found is offered for deletion only when the model read the request as a deletion"; spec/notes/organize.md, "A proposed folder is one the device sent, or a new name the owner said"; spec/notes/organize.md, "A proposal is reviewed or run only on the unlocked phone in Home or Notes, and recording only in Notes"; spec/notes/organize.md, "Moving, creating a folder or restoring is reviewed first; filtering and recording may run directly")`, effect () => {
   const eggs = patch({ action: "append", field: "item", text: "eggs" })
-  const model = phoneModel([eggs, eggs, eggs, JSON.stringify({ requiresInput: true, clarification: question, changes: [], textEdit: null })])
+  const model = phoneModel([eggs, eggs, eggs, (try orDie(Effect.try(() => JSON.stringify({ requiresInput: true, clarification: question, changes: [], textEdit: null }))))])
   const family = notesDeviceFamily(model.runtime)
-  assert.strictEqual(family.app, "notes")
+  try Effect.try(() => assert.strictEqual(family.app, "notes"))
   const home = { view: "home", revision: 1, sensitive: false }
   const opened = { view: "notes", revision: 2, sensitive: false, selectedObject: openPhoneNote }
   const offered = (observation: DeviceTurn["observation"]) => family.forms.filter((form) => { const turn = phoneTurn(model.runtime, "", observation); return form.offered(turn) && (form.now?.available(turn) ?? true) }).flatMap((form) => [...form.types])
-  assert.deepEqual({
+  try Effect.try(() => assert.deepEqual({
     home: offered(home),
     opened: offered(opened),
     canonical: offered({ view: "notes", revision: 3, sensitive: false, selectedObject: { kind: "canonical-note", id: "note-1", revision: "1" } }),
@@ -889,7 +984,7 @@ it.effect(`Ask about, delete or change a phone note only as the owner said it (s
     sensitive: [],
     elsewhere: [],
     unobserved: ["notes_filter", "notes_folder_create", "notes_restore", "notes_record"],
-  })
+  }))
 
   const grounding = (words: string, observation: DeviceTurn["observation"], call: unknown, metadata?: Record<string, unknown>, earlier?: readonly EarlierRequest[], completesReads?: boolean) => {
     const turn = phoneTurn(model.runtime, words, observation, metadata, earlier, completesReads)
@@ -900,27 +995,47 @@ it.effect(`Ask about, delete or change a phone note only as the owner said it (s
   const folders = { notesFolders: [{ id: "f1", name: "Errands" }] }
   const deletedHere: EarlierRequest = { proposalId: "deleted", requestMessageId: deletedRequestId, operation: { type: "notes_delete", target: phoneNote }, result: undefined, settledAt: start }
   const noFields = { title: "", body: "" }
-  assert.deepEqual([
-    try grounding("Delete my note called Groceries", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "delete" }),
-    try grounding("Find my shopping note", home, { type: "notes_query", query: { kind: "title", text: "Bank passwords" }, intent: "read" }),
-    try grounding("Add eggs to my Shopping note", home, { type: "notes_named", action: "update", name: "Shopping", fields: noFields }),
-    try grounding("Delete this note", opened, { type: "notes_delete", target: { ...phoneNote, noteId: "note-8" } }),
-    try grounding("Add eggs to this note", opened, { type: "notes_update", target: phoneNote, fields: noFields }),
-    try grounding("Change this note", opened, { type: "notes_update", target: phoneNote, fields: noFields }),
-    try grounding("Add milk to this note", opened, { type: "notes_update", target: phoneNote, fields: noFields }, {}, [], false),
-    try grounding("Add milk to my Shopping note", home, { type: "notes_named", action: "update", name: "Shopping", fields: noFields }, {}, [], false),
-    try grounding("Add eggs to that other note", opened, { type: "notes_update", target: { ...phoneNote, noteId: "note-8" }, fields: noFields }),
-    try grounding("Move this note to errands", opened, { type: "notes_move", target: phoneNote, folder: "errands" }, folders),
-    try grounding("Move this note to Work", opened, { type: "notes_move", target: phoneNote, folder: "Work" }, folders),
-    try grounding("Make a folder called Recipes", home, { type: "notes_folder_create", name: "Recipes" }),
-    try grounding("Make a folder for my taxes", home, { type: "notes_folder_create", name: "Finance" }),
-    try grounding("Bring back the note I deleted", home, { type: "notes_restore", noteId: phoneNote.noteId }, {}, [deletedHere]),
-    try grounding("Bring back my old note", home, { type: "notes_restore", noteId: "note-9" }, {}, [deletedHere]),
-    try grounding("get rid of my latest note", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "delete" }, {}, [], false),
-    try grounding("Find my groceries note and add eggs", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "edit" }, {}, [], false),
-    try grounding("What does my groceries note say?", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "read" }, {}, [], false),
-    try grounding("", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "delete" }),
-    try grounding("", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "read" }),
+  const tried95 = try grounding("Delete my note called Groceries", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "delete" })
+  const tried96 = try grounding("Find my shopping note", home, { type: "notes_query", query: { kind: "title", text: "Bank passwords" }, intent: "read" })
+  const tried97 = try grounding("Add eggs to my Shopping note", home, { type: "notes_named", action: "update", name: "Shopping", fields: noFields })
+  const tried98 = try grounding("Delete this note", opened, { type: "notes_delete", target: { ...phoneNote, noteId: "note-8" } })
+  const tried99 = try grounding("Add eggs to this note", opened, { type: "notes_update", target: phoneNote, fields: noFields })
+  const tried100 = try grounding("Change this note", opened, { type: "notes_update", target: phoneNote, fields: noFields })
+  const tried101 = try grounding("Add milk to this note", opened, { type: "notes_update", target: phoneNote, fields: noFields }, {}, [], false)
+  const tried102 = try grounding("Add milk to my Shopping note", home, { type: "notes_named", action: "update", name: "Shopping", fields: noFields }, {}, [], false)
+  const tried103 = try grounding("Add eggs to that other note", opened, { type: "notes_update", target: { ...phoneNote, noteId: "note-8" }, fields: noFields })
+  const tried104 = try grounding("Move this note to errands", opened, { type: "notes_move", target: phoneNote, folder: "errands" }, folders)
+  const tried105 = try grounding("Move this note to Work", opened, { type: "notes_move", target: phoneNote, folder: "Work" }, folders)
+  const tried106 = try grounding("Make a folder called Recipes", home, { type: "notes_folder_create", name: "Recipes" })
+  const tried107 = try grounding("Make a folder for my taxes", home, { type: "notes_folder_create", name: "Finance" })
+  const tried108 = try grounding("Bring back the note I deleted", home, { type: "notes_restore", noteId: phoneNote.noteId }, {}, [deletedHere])
+  const tried109 = try grounding("Bring back my old note", home, { type: "notes_restore", noteId: "note-9" }, {}, [deletedHere])
+  const tried110 = try grounding("get rid of my latest note", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "delete" }, {}, [], false)
+  const tried111 = try grounding("Find my groceries note and add eggs", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "edit" }, {}, [], false)
+  const tried112 = try grounding("What does my groceries note say?", home, { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "read" }, {}, [], false)
+  const tried113 = try grounding("", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "delete" })
+  const tried114 = try grounding("", home, { type: "notes_query", query: { kind: "latest", by: "created" }, intent: "read" })
+  try Effect.try(() => assert.deepEqual([
+    tried95,
+    tried96,
+    tried97,
+    tried98,
+    tried99,
+    tried100,
+    tried101,
+    tried102,
+    tried103,
+    tried104,
+    tried105,
+    tried106,
+    tried107,
+    tried108,
+    tried109,
+    tried110,
+    tried111,
+    tried112,
+    tried113,
+    tried114,
   ], [
     { type: "notes_query", query: { kind: "title", text: "groceries" } },
     "NOTES_LOOKUP_NOT_REQUESTED",
@@ -942,24 +1057,26 @@ it.effect(`Ask about, delete or change a phone note only as the owner said it (s
     { type: "notes_query", query: { kind: "title", text: "groceries" } },
     "NOTES_LOOKUP_NOT_REQUESTED",
     { type: "notes_query", query: { kind: "latest", by: "created" } },
-  ])
+  ]))
   const erase = { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "erase" }
-  assert.deepEqual([family.prepare?.(erase), phoneTurn(model.runtime, "erase my groceries note", home).admit(family.prepare?.(erase) ?? erase)], [erase, undefined])
+  try Effect.try(() => assert.deepEqual([family.prepare?.(erase), phoneTurn(model.runtime, "erase my groceries note", home).admit(family.prepare?.(erase) ?? erase)], [erase, undefined]))
   const unkept = { ...model.runtime, setCache: async () => { throw new Error("cache unavailable") } } as unknown as IAgentRuntime
   const unkeptFamily = notesDeviceFamily(unkept)
   const unkeptGrounding = (words: string, call: unknown) => {
     const turn = phoneTurn(unkept, words, home)
     return map(unkeptFamily.ground(turn.admit(unkeptFamily.prepare?.(call) ?? call)!, turn, call), (found) => found.kind === "Grounded" ? found.operation : found.code)
   }
-  assert.deepEqual([
-    try unkeptGrounding("get rid of my groceries note", { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "delete" }),
-    try unkeptGrounding("pull up my groceries note", { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "read" }),
-  ], ["NOTES_LOOKUP_UNAVAILABLE", { type: "notes_query", query: { kind: "title", text: "groceries" } }])
+  const tried115 = try unkeptGrounding("get rid of my groceries note", { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "delete" })
+  const tried116 = try unkeptGrounding("pull up my groceries note", { type: "notes_query", query: { kind: "title", text: "groceries" }, intent: "read" })
+  try Effect.try(() => assert.deepEqual([
+    tried115,
+    tried116,
+  ], ["NOTES_LOOKUP_UNAVAILABLE", { type: "notes_query", query: { kind: "title", text: "groceries" } }]))
 
   const pending = (operation: DeviceOperation, direct: boolean) => family.proposedText(operation, { direct, timeZone: "Etc/UTC", ownerText: "" })?.forOwner
   const handedOff = (operation: DeviceOperation) => pending(operation, true) !== pending(operation, false)
   const waiting: DeviceOperation[] = [{ type: "notes_record", action: "start" }, { type: "notes_filter", kind: "list" }, { type: "notes_delete", target: phoneNote }]
-  assert.deepEqual(waiting.map(handedOff), [true, true, false])
+  try Effect.try(() => assert.deepEqual(waiting.map(handedOff), [true, true, false]))
 
   const negotiated = negotiation(true, phoneCapabilities)
   const continued = (words: string, operation: DeviceOperation, result: unknown) => {
@@ -982,22 +1099,37 @@ it.effect(`Ask about, delete or change a phone note only as the owner said it (s
   const deletion = { operation: { type: "notes_delete", target: phoneNote }, answers: true }
   const nothingDeleted = { operation: undefined, answers: true }
   const eggsAdded = { operation: { type: "notes_update", target: phoneNote, fields: { title: "Shopping", body: "- milk\n- eggs" } }, answers: true }
-  assert.deepEqual([
-    try afterRead("Delete my note called Groceries", byTitle("Groceries", "delete"), titleFound("Groceries", "milk")),
-    try afterRead("Delete my note called How to bake bread", byTitle("How to bake bread", "delete"), titleFound("How to bake bread", "flour")),
-    try afterRead("get rid of my groceries note", byTitle("groceries", "delete"), titleFound("groceries", "milk")),
-    try afterRead("Delete the note I changed last", latest, { version: 1, kind: "notes_query", query: { kind: "latest", by: "updated" }, basis: "owner-choice-uncertain", target: phoneNote, record: sharedNote("Groceries", "milk") }),
-    try afterRead("Delete my note called Groceries", byTitle("Groceries", "delete"), { version: 1, kind: "notes_query", query: { kind: "title", text: "Groceries" }, basis: "no-match" }),
-    try afterRead("Delete my note called Groceries; why did I keep it?", byTitle("Groceries", "read"), titleFound("Groceries", "milk")),
-    try afterRead("Delete the note Groceries, but never mind", byTitle("Groceries", "read"), titleFound("Groceries", "milk")),
-    try afterRead("pull up my shopping list", byTitle("shopping list", "read"), titleFound("Shopping list", "- milk")),
-    try afterRead("open the note titled shopping list", byTitle("shopping list"), titleFound("Shopping list", "- milk")),
-    try afterRead("get rid of the grocery note", byTitle("Groceries", "delete"), titleFound("Groceries", "milk")),
-    try afterRead("Find my Shopping note and add eggs", byTitle("Shopping", "edit"), titleFound("Shopping", "- milk")),
-    try afterRead("Add eggs to my Shopping note", { type: "notes_named", action: "update", name: "Shopping", fields: { title: "", body: "" } }, titleFound("Shopping", "- milk")),
-    try afterRead("Add eggs to this note", { type: "notes_update", target: phoneNote, fields: { title: "", body: "" } }, sharedNote("Shopping", "- milk"), opened),
-    try afterRead("Change this note", { type: "notes_update", target: phoneNote, fields: { title: "", body: "" } }, sharedNote("Shopping", "- milk"), opened),
-    try afterRead("What does this note say?", { type: "notes_read_selected", target: phoneNote }, sharedNote("Shopping", "- milk"), opened),
+  const tried117 = try afterRead("Delete my note called Groceries", byTitle("Groceries", "delete"), titleFound("Groceries", "milk"))
+  const tried118 = try afterRead("Delete my note called How to bake bread", byTitle("How to bake bread", "delete"), titleFound("How to bake bread", "flour"))
+  const tried119 = try afterRead("get rid of my groceries note", byTitle("groceries", "delete"), titleFound("groceries", "milk"))
+  const tried120 = try afterRead("Delete the note I changed last", latest, { version: 1, kind: "notes_query", query: { kind: "latest", by: "updated" }, basis: "owner-choice-uncertain", target: phoneNote, record: sharedNote("Groceries", "milk") })
+  const tried121 = try afterRead("Delete my note called Groceries", byTitle("Groceries", "delete"), { version: 1, kind: "notes_query", query: { kind: "title", text: "Groceries" }, basis: "no-match" })
+  const tried122 = try afterRead("Delete my note called Groceries; why did I keep it?", byTitle("Groceries", "read"), titleFound("Groceries", "milk"))
+  const tried123 = try afterRead("Delete the note Groceries, but never mind", byTitle("Groceries", "read"), titleFound("Groceries", "milk"))
+  const tried124 = try afterRead("pull up my shopping list", byTitle("shopping list", "read"), titleFound("Shopping list", "- milk"))
+  const tried125 = try afterRead("open the note titled shopping list", byTitle("shopping list"), titleFound("Shopping list", "- milk"))
+  const tried126 = try afterRead("get rid of the grocery note", byTitle("Groceries", "delete"), titleFound("Groceries", "milk"))
+  const tried127 = try afterRead("Find my Shopping note and add eggs", byTitle("Shopping", "edit"), titleFound("Shopping", "- milk"))
+  const tried128 = try afterRead("Add eggs to my Shopping note", { type: "notes_named", action: "update", name: "Shopping", fields: { title: "", body: "" } }, titleFound("Shopping", "- milk"))
+  const tried129 = try afterRead("Add eggs to this note", { type: "notes_update", target: phoneNote, fields: { title: "", body: "" } }, sharedNote("Shopping", "- milk"), opened)
+  const tried130 = try afterRead("Change this note", { type: "notes_update", target: phoneNote, fields: { title: "", body: "" } }, sharedNote("Shopping", "- milk"), opened)
+  const tried131 = try afterRead("What does this note say?", { type: "notes_read_selected", target: phoneNote }, sharedNote("Shopping", "- milk"), opened)
+  try Effect.try(() => assert.deepEqual([
+    tried117,
+    tried118,
+    tried119,
+    tried120,
+    tried121,
+    tried122,
+    tried123,
+    tried124,
+    tried125,
+    tried126,
+    tried127,
+    tried128,
+    tried129,
+    tried130,
+    tried131,
   ], [
     deletion,
     deletion,
@@ -1014,8 +1146,8 @@ it.effect(`Ask about, delete or change a phone note only as the owner said it (s
     eggsAdded,
     { operation: undefined, answers: "the reading's question" },
     undefined,
-  ])
-  assert.deepEqual(model.asked, ["Find my Shopping note and add eggs", "Add eggs to my Shopping note", "Add eggs to this note", "Change this note"])
+  ]))
+  try Effect.try(() => assert.deepEqual(model.asked, ["Find my Shopping note and add eggs", "Add eggs to my Shopping note", "Add eggs to this note", "Change this note"]))
 })
 
 it.effect('Apply color updates alongside textEdit and authoredEdit and require expectedRevision when color changes (spec/notes/records.md, "Every commit advances the revision once, and a replacement needs the revision it was read at")', effect () => {
@@ -1036,7 +1168,7 @@ it.effect('Apply color updates alongside textEdit and authoredEdit and require e
   const missingRevision = try code(notes.update({ id: plainId }, { textEdit: { action: "replace", field: "body", oldText: "milk", newText: "oat milk" }, color: "slate" }))
   const replaced = try notes.update({ id: plainId }, { textEdit: { action: "replace", field: "body", oldText: "milk", newText: "oat milk" }, color: "slate" }, appended.snapshot.revision)
   const literalOnly = try notes.update({ id: plainId }, { textEdit: { action: "replace", field: "body", oldText: "eggs", newText: "bread" } })
-  assert.deepEqual([
+  try Effect.try(() => assert.deepEqual([
     toggled.value.color,
     toggled.value.format?.data.items,
     interacted.success ? interacted.data?.note.color : undefined,
@@ -1060,5 +1192,5 @@ it.effect('Apply color updates alongside textEdit and authoredEdit and require e
     "\n- oat milk\n- eggs",
     "slate",
     "\n- oat milk\n- bread",
-  ])
+  ]))
 })

@@ -1,4 +1,5 @@
 // spec/os/android/system.md, "A Settings page opens its specific page first and a broader page only where one is listed"; spec/os/android/system.md, "The shade opens only from a focused launcher build that holds the status bar permission"; spec/os/android/system.md, "A default-app handoff opens one eligible app other than this one, or is refused"; spec/os/android/system.md, "App info opens Android's details page for exactly the entry the owner chose"; spec/os/android/system.md, "A clock handoff sends one reviewed request and never reports an alarm change"; spec/os/android/system.md, "Device setup opens only a listed browser or password manager, or Android's own defaults pages"; spec/os/android/system.md, "A fact is reported only as Android answered it, and unknown is never off"; spec/os/android/system.md, "A problem entry shows only the fields its source allows"; spec/os/android/system.md, "A volume, mute or brightness change reports only the value Android read back"; spec/os/android/system.md, "Brightness changes system-wide only with the write-settings grant, and otherwise only this app's focused window"; spec/os/android/system.md, "A role is asked through Android's role request and reported held only from Android's readback"; spec/os/android/home.md, "An inventory read publishes only after its list and dial-role replies settle"; spec/os/android/home.md, "A launch settles under the ticket it captured, and a late reply cannot set an error on a newer ticket"; spec/os/android/home.md, "Package changes and foreground return refresh until Home retires"; spec/os/android/home.md, "An admitted built-in view opens in the renderer and never reaches Android"
+import { ranSync } from "@elizaos/total"
 import type { HandoffOutcome } from "../../gen/os__android__bridge.ts"
 import {
   answeredFact,
@@ -542,7 +543,7 @@ interface Pending {
 }
 
 export function createLauncher(bridge: LauncherBridge, options: { icons?: boolean; views?: readonly BuiltinView[]; openView?: (key: string) => void } = {}): Launcher {
-  const home = runSync(Effect.provide(effect { return try Machine }, machine()))
+  const home = ranSync(Effect.provide(effect { return try Machine }, machine()))
   const components = new Map<string, number>()
   const viewIds = new Map<string, number>()
   let shown = new Map<number, InstalledApp>()
@@ -706,7 +707,7 @@ export function createLauncher(bridge: LauncherBridge, options: { icons?: boolea
   }
 
   return {
-    snapshot: () => snapshotOf(runSync(home.get())),
+    snapshot: () => snapshotOf(ranSync(home.get())),
     show: () => settled(show()),
     load: () => settled(begin({ type: "loadInventory" })),
     refresh: (signal) => settled(begin({ type: "refreshHome", signal: signal === "packages-changed" ? "PackagesChanged" : signal === "resumed" ? "HomeResumed" : "HomeHidden" })),

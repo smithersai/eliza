@@ -213,7 +213,7 @@ effect function applyFile(tx: Tx, _flags: OperatorFlags, now: number, _verdict: 
   const receipt: ApplyReceipt = {
     receipt: "client-apply", environment, database: deployment.settings.databaseIdentity, file: document.digest, appliedAt: now, clients
   }
-  return [JSON.stringify(receipt)]
+  return [(try orDie(Effect.try(() => JSON.stringify(receipt))))]
 }
 
 export const commands: ReadonlyArray<OperatorCommandHandler> = [

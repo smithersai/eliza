@@ -59,7 +59,7 @@ export effect function readInboxUnsaved(raw: string, owner: string): InboxUnsave
 }
 
 export effect function encodeInboxUnsaved(value: InboxUnsaved): string!RetainedNeedsRecovery {
-  const raw = JSON.stringify(value)
+  const raw = (try orDie(Effect.try(() => JSON.stringify(value))))
   try readInboxUnsaved(raw, value.owner)
   return raw
 }

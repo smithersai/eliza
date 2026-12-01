@@ -79,7 +79,7 @@ import { launchDocument, launchFrame } from "./support/scratch.ts"
 effect function inputFor(state: { readonly path: string; file(name: string): string }) {
   const frame = launchFrame()
   const document = try Effect.try(() => launchDocument())
-  const parsed = try parseLaunch(JSON.stringify(document), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   return { ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: state.file("agent.sock") } } satisfies StartAgentInput
 }
 

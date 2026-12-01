@@ -1,4 +1,5 @@
 // spec/core/media.md, "Story: Fetch an attachment through its correct trust boundary"; spec/core/media.md, "Fetching requires a screened endpoint and finishing requires complete bounded bytes"
+import { ranSync } from "@elizaos/total"
 import { errorText } from "@elizaos/core"
 import { failingAs, Foreign, foreign, promised, runDetached } from "@elizaos/core"
 import { logger } from "@elizaos/core"
@@ -125,7 +126,7 @@ function isRedirectStatus(status: number): boolean {
 
 type PinnedFetch = (params: PinnedLookupFetchParams) => Response!Foreign
 
-const nodePinnedTransport = Effect.runSync(Effect.cached(foreign(() => import("./node-pinned-fetch.vibe"))))
+const nodePinnedTransport = ranSync(Effect.cached(foreign(() => import("./node-pinned-fetch.vibe"))))
 
 effect function loadNodePinnedFetchDefaults() {
   if (!isNodeLikeRuntime()) {
@@ -270,7 +271,7 @@ effect function followRedirects(route: Route) {
     }
 
     try cancelResponseBody(response)
-    const location = response.headers.get("location")
+    const location = (try orDie(Effect.try(() => response.headers.get("location"))))
     if (!location) {
       throw new MissingRedirectLocation({
         message: `Redirect missing location header (${response.status})`,

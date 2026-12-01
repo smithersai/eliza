@@ -1,4 +1,5 @@
 // spec/workflow/earlierStore.md, "The earlier workflow store is imported once, in one commit, and never again"; spec/workflow/earlierStore.md, "An earlier workflow comes back with its reviewed steps or digest preset, and on only where this version would turn it on"; spec/workflow/earlierStore.md, "Earlier runs come back as finished history, and an earlier run that had not finished never continues"
+import { jsonText } from "@elizaos/total"
 import * as A from "../../gen/workflow__admission.effect.vibe"
 import * as L from "../../gen/workflow__lifecycle.effect.vibe"
 import * as X from "../../gen/workflow__execution.effect.vibe"
@@ -49,7 +50,7 @@ function formOf(workflow: unknown): EarlierForm {
 }
 
 function sourceKey(ownerId: string, id: string): string {
-  return JSON.stringify([ownerId, id])
+  return jsonText([ownerId, id])
 }
 
 function sourceOf(row: EarlierSourceRow): DigestSourceRecord | undefined {

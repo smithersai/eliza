@@ -61,7 +61,7 @@ effect function load(tx: Tx, organizationId: string): Held!(StoreFailure | RowCo
 effect function keep(tx: Tx, organizationId: string, held: Held, state: Subscription, out: ReadonlyArray<SubscriptionEffect>, now: number) {
   const dunning = state.dunning.tag === "DunningSince" ? state.dunning : undefined
   const values = [
-    organizationId, JSON.stringify(state), wireStatus[state.status], wirePlanKey(state.planKey), customerIdOf(state) || null, state.subscriptionId || null,
+    organizationId, (try orDie(Effect.try(() => JSON.stringify(state)))), wireStatus[state.status], wirePlanKey(state.planKey), customerIdOf(state) || null, state.subscriptionId || null,
     state.periodStart, state.periodEnd, state.cancelAtPeriodEnd, state.planned.tag === "DowngradeAtRenewal" ? wirePlanKey(state.planned.planKey) : null,
     dunning?.startedAt ?? null, dunning?.endsAt ?? null, state.liveCommand.tag === "Live" ? state.liveCommand.commandId : null,
     out.some((each) => each.tag === "PolicyChanged") ? 1 : 0, now + staleAfterMs, now
@@ -209,7 +209,7 @@ export effect function observeSubscription(tx: Tx, organizationId: string) {
   if (billing === undefined) throw wrong("billing is unconfigured")
   const customerId = toText((try tx.query("SELECT customer_id FROM subscriptions WHERE key = $1", [organizationId]))[0]?.customer_id)
   if (customerId === undefined) throw wrong("no provider customer is pinned")
-  const key = try deployment.secret(billing.secretKeyEnv)
+  const key = try (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv))))
   const catalog = (plan: PaidPlanKey, binding: typeof billing.plans.plus_monthly) => ({
     STRIPE_PRICE_ID: binding.priceId, STRIPE_PRODUCT_ID: binding.productId,
     STRIPE_PLAN: plan, CLOUD_ENVIRONMENT: deployment.environment

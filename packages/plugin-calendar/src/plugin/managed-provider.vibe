@@ -18,7 +18,7 @@ effect function managedCache(store: KeyValueStore.KeyValueStore): ManagedCacheSt
   }
 
   effect function keep(rows: ReadonlyMap<string, CalendarEvent>): void!CacheStoreFailed {
-    try mapError(store.set(cacheKey, JSON.stringify(Object.fromEntries(rows))), () => lost("The managed calendar's kept events could not be written"))
+    try mapError(store.set(cacheKey, (try orDie(Effect.try(() => JSON.stringify(Object.fromEntries(rows)))))), () => lost("The managed calendar's kept events could not be written"))
   }
 
   const inScope = (event: CalendarEvent, scope: ImportedSourceScope) => event.provider === scope.provider && event.side === scope.side
@@ -98,7 +98,7 @@ export effect function managedGoogleCalendar(options: ManagedCalendarOptions): C
       const row = try brokerRow(source)
       if (row === undefined) throw unavailable("That managed Google calendar is no longer listed")
       const window = { timeMin: new Date(timeMin).toISOString(), timeMax: new Date(timeMax).toISOString(), timeZone: row.timeZone ?? "UTC" }
-      const fed = feed.read(row, window) catch () => undefined
+      const fed = (try orDie(Effect.try(() => feed.read(row, window)))) catch () => undefined
       if (fed === undefined) return { events: try kept(account, row, timeMin, timeMax), complete: false }
       return { events: fed.events.map((event) => owned(account, event)).filter((event) => eventInWindow(event, timeMin, timeMax)), complete: fed.state === "complete" }
     },

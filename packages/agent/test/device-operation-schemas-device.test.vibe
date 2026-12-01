@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/operations.md, "Story: Propose only operations the device can check"; spec/agent/deviceActions/operations.md, "A Photos operation names no more items than its review takes"; spec/agent/deviceActions/operations.md, "Story: Learn exactly what the device did"; spec/agent/deviceActions/capabilities.md, "A newer operation cannot use an older capability version"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { negotiation } from "../src/device-actions/capabilities.vibe"
 import { deviceOperations } from "../src/device-actions/operation-schemas/device.schema.vibe"
@@ -11,7 +12,7 @@ module node {
 }
 import { digestOf } from node
 
-const digest = "a".repeat(64)
+const digest = repeated("a", 64)
 const noteRevision = digestOf(["List", "Milk"])
 const photo = "lib:i:42:0"
 const range = { type: "read_calendar_range", calendarIds: ["cal-1"], start: "2026-11-21T00:00:00.000Z", end: "2026-11-22T00:00:00.000Z", timeZone: "UTC", maximumEvents: 10 }
@@ -129,7 +130,7 @@ it("Propose only operations the device can check: a proposal with a stray key or
     { type: "read_selected_reminders", window: "all", day: "2026-11-21", timeZone: "UTC", maximumItems: 20 },
     { type: "mms_send", recipients: ["+15550100"], body: "", attachments: [], subscriptionId: 1 },
   ]
-  for (const input of refused) assert.isUndefined(readOperation(input), JSON.stringify(input))
+  for (const input of refused) assert.isUndefined(readOperation(input), jsonText(input))
 })
 
 it('Files filter bounds reject impossible calendar days and out-of-range clocks while keeping leap days, offsets, and 24:00 end-of-day (spec/agent/deviceActions/operations.md, "A proposal is valid only when its shape, its need and its binding all hold")', () => {
@@ -145,14 +146,14 @@ it('Files filter bounds reject impossible calendar days and out-of-range clocks 
     { type: "files_filter", from: "2026-03-01T10:00+24:00" },
     { type: "files_filter", from: "2026-03-01T10:00.5Z" },
   ]) {
-    assert.isUndefined(readOperation(input), JSON.stringify(input))
+    assert.isUndefined(readOperation(input), jsonText(input))
   }
   for (const input of [
     { type: "files_filter", from: "2024-02-29", to: "2024-02-29T24:00Z" },
     { type: "files_filter", from: "2026-03-01T10:00:00+02:00", to: "2026-03-01T24:00:00.000Z" },
     { type: "files_filter", from: "2026-03-01T08:15:30.123456Z" },
   ]) {
-    assert.isDefined(readOperation(input), JSON.stringify(input))
+    assert.isDefined(readOperation(input), jsonText(input))
   }
 })
 
@@ -165,12 +166,12 @@ it('A Photos operation names no more items than its review takes (spec/agent/dev
     [{ type: "photo_library_review", action: "share", items: items(20) }, { type: "photo_library_review", action: "share", items: items(21) }],
     [{ type: "photos_share", ids: ids(100) }, { type: "photos_share", ids: ids(101) }],
     [{ type: "photos_album_create", name: "Trip", ids: ids(200) }, { type: "photos_album_create", name: "Trip", ids: ids(201) }],
-    [{ type: "photos_album_create", name: ` ${"a".repeat(80)} `, ids: ids(1) }, { type: "photos_album_create", name: "a".repeat(81), ids: ids(1) }],
-    [{ type: "photos_filter", text: "b".repeat(80) }, { type: "photos_filter", text: "b".repeat(81) }],
+    [{ type: "photos_album_create", name: ` ${repeated("a", 80)} `, ids: ids(1) }, { type: "photos_album_create", name: repeated("a", 81), ids: ids(1) }],
+    [{ type: "photos_filter", text: repeated("b", 80) }, { type: "photos_filter", text: repeated("b", 81) }],
   ]
   for (const [within, beyond] of bounded) {
-    assert.isDefined(readOperation(within), JSON.stringify(within).slice(0, 120))
-    assert.isUndefined(readOperation(beyond), JSON.stringify(beyond).slice(0, 120))
+    assert.isDefined(readOperation(within), jsonText(within).slice(0, 120))
+    assert.isUndefined(readOperation(beyond), jsonText(beyond).slice(0, 120))
   }
   assert.isUndefined(readOperation({ type: "photos_album_create", name: "   ", ids: ids(1) }))
   assert.isUndefined(readOperation({ type: "photos_filter", text: "trip\u0007" }))
@@ -228,7 +229,7 @@ it("Propose only operations the device can check: a targeted text, a draft in th
     { type: "contact_update", query: "Sam", add: { phoneNumbers: [] } },
     { type: "contact_update", query: "Sam" },
     { type: "phone_keypad", number: "415-555-0100" },
-  ]) assert.isUndefined(readOperation(input), JSON.stringify(input))
+  ]) assert.isUndefined(readOperation(input), jsonText(input))
   assert.isTrue(mayRunDirectly(checked(draft), "NoBinding", true))
   assert.isTrue(mayRunDirectly(checked(samples.PhoneKeypad), "NoBinding", true))
   assert.isFalse(mayRunDirectly(checked(targeted), "NoBinding", true))
@@ -264,7 +265,7 @@ it("Propose only operations the device can check: a keypad, a contact search or 
     { type: "contact_update", query: "Maya", set: { phoneNumbers: ["+15550100"] }, add: { phoneNumbers: ["+15550101"] } },
     { type: "contact_update", query: "Maya", add: { phoneNumbers: ["+15550101"] }, remove: { phoneNumbers: ["+15550101"] } },
     { type: "contact_show" }, { type: "contact_read_selected", query: "Maya" }, { ...toNumber, query: "Maya" },
-  ]) assert.isUndefined(readOperation(input), JSON.stringify(input))
+  ]) assert.isUndefined(readOperation(input), jsonText(input))
   assert.deepStrictEqual(
     [mayRunDirectly(checked(empty), "NoBinding", true), mayRunDirectly(checked(filled), "NoBinding", true),
       mayRunDirectly(checked(samples.ContactShow), "NoBinding", true), mayRunDirectly(checked(samples.ContactReadSelected), "NoBinding", true)],
@@ -380,7 +381,7 @@ it("Learn exactly what the device did: reads carry a result exactly when applied
   assert.strictEqual(outcome(samples.FilesOpen, { outcome: "applied", operationId: "n1", result: { shown: 1 } }), "refused")
   assert.strictEqual(outcome(samples.BrowserTabsShow, { outcome: "applied", operationId: "n1" }), "ReportedApplied")
   for (const result of [{ tabs: [{ title: "BBC News", url: "https://bbc.co.uk/news" }] }, { count: 3 }])
-    assert.strictEqual(outcome(samples.BrowserTabsShow, { outcome: "applied", operationId: "n1", result }), "refused", JSON.stringify(result))
+    assert.strictEqual(outcome(samples.BrowserTabsShow, { outcome: "applied", operationId: "n1", result }), "refused", jsonText(result))
   assert.strictEqual(outcome(samples.SpeakText, { outcome: "applied", operationId: "n1" }), "ReportedApplied")
   assert.strictEqual(outcome(samples.PhotosShare, { outcome: "applied", operationId: "n1", result: { kind: "photos_share", status: "review_opened", count: 1, missing: 0 } }), "ReportedApplied")
   assert.strictEqual(outcome(samples.PhotosShare, { outcome: "applied", operationId: "n1", result: { kind: "photos_share", status: "review_opened", count: 2, missing: 0 } }), "refused")
@@ -390,7 +391,7 @@ it("Learn exactly what the device did: reads carry a result exactly when applied
     result: { kind: "photo_library_inspect", item: { id: photo, revision: "rev-abc-1", kind: "video", takenAt: 1, width: 2, height: 3 } } }), "refused")
   const note = { kind: "notes", notes: [{ id: "note-1", revision: noteRevision, title: "List", text: "Milk" }] }
   assert.strictEqual(outcome(samples.ReadSelectedNotes, { outcome: "applied", operationId: "n1", result: note }), "ReportedApplied")
-  assert.strictEqual(outcome(samples.ReadSelectedNotes, { outcome: "applied", operationId: "n1", result: { kind: "notes", notes: [{ ...note.notes[0], revision: "b".repeat(64) }] } }), "refused")
+  assert.strictEqual(outcome(samples.ReadSelectedNotes, { outcome: "applied", operationId: "n1", result: { kind: "notes", notes: [{ ...note.notes[0], revision: repeated("b", 64) }] } }), "refused")
   const eventFields = { id: "ev-1", calendarId: "cal-1", title: "Dentist", start: "2026-11-21T09:00:00.000Z", end: "2026-11-21T10:00:00.000Z", allDay: false }
   const calendarEvent = (value: typeof eventFields) => ({ ...value, revision: digestOf([value.id, value.calendarId, value.title, value.start, value.end, value.allDay]) })
   const event = calendarEvent(eventFields)

@@ -1,4 +1,5 @@
 // spec/agent/voice/session.md, "Filler, sound annotations and the assistant's own echo are never a turn"; spec/agent/voice/session.md, "Only a complete end-of-turn score submits before the 1,200 ms long gap, which always submits"; spec/agent/voice/session.md, "A report is posted at most twice, the second 1,500 ms after a lost or missing answer, and its outcomes stay distinct"; spec/agent/voice/session.md, "Without a scorer, how an utterance ends says how likely it is finished"; spec/agent/voice/session.md, "The turn signal lets the agent speak only for an accepted, addressed turn that is not its own voice, and keeps the floor with the person while the utterance is likely unfinished"
+import { uriComponent } from "@elizaos/total"
 import {
   endOfTurnPercent, endOfTurnSendable, reportOutcomeOf, turnAccepted, turnSignal,
   type EndOfTurnReply, type HeardBody as HeardReplyBody, type HeardTurn, type ReportOutcome, type SignalSource, type UtteranceEnding,
@@ -203,7 +204,7 @@ export function endOfTurnAnswer(units: number, status: number, body: unknown): E
 }
 
 export function heardPath(conversationId: string, messageId: string): string {
-  return `/api/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/heard`
+  return `/api/conversations/${uriComponent(conversationId)}/messages/${uriComponent(messageId)}/heard`
 }
 
 export type { HeardBody }

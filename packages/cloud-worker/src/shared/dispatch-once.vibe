@@ -1,4 +1,5 @@
 // spec/cloud/shared/dispatchOnce.md, "Story: Send a change once and recover its outcome without sending it again"
+import { jsonText } from "@elizaos/total"
 import { type NotAState, type Rejected, apply, initial, canReceiveReply, canResolve, conflictRefusal, connectorOf, decodeState, elapse, isConflict, isUnknown, mayFollowWith, receiptStatus, staleAt, type Event, type LookupResult, type ProviderReply as Reply, type Receipt, type ReceiptStatus, type RefusalCause } from "../../gen/cloud__shared__dispatchOnce.effect.vibe"
 import type { ProviderKey, ProviderKind } from "../../gen/cloud__shared__types.ts"
 import type { SessionOwner } from "../../gen/core__sessions.ts"
@@ -23,9 +24,9 @@ function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
   if (value !== null && typeof value === "object") {
     const entries = Object.entries(value).filter(([, item]) => item !== undefined).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-    return `{${entries.map(([name, item]) => `${JSON.stringify(name)}:${canonical(item)}`).join(",")}}`
+    return `{${entries.map(([name, item]) => `${jsonText(name)}:${canonical(item)}`).join(",")}}`
   }
-  return JSON.stringify(value) ?? "null"
+  return jsonText(value) ?? "null"
 }
 
 export function requestDigest(value: unknown): string {

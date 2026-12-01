@@ -101,7 +101,7 @@ effect function liveSelection(value: unknown): (HostedLiveSelection | HostedNati
 export effect function parseDigestResult(value: unknown): DigestResult!WorkflowResponseInvalid {
   const v = try object(value)
   const cursor = v.cursor
-  if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 1 || typeof v.status !== "string" || JSON.stringify(v).length > 200000) return try invalid("Invalid digest result")
+  if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 1 || typeof v.status !== "string" || (try orDie(Effect.try(() => JSON.stringify(v)))).length > 200000) return try invalid("Invalid digest result")
   return {
     cursor, runId: try id(v.runId), workflowId: try id(v.workflowId), workflowVersionId: try id(v.workflowVersionId), templateVersion: try id(v.templateVersion),
     scheduledAt: try date(v.scheduledAt), source: try object(v.source), status: v.status, startedAt: try date(v.startedAt), completedAt: try date(v.completedAt),
@@ -286,7 +286,8 @@ export function hostedDigestProtocol(request: WorkflowRequest) {
   }
 
   effect function results(clientId: string): DigestResult[]!ProtocolError {
-    const v = try object(try request(`/api/workflow/hosted/results?clientId=${encodeURIComponent(try id(clientId))}`, undefined))
+    const tried1 = try id(clientId)
+    const v = try object(try request(`/api/workflow/hosted/results?clientId=${(try orDie(Effect.try(() => encodeURIComponent(tried1))))}`, undefined))
     if (!Array.isArray(v.entries)) return try invalid("Invalid result page")
     const entries: DigestResult[] = []
     for (const raw of v.entries) entries.push(try parseDigestResult(raw))
@@ -355,7 +356,7 @@ export effect function digestInbox(scope: string, afterCommit?: DigestAfterCommi
   }
 
   effect function save(key: string, value: unknown): void!DigestInboxFailed {
-    try mapError(store.set(key, JSON.stringify(value)), () => failed("The digest inbox could not be written"))
+    try mapError(store.set(key, (try orDie(Effect.try(() => JSON.stringify(value))))), () => failed("The digest inbox could not be written"))
   }
 
   effect function write(key: string, value: unknown): void!DigestInboxFailed {

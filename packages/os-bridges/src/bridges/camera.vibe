@@ -1,4 +1,5 @@
 // spec/os/android/camera.md, "Story: See the live view I opened"; spec/os/android/camera.md, "Story: Capture with the camera only from the live view"; spec/os/android/camera.md, "Only Android's explicit permission refusal counts as a denial"; spec/os/android/camera.md, "A recording is confirmed only by a complete bridge receipt that the host read back"; spec/os/android/camera.md, "While a recording runs, only one zoom or torch change runs at a time"; spec/os/android/camera.md, "A preview binds its photo stream only at an aspect ratio the device lists"
+import { ranSync } from "@elizaos/total"
 import type { Admission } from "../../gen/os__android__bridge.ts"
 import {
   answerOf,
@@ -268,7 +269,7 @@ export function createCameraSession<Preview, Recording, Video extends CameraReco
   let finishing: Deferred.Deferred<CameraRecordingOutcome> | undefined
   let recordingControlRun = 0
   const releases = Semaphore.makeUnsafe(1)
-  const machine = Effect.runSync(machineOver(() => sync(() => view), (next) => sync(() => {
+  const machine = ranSync(machineOver(() => sync(() => view), (next) => sync(() => {
     view = next
   })))
 
@@ -456,7 +457,7 @@ export function createCameraSession<Preview, Recording, Video extends CameraReco
     exclusive: (task) => run(exclusive(task)),
     rearm: () => run(rearm()),
     clearDenied(kind) {
-      if (canDismissDenial(view) && (kind === undefined || kind === deniedOf(view.denied))) Effect.runSync(send({ type: "dismissDenial" }))
+      if (canDismissDenial(view) && (kind === undefined || kind === deniedOf(view.denied))) ranSync(send({ type: "dismissDenial" }))
     },
   }
 }

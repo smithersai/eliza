@@ -67,7 +67,7 @@ effect function answered(web: SlackWeb, request: HttpClientRequest.HttpClientReq
 
 export effect function slackForm(web: SlackWeb, url: string, fields: SlackFields, token?: Redacted.Redacted<string>): unknown!SlackFailure {
   const form = HttpClientRequest.bodyUrlParams(HttpClientRequest.post(url), formOf(fields))
-  return try answered(web, token === undefined ? form : HttpClientRequest.setHeader(form, "authorization", `Bearer ${Redacted.value(token)}`))
+  return try answered(web, token === undefined ? form : HttpClientRequest.setHeader(form, "authorization", `Bearer ${(try orDie(Effect.try(() => Redacted.value(token))))}`))
 }
 
 effect function jsonFrom(web: SlackWeb, request: HttpClientRequest.HttpClientRequest): unknown!SlackLost {

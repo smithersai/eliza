@@ -1,4 +1,5 @@
 // spec/cloud/billing/checkout.md, "Story: Subscribe once, whichever screen or payer finishes it"; spec/cloud/billing/providerEvents.md, "Story: Apply each payment event once, whatever the delivery order"; spec/cloud/shared/dispatchOnce.md, "Story: Send a change once and recover its outcome without sending it again"; spec/cloud/billing/subscriptionCommands.md, "Story: Change or cancel my plan without paying twice"
+import { uriComponent } from "@elizaos/total"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import type { LookupResult } from "../../gen/cloud__shared__dispatchOnce.ts"
 import { Deployment } from "@elizaos/cloud"
@@ -169,7 +170,7 @@ effect function send(call: Call) {
   const deployment = try Deployment
   const billing = deployment.settings.billing
   if (billing === undefined) throw new StripeUnavailable({ path: call.path, status: null })
-  const key = deployment.secret(billing.secretKeyEnv) catch effect () => { throw new StripeUnavailable({ path: call.path, status: null }) }
+  const key = (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv)))) catch effect () => { throw new StripeUnavailable({ path: call.path, status: null }) }
   const form = new URLSearchParams(call.params.map(([name, value]) => [name, value])).toString()
   const query = call.method === "GET" && form !== "" ? `?${form}` : ""
   let request = HttpClientRequest.make(call.method)(`${billing.apiUrl}${call.path}${query}`).pipe(HttpClientRequest.bearerToken(key), HttpClientRequest.acceptJson)
@@ -214,7 +215,7 @@ effect function livemode(): boolean!!Deployment {
 }
 
 function id(value: string): string {
-  return encodeURIComponent(value)
+  return uriComponent(value)
 }
 
 function seconds(millis: number): string {

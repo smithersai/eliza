@@ -1,4 +1,5 @@
 // spec/codingTools/index.md, "Story: Read and edit my authorized project files"; spec/codingTools/index.md, "Story: Enforce sandbox confinement and bounded tool outputs"; spec/codingTools/fileSession.md, "Story: Protect workspace files against stale edits, accidental overwrites, and secret leaks"; spec/codingTools/fileSession.md, "A device file follows the same read-before-overwrite rule, by content"; spec/codingTools/shellSession.md, "Story: Gate destructive shell commands, manage background jobs, and page spilled output artifacts"; spec/codingTools/worktree.md, "Story: Enter and exit git worktrees without losing the previous working directory"; spec/codingTools/webGuard.md, "Story: Fetch and search the public web without leaking secrets or touching private networks"; spec/codingTools/shellSession.md, "Background stdin reaches a command interpreter only through the command policy"; spec/codingTools/index.md, "Sandbox path policy blocks sensitive locations, pseudo-descriptors, and escapes outside configured roots"; spec/codingTools/fileSession.md, "Reading a file records its current revision and binds a resumable reference"
+import { jsonText } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { actionToTool, type Content, type IAgentRuntime, type Memory, type Service, type State, type UUID } from "@elizaos/core"
 import {
@@ -516,7 +517,7 @@ it.effect('SHELL destructive confirmation challenge, redaction, artifact spill &
         assert.equal(forbidden.success, false)
         assert.equal(noChannel.success, false)
         assert.equal(needsConfirm.success, false)
-        assert.equal(JSON.stringify(needsConfirm).includes(challenge), false)
+        assert.equal(jsonText(needsConfirm).includes(challenge), false)
         assert.ok(challenge.length > 10)
         assert.equal(selfConfirmed.success, false)
         assert.equal(strangerConfirmed.success, false)
@@ -701,7 +702,7 @@ it.effect('WEB_FETCH / WEB_SEARCH enforce HTTPS-only SSRF rules, HTML readabilit
       const schemaOk = Schema.is(CodingAgentContextSchema)(ctx)
 
       const compressedSchemaChars = (codingToolsPlugin.actions ?? []).reduce((acc, action) => {
-        return acc + JSON.stringify({
+        return acc + jsonText({
           name: action.name,
           description: action.descriptionCompressed ?? action.description,
           parameters: (action.parameters ?? []).map((p) => ({
@@ -715,7 +716,7 @@ it.effect('WEB_FETCH / WEB_SEARCH enforce HTTPS-only SSRF rules, HTML readabilit
       const piCoreChars = (codingToolsPlugin.actions ?? [])
         .filter((a) => a.name === "READ" || a.name === "WRITE" || a.name === "EDIT" || a.name === "SHELL")
         .reduce((acc, action) => {
-          return acc + JSON.stringify({
+          return acc + jsonText({
             name: action.name,
             description: action.descriptionCompressed ?? action.description,
             parameters: (action.parameters ?? []).map((p) => ({
@@ -737,11 +738,11 @@ it.effect('WEB_FETCH / WEB_SEARCH enforce HTTPS-only SSRF rules, HTML readabilit
         "text/event-stream",
       )
       const emptyParsed = parseKeylessSearchResponse(
-        JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "{\"results\":[]}" }] } }),
+        (try orDie(Effect.try(() => JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "{\"results\":[]}" }] } })))),
         "application/json",
       )
       const rpcErrParsed = parseKeylessSearchResponse(
-        JSON.stringify({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text: "upstream fail" }] } }),
+        (try orDie(Effect.try(() => JSON.stringify({ jsonrpc: "2.0", id: 1, result: { isError: true, content: [{ type: "text", text: "upstream fail" }] } })))),
         "application/json",
       )
 
@@ -756,7 +757,7 @@ it.effect('WEB_FETCH / WEB_SEARCH enforce HTTPS-only SSRF rules, HTML readabilit
         limit: 999_999,
       }))
       const deviceFiles = new Map<string, string>(Array.from({ length: 400 }, (_, i) => [`f-${i}.txt`, `content ${i}`]))
-      deviceFiles.set("big.b64", "QUJD".repeat(10_000))
+      deviceFiles.set("big.b64", (try orDie(Effect.try(() => "QUJD".repeat(10_000)))))
       let deviceFailing = false
       const deviceRuntime = {
         ...byteEnv.runtime,
@@ -901,10 +902,10 @@ it.effect("Shell argument tokenization keeps PowerShell backslashes and honors P
   const raw = String.raw`echo "snow\\path" "ordinary text"`
   const posix = ["echo", String.raw`snow\path`, "ordinary text"]
   const powershell = ["echo", String.raw`snow\\path`, "ordinary text"]
-  assert.deepStrictEqual(
+  try Effect.try(() => assert.deepStrictEqual(
     [splitShellArgs(raw), splitShellArgs(raw, "posix"), splitShellArgs(raw, "powershell")],
     [posix, posix, powershell],
-  )
+  ))
 })
 
 it.effect('The forbidden-command list matches tokens through quoting, operators, subshells and wrappers, and power commands need confirmation (spec/codingTools/shellSession.md, "Background stdin reaches a command interpreter only through the command policy")', effect () => {

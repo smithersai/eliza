@@ -571,7 +571,7 @@ effect function renderInto(rendering: Rendering) {
   if (abi !== undefined && request.tag === "NativeFor")
     try writeFiles(overlay, {
       ...Object.fromEntries(staged.map((entry) => [`native-${NATIVE_TARGETS[abi].arch}/${entry.library.name}`, entry.data])),
-      [REPORT]: `${JSON.stringify({
+      [REPORT]: `${(try orDie(Effect.try(() => JSON.stringify({
         schemaVersion: 1,
         apkSha256: hexOf(call.apk.sha256),
         abi,
@@ -580,7 +580,7 @@ effect function renderInto(rendering: Rendering) {
         deferred: request.install === "SoongDeferred",
         ...(request.install === "MakeRules" || rendering.receipt === undefined ? {} : { soongPatch: rendering.receipt }),
         libraries: records,
-      }, null, 2)}\n`,
+      }, null, 2))))}\n`,
     })
   if (rendering.provisioning === undefined) return null
   const admitted = try provisioningComponents(rendering.tree, call.descriptor.packageName, rendering.provisioning)
@@ -610,7 +610,7 @@ function refusalMessage(reason: StagingRefusal): string {
 effect function record(output: string, entry: LauncherRecord) {
   const files = try FileSystem.FileSystem
   const path = try Path.Path
-  try mapError(files.writeFileString(path.join(output, RECORD), `${JSON.stringify(entry, null, 2)}\n`), (cause) => new OverlayWriteFailed({ output, message: `Could not record ${RECORD}: ${cause.message}` }))
+  try mapError(files.writeFileString(path.join(output, RECORD), `${(try orDie(Effect.try(() => JSON.stringify(entry, null, 2))))}\n`), (cause) => new OverlayWriteFailed({ output, message: `Could not record ${RECORD}: ${cause.message}` }))
 }
 
 export effect function stageLauncher(options: StageOptions) {
@@ -793,7 +793,7 @@ export effect function finalizeNative(output: string) {
     const converted = overlayFiles(finalized.call.descriptor, overlayPlan(finalized.call), { ...checked.native, rule: "soong" })
     try files.writeFileString(path.join(directory, "Android.bp"), converted.files["Android.bp"] ?? "")
     try files.remove(path.join(directory, "Android.mk"))
-    try files.writeFileString(path.join(directory, REPORT), `${JSON.stringify({ ...checked.report, installRule: "soong-app-native", deferred: false, libraries: converted.records }, null, 2)}\n`)
+    try files.writeFileString(path.join(directory, REPORT), `${(try orDie(Effect.try(() => JSON.stringify({ ...checked.report, installRule: "soong-app-native", deferred: false, libraries: converted.records }, null, 2))))}\n`)
     if ((try observeStagedOverlay(directory, finalized)) === undefined)
       throw new NativeFinalizeRefused({ output: directory, message: `The converted launcher overlay could not be read back at ${directory}` })
     try record(directory, result)

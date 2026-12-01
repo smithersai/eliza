@@ -1,4 +1,5 @@
 // spec/files/library.md, "Story: Let a workflow save and read my browser files without repeating or half-reading anything"; spec/files/library.md, "A workflow attachment and its receipt commit together, and a replay returns the receipt without saving again"; spec/files/library.md, "A workflow reads its Files source whole and unchanged, or not at all"; spec/files/library.md, "An imported folder arrives whole under a name not yet used, or not at all"
+import { jsonText } from "@elizaos/total"
 module browser {
   /** @throws {never} */
   export function receiptOf(bytes: Uint8Array | undefined): { fingerprint: string; result: { id: string; name: string; sha256: string } } | undefined {
@@ -69,7 +70,7 @@ export effect function saveWorkflowAttachment(input: MailAttachment & { readonly
   const reviewed = try mapError(reviewMailAttachment(input), (failure) => refused("invalid", failure.message))
   const bytes = decodeBase64(input.dataBase64)
   if (name === undefined || bytes === undefined) throw refused("invalid", "Choose a valid file name.")
-  const fingerprint = JSON.stringify([name, input.mimeType, reviewed.sha256])
+  const fingerprint = (try orDie(Effect.try(() => JSON.stringify([name, input.mimeType, reviewed.sha256]))))
   const library = try LibraryStore
   const now = try Clock.currentTimeMillis
   const saved: WorkflowSaved = { id: try mapError(allocateLibraryId, unavailable), name, sha256: reviewed.sha256 }
@@ -84,7 +85,7 @@ export effect function saveWorkflowAttachment(input: MailAttachment & { readonly
     const store = childrenOf(rows, LIBRARY_ROOT).find((row) => row.name === RECEIPT_STORE && row.directory) ?? folderRow(LIBRARY_ROOT, RECEIPT_STORE, now)
     const free = freeName(name, childrenOf(rows, folder.id).map((row) => row.name)) ?? `${saved.id}-${name}`
     answered = { ...saved, name: free }
-    const receipt = new TextEncoder().encode(JSON.stringify({ fingerprint, result: answered }))
+    const receipt = new TextEncoder().encode(jsonText({ fingerprint, result: answered }))
     return {
       put: [
         ...(receipts === undefined ? [folder] : []),
@@ -126,7 +127,7 @@ export effect function workflowFiles(recent: boolean) {
       modifiedAt: row.modifiedAt, contentStatus: text === undefined ? "binary" : "text", ...(text === undefined ? {} : { text }) })
   }
   const after = try sourceRows(recent)
-  const same = JSON.stringify(after.chosen.map((row) => [row.id, row.revision])) === JSON.stringify(before.chosen.map((row) => [row.id, row.revision]))
+  const same = (try orDie(Effect.try(() => JSON.stringify(after.chosen.map((row) => [row.id, row.revision]))))) === (try orDie(Effect.try(() => JSON.stringify(before.chosen.map((row) => [row.id, row.revision])))))
   if (!sourceAdmitted({ recent, files: after.count, textOverLimit: false, changedDuringRead: !same })) throw refused("changed", "Files changed during the read. Run the step again.")
   return { scope: recent ? "20 most recently imported or changed files" : "All managed files", files }
 }

@@ -1,4 +1,5 @@
 // spec/core/context.md, "Story: Keep a long conversation within reach on a host with no reviewer"; spec/core/context.md, "A host with no reviewer defers old history by position, in fixed steps from a user message"
+import { jsonText } from "@elizaos/total"
 import { shownFrom, windowBoundary } from "../../gen/core__context.ts"
 
 export const HISTORY_WINDOW_MAX_SOURCES = 40
@@ -182,7 +183,7 @@ export function historyWindowNotice(window: { readonly deferred: readonly unknow
       ? ` Answer from ${held} when they hold what the request needs. When they do not (an earlier item, "as before", "like last time", an unresolved "it" or "that", something said, given or done earlier), read first through ${readThrough}: search the subject's main words, or read a known reference. Do not reply that you do not know, do not have or will check something before such a read. When the read finds nothing, say what you looked for and that this conversation does not hold it.`
       : ` Answer from ${held} when they hold what the request needs. When they do not, call RESTORE_CONTEXT alone with scope=history and a reason to read the deferred dialogue captured for this turn. If the restored dialogue does not answer the request, say what is missing without assuming the conversation never held it.`
   const exchanges = window.recalled.length > 0
-    ? `\n\nRecalled earlier exchanges, oldest first, said in this conversation before the messages shown and not in this turn:\n${window.recalled.map(({ fromUser, text }) => `${fromUser ? "user" : "assistant"}: ${JSON.stringify(text)}`).join("\n")}`
+    ? `\n\nRecalled earlier exchanges, oldest first, said in this conversation before the messages shown and not in this turn:\n${window.recalled.map(({ fromUser, text }) => `${fromUser ? "user" : "assistant"}: ${jsonText(text)}`).join("\n")}`
     : ""
   return `${window.deferred.length} earlier messages and the recorded outcomes of their requests are not shown. The conversation holds only the most recent ones.${recalled} They were deferred by position, not reviewed, and that alone is no reason to read them.${read}${exchanges}`
 }

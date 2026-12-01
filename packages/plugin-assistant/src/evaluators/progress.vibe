@@ -1,4 +1,5 @@
 // spec/assistant/evaluatorProgress.md, "Story: Resume validated output without redoing its inference"; spec/assistant/evaluatorProgress.md, "Only the selected sources, references, removals and trigger fence output"; spec/assistant/evaluatorProgress.md, "Durable staging retains the first output and its binding until settlement"; spec/assistant/evaluatorProgress.md, "Commit acknowledges selected evidence only after all reducers succeed"; spec/assistant/evaluatorProgress.md, "Story: Retire stale evidence with a recoverable audit record"; spec/assistant/evaluatorProgress.md, "Stale evidence prepares an audit before any reducer can retire it"
+import { uriComponent } from "@elizaos/total"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { hashStableJson, type Memory } from "@elizaos/core"
 import {
@@ -15,7 +16,7 @@ export interface ProgressScope {
 }
 
 const progressKey = ({ agentId, roomId, entityId, evaluator, schemaVersion }: ProgressScope) =>
-  `evaluator-progress:${agentId}:${roomId}:${entityId}:${encodeURIComponent(evaluator)}:v${schemaVersion}`
+  `evaluator-progress:${agentId}:${roomId}:${entityId}:${uriComponent(evaluator)}:v${schemaVersion}`
 const outputKey = (scope: ProgressScope, binding: string) => `${progressKey(scope)}:output:${binding}`
 
 export function sourceOf(message: Memory): SourceRevision {

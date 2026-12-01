@@ -1,4 +1,5 @@
 // spec/wallet/custody.md, "Story: Hold my own keys on my device"; spec/wallet/requests.md, "Story: Let the agent ask, and decide myself"; spec/wallet/index.md, "Story: Recover the real outcome of an on-chain operation"; spec/wallet/index.md, "Story: Preview an exact wallet operation before executing it"; spec/wallet/index.md, "Story: Inspect wallet holdings and venue quotes before making changes"
+import { repeated } from "@elizaos/total"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import type { ActionResult, IAgentRuntime, Memory, ProviderResult, State, UUID } from "@elizaos/core"
@@ -258,8 +259,8 @@ it.live('Make the wallet once on the device, seal its keys, and serve nothing wh
     ], { concurrency: "unbounded" })
     const first = created.status === 200 ? created.body : raced.body
     for (const answer of [created, raced]) {
-      if (answer.status === 200) assert.deepEqual(answer.body.accounts, first.accounts)
-      else assert.deepEqual([answer.status, answer.reason], [409, "This wallet was already made."])
+      if (answer.status === 200) (try orDie(Effect.try(() => assert.deepEqual(answer.body.accounts, first.accounts))))
+      else (try orDie(Effect.try(() => assert.deepEqual([answer.status, answer.reason], [409, "This wallet was already made."]))))
     }
     const second = (try called<WalletStatus>(routes, "POST", "/api/wallet")).body
     const sealed = files.asPreviousFormat()
@@ -394,9 +395,9 @@ it.live('Confirm imported accounts from native, keep them across a restart, reco
   if (first === undefined || primary === undefined) return try Effect.die("The wallet did not create the fixture accounts")
   const previewAt = walletPaths.nativeImportPreview
   const finishAt = walletPaths.nativeImportFinish
-  const denied = try promise(() => native.call(previewAt, { ...native.preview(first), proof: "0".repeat(64) }))
+  const denied = try promise(() => native.call(previewAt, { ...native.preview(first), proof: repeated("0", 64) }))
   const foreign = try promise(() => native.call(previewAt, native.preview(first), "foreign-token"))
-  const changedKey = try promise(() => native.call(previewAt, { ...native.preview(first), privateKey: "0".repeat(64) }))
+  const changedKey = try promise(() => native.call(previewAt, { ...native.preview(first), privateKey: repeated("0", 64) }))
   const corrupt = try promise(() => native.call(previewAt, native.preview(mismatchedPublicKey)))
   const approved = try Effect.try(() => native.preview(first))
   const staged = try promise(() => native.call(previewAt, approved))
@@ -405,7 +406,7 @@ it.live('Confirm imported accounts from native, keep them across a restart, reco
   const competing = try promise(() => native.call(previewAt, native.preview(first)))
   const before = try promise(() => native.call(walletPaths.wallet))
   const premature = try promise(() => native.revealAt(first))
-  const wrong = try promise(() => native.call(finishAt, native.finish("commit", { ...preview, address: `0x${"1".repeat(40)}` })))
+  const wrong = try promise(() => native.call(finishAt, native.finish("commit", { ...preview, address: `0x${repeated("1", 40)}` })))
   const expired = try promise(() => native.call(finishAt, native.finish("commit", preview, 1)))
   const cancel = try Effect.try(() => native.finish("cancel", preview))
   const relabelled = try promise(() => native.call(finishAt, { ...cancel, action: "commit" }))
@@ -459,7 +460,7 @@ it.live('Confirm imported accounts from native, keep them across a restart, reco
   const previousLaunch = try promise(() => restart.call(finishAt, earlier))
   try Effect.forEach(confirmed, ({ view, kind }) => effect {
     const staleProof = try promise(() => restart.call(finishAt, native.finish("recover", view)))
-    const wrongDigest = try promise(() => restart.call(finishAt, restart.finish("recover", { ...view, keyDigest: "0".repeat(64) })))
+    const wrongDigest = try promise(() => restart.call(finishAt, restart.finish("recover", { ...view, keyDigest: repeated("0", 64) })))
     const lookup = try sync(() => restart.finish("recover", view))
     const result = try promise(() => restart.call(finishAt, lookup))
     const replay = try promise(() => restart.call(finishAt, lookup))
@@ -682,7 +683,7 @@ it.live('The agent reads the wallet and asks for a token transfer, and only the 
     const id = waiting[0]?.id ?? 0
     const untouched = { sends: chain.sent.length, tokens: String(chain.tokens(chain.recipient)) }
     const review = (try called<WalletReview>(routes, "POST", `/api/wallet/requests/${id}/review`)).body
-    const wrong = try called<WalletDecided>(routes, "POST", `/api/wallet/requests/${id}/decide`, { decision: "approve", intentId: review.intentId, commitment: "0".repeat(64) })
+    const wrong = try called<WalletDecided>(routes, "POST", `/api/wallet/requests/${id}/decide`, { decision: "approve", intentId: review.intentId, commitment: (try orDie(Effect.try(() => "0".repeat(64)))) })
     const again = (try called<WalletReview>(routes, "POST", `/api/wallet/requests/${id}/review`)).body
     const decided = (try called<WalletDecided>(routes, "POST", `/api/wallet/requests/${id}/decide`, { decision: "approve", intentId: again.intentId, commitment: again.commitment })).body
     const context = (try told(wallet, OWNER)).data

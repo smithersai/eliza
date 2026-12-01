@@ -1,4 +1,5 @@
 // spec/calendar/availability.md, "Story: Share only the occupied time in my reviewed calendars"; spec/calendar/availability.md, "Choose a bounded interval and accept occupancy-only rows"; spec/calendar/availability.md, "Return sorted rows and preserve their multiplicity"
+import { jsonText } from "@elizaos/total"
 import { aggregate, countAdmitted, lookupOverlap, resultAdmitted, rowsAdmitted, type Availability, type BusySlot, type EventRow,
   type TimeWindow, type WindowRequest } from "../../gen/calendar__availability.effect.vibe"
 import { startOfCivilDay } from "../clock.vibe"
@@ -85,7 +86,7 @@ export function canonicalAvailability(result: CalendarAvailabilityResult): Calen
 }
 
 export function sameAvailabilityResult(left: CalendarAvailabilityResult, right: CalendarAvailabilityResult): boolean {
-  return JSON.stringify(canonicalAvailability(left)) === JSON.stringify(canonicalAvailability(right))
+  return jsonText(canonicalAvailability(left)) === jsonText(canonicalAvailability(right))
 }
 
 export effect function calendarEventOverlapsRange(range: unknown, event: unknown): boolean!AvailabilityRefused {

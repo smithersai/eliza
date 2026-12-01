@@ -1,4 +1,5 @@
 // spec/cloud/shared/metering.md, "Story: Settle every call once"; spec/cloud/services/speech.md, "Story: Speak a reply as audio"; spec/cloud/services/speech.md, "Story: Transcribe a recording"; spec/cloud/services/speech.md, "Batch speech uses its organization request key and the applicable standard limit"
+import { jsonText } from "@elizaos/total"
 import { Sink } from "effect"
 import { addFrame, providerRetryMs, replyOf, settlementOf, speechHoldKey, sttCheck, sttCost, sttMeasured, ttsCheck, ttsHeaders, ttsQuote, type Pick as SpeechPick, type ProviderReply, type SpeechProfile, type SpeechSettlement, type TimedStream, type TtsRequest } from "../../gen/cloud__services__speech.effect.vibe"
 import { refused, Refused } from "../http/refusal.vibe"
@@ -195,7 +196,7 @@ function timedLines(source: Stream.Stream<Uint8Array, SpeechFailure>) {
     const step = addFrame(sent, audioBytesOf(frame.audioBase64))
     if (step.tag === "StreamBroken") return Stream.fail(new ProviderInvalidResponse())
     sent = step.stream
-    return Stream.succeed(encoder.encode(JSON.stringify({ type: "audio", sequence: step.sequence, audioBase64: frame.audioBase64, alignment: frame.alignment }) + "\n"))
+    return Stream.succeed(encoder.encode(jsonText({ type: "audio", sequence: step.sequence, audioBase64: frame.audioBase64, alignment: frame.alignment }) + "\n"))
   })
 }
 
@@ -331,12 +332,12 @@ effect function hear(context: RouteContext): HttpServerResponse.HttpServerRespon
   const call = prepareTranscription(settings, request) catch effect (failure) => { throw providerRefusal(failure, context.now) }
   const quote = sttCost(profile, upload.durationMs)
   const heard: Transcription = try heldTranscription(context, quote, upload, call, (answer) => sttMeasured(profile, { tag: "DurationReported", ms: answer.durationMs }, quote))
-  return HttpServerResponse.jsonUnsafe({
+  return (try orDie(Effect.try(() => HttpServerResponse.jsonUnsafe({
     transcript: heard.transcript,
     duration_ms: heard.durationMs,
     ...(heard.segments === undefined ? {} : { segments: heard.segments }),
     ...(heard.words === undefined ? {} : { words: heard.words })
-  }, { status: 200, headers: { "cache-control": "no-store", "x-eliza-stt-provider": settings.provider } })
+  }, { status: 200, headers: { "cache-control": "no-store", "x-eliza-stt-provider": settings.provider } }))))
 }
 
 export const batchSpeechRoutes: ReadonlyArray<Route> = [

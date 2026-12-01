@@ -29,11 +29,12 @@
     "@elizaos/cloud": "workspace:*",
     "@elizaos/core": "workspace:*",
     "@elizaos/plugin-workflow-client": "workspace:*",
+    "@elizaos/total": "workspace:*",
     "@jitl/quickjs-singlefile-browser-release-sync": "0.32.0",
     "effect": "4.1.1",
     "quickjs-emscripten-core": "0.32.0",
     "typescript": "catalog:",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.1",
@@ -41,7 +42,7 @@
     "@electric-sql/pglite": "catalog:",
     "@elizaos/plugin-workflow-worker": "workspace:*",
     "@types/node": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   }

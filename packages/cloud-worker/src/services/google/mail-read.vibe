@@ -338,7 +338,7 @@ effect function arrivalRoute(context: RouteContext) {
   const capability = "google.gmail.triage"
   if (!grantId || !subject || !selection.grantedCapabilities.includes(capability)) throw refused("GoogleReauthRequired")
   const { settings } = try Deployment
-  const identity = JSON.stringify([grantId, subject])
+  const identity = (try orDie(Effect.try(() => JSON.stringify([grantId, subject]))))
   const binding = sha256Hex(inboxWatchBinding(settings.api, caller.userId, caller.organizationId, identity, {
     kind: mode === "DeviceWatch" ? "device" : "browser", hash: tokenDigest(token)
   })) + ":"
@@ -360,7 +360,7 @@ effect function arrivalRoute(context: RouteContext) {
       if (failure._tag === "InboxHistoryInvalid") throw refused("ProviderInvalidResponse")
       throw failure
     }
-    const cursor = presentedCursor ?? encodeCursor(try seal("gmail-arrival", binding + JSON.stringify(answer.watch)))
+    const cursor = presentedCursor ?? encodeCursor(try seal("gmail-arrival", binding + (try orDie(Effect.try(() => JSON.stringify(answer.watch))))))
     const current = try readGrantStatus(caller, grantId, null, try Clock.currentTimeMillis)
     try recheckAccess(authorization, caller, "ServiceAccess")
     const grantCurrent = current.connected && current.connectionId === grantId && current.identity?.id === subject && current.grantedCapabilities.includes(capability)

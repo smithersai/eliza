@@ -128,7 +128,7 @@ effect function provider<A>(call: ProviderCall, schema: Schema.Codec<A>): A!(Pro
   const deployment = try Deployment
   const billing = deployment.settings.billing
   if (billing === undefined) throw new ProviderFailed({ path: call.path, status: 0 })
-  const key = deployment.secret(billing.secretKeyEnv) catch effect () => { throw new ProviderFailed({ path: call.path, status: 0 }) }
+  const key = (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv)))) catch effect () => { throw new ProviderFailed({ path: call.path, status: 0 }) }
   const client = try HttpClient.HttpClient
   const form = new URLSearchParams(call.params === undefined ? [] : call.params.map(([name, value]) => [name, value]))
   const url = `${billing.apiUrl}${call.path}${call.method === "GET" && call.params !== undefined ? `?${form.toString()}` : ""}`

@@ -33,7 +33,7 @@ interface Case {
 effect function launched(state: { readonly path: string; file(name: string): string }, test: Case) {
   const frame = launchFrame()
   const document = try Effect.try(() => launchDocument(test.launch))
-  const parsed = try parseLaunch(JSON.stringify(document), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   const bundled = try bundledPluginMap((test.bundled ?? []).map((plugin) => ({ packageName: plugin.name, plugin })))
   const socket = state.file("agent.sock")
   return {
@@ -170,6 +170,6 @@ it.effect(`Plugins register as storage, the cloud link, the privacy service in t
     bundled: [listedPlugin, productPlugin],
   })
   const running = try acquireRelease(startAgent(input), (agent) => orDie(host("retire agent", () => agent.stop())))
-  const swaps = ["ELIZA_SECRET_SWAP_ENABLED", "ELIZA_PII_SWAP_ENABLED"].map((key) => running.runtime.getSetting(key))
+  const swaps = (try orDie(Effect.try(() => ["ELIZA_SECRET_SWAP_ENABLED", "ELIZA_PII_SWAP_ENABLED"].map((key) => running.runtime.getSetting(key)))))
   try Effect.try(() => assert.deepStrictEqual({ ready: running.status.ready, registered, swaps }, { ready: true, registered: order, swaps: [true, false] }))
 }, 120_000)

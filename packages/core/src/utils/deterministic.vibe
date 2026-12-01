@@ -1,4 +1,5 @@
 // spec/core/protocols.md, "Story: Share canonical values across hosts and plugins"
+import { jsonText } from "@elizaos/total"
 import { EXAMPLE_NAMES } from "./example-names.vibe"
 
 const UINT32_MAX = 0x100000000
@@ -97,7 +98,7 @@ export function getDeterministicNames(
 }
 
 export function stableStringify(value: unknown): string {
-  return JSON.stringify(sortStable(value))
+  return jsonText(sortStable(value))
 }
 
 function sortStable(value: unknown): unknown {

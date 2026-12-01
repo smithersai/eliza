@@ -1,4 +1,5 @@
 // spec/maps/savedPlaces.md, "A save under a known key repeats its first outcome, and only a new change writes"
+import { jsonText } from "@elizaos/total"
 import type { EffectReceipt } from "@elizaos/core"
 import { agentChangesLimit, agentPlacesLimit, saveCommitted, saveCourse } from "../gen/maps__savedPlaces.effect.vibe"
 import { boundedText, MapsFailure } from "@elizaos/plugin-maps-client"
@@ -58,7 +59,7 @@ const maxAttempts = 16
 
 function applied(change: Change, saves: Saves): boolean {
   const current = saves.savedPlaces.find((saved) => saved.id === change.result.id)
-  return current !== undefined && JSON.stringify(current) === JSON.stringify(change.result)
+  return current !== undefined && jsonText(current) === jsonText(change.result)
 }
 
 export function agentSaves(store: AgentSavedPlaceStore) {
@@ -111,7 +112,7 @@ export function agentSaves(store: AgentSavedPlaceStore) {
         savedPlaces: existing === undefined ? [...saves.savedPlaces, savedPlace] : saves.savedPlaces.map((saved) => saved.id === id ? savedPlace : saved),
         changes: [...saves.changes.filter((change) => change !== prior), { key, digest, mutationId: commit, committedAt, result: savedPlace }],
       }
-      const written = try store.write(ownerEntityId, revision, JSON.stringify(next))
+      const written = try store.write(ownerEntityId, revision, (try orDie(Effect.try(() => JSON.stringify(next)))))
       if (!saveCommitted(course, written)) continue
       return {
         savedPlace, replayed: false, commitId: commit, committedAt, key, currentlyApplied: true, current: savedPlace,

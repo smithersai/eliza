@@ -1,4 +1,5 @@
 // spec/os/build/androidBuild.md, "Story: Replace published APKs only with this run's verified set"; spec/os/build/androidHost.md, "A host without local inference carries no model, inference library, model server or model directory"
+import { jsonText } from "@elizaos/total"
 import { ChildProcess } from "effect/process"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import {
@@ -371,7 +372,7 @@ export effect function openAndroidBuild(options: BuildAndroid) {
     output,
     work,
     archive: options.archive === undefined || options.archive === null || !safeRelative(options.archive.output) ? undefined : path.join(root, options.archive.output),
-    machine: try machineOver(load, (next) => orDie(files.writeFileString(state, JSON.stringify(next)))),
+    machine: try machineOver(load, (next) => orDie(files.writeFileString(state, jsonText(next)))),
   }
   return run
 }
@@ -624,7 +625,7 @@ effect function stageArchive(run: AndroidBuildRun, archive: AndroidArchive, name
     try files.copyFile(path.join(run.output, name), path.join(next, name))
   }
   try files.writeFileString(path.join(next, SERVICE_METADATA), serialized(archive.metadata) ?? "null")
-  try files.writeFileString(path.join(next, BUILD_CHECKS), JSON.stringify({ lint: run.options.lint ?? true, androidTest: run.options.androidTest ?? true }, null, 2))
+  try files.writeFileString(path.join(next, BUILD_CHECKS), (try orDie(Effect.try(() => JSON.stringify({ lint: run.options.lint ?? true, androidTest: run.options.androidTest ?? true }, null, 2)))))
   for (const extra of extras) {
     try files.makeDirectory(path.dirname(path.join(next, extra.name)), { recursive: true })
     try files.writeFile(path.join(next, extra.name), extra.bytes)

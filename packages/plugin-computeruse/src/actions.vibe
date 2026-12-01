@@ -1,4 +1,5 @@
 // spec/computerUse/index.md, "Story: Control an authorized computer session"; spec/computerUse/batching.md, "Story: Execute a bounded sequence of desktop actions in a single LLM turn"; spec/computerUse/approvals.md, "Story: Gate computer-use commands by approval mode and operator decisions"
+import { jsonText } from "@elizaos/total"
 import {
   ElizaError,
   logger,
@@ -98,7 +99,7 @@ function approvalCallbackValue(approvalId: string, decision: "approve" | "deny",
 function renderApprovalParameters(parameters: Readonly<Record<string, unknown>>): string {
   const keys = Object.keys(parameters).filter((key) => parameters[key] !== undefined).sort()
   if (keys.length === 0) return "(no parameters)"
-  return keys.map((key) => `${key}: ${JSON.stringify(parameters[key])}`).join("\n")
+  return keys.map((key) => `${key}: ${jsonText(parameters[key])}`).join("\n")
 }
 
 export function buildApprovalPromptContent(approval: PendingApproval, options: ApprovalRelayOptions = {}): Content {

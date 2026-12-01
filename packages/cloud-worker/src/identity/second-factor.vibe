@@ -394,7 +394,7 @@ effect function enrollTotp(context: RouteContext) {
     const query = new URLSearchParams({ secret: seed, issuer, algorithm: "SHA1", digits: "6", period: "30" })
     return {
       secret: seed,
-      otpauthUri: `otpauth://totp/${encodeURIComponent(`${issuer}:${who.email ?? who.userId}`)}?${query}`,
+      otpauthUri: `otpauth://totp/${(try orDie(Effect.try(() => encodeURIComponent(`${issuer}:${who.email ?? who.userId}`))))}?${query}`,
       expiresAt: after.factors.totp.tag === "Pending" ? after.factors.totp.setupExpiresAt : family.now
     }
   }))
@@ -404,7 +404,7 @@ effect function enrollSms(context: RouteContext) {
   const caller = try sessionOf(context.caller)
   const body = try jsonBody(context, PhoneBody)
   const deployment = try Deployment
-  if (!phonePattern.test(body.phone) || !deployment.settings.signIn.smsCountries.some((country) => body.phone.startsWith(country))) throw refused("InvalidRequest")
+  if (!phonePattern.test(body.phone) || !(try orDie(Effect.try(() => deployment.settings.signIn.smsCountries.some((country) => body.phone.startsWith(country)))))) throw refused("InvalidRequest")
   try sendLimited(context, body.phone)
   const code = smsCode()
   const digest = try keyedDigest(`setup:${caller.userId}:${code}`)

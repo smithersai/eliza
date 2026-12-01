@@ -72,7 +72,7 @@ export effect function savedPlaces(key: string) {
     if (!maySaveTo({ readable: true, existing, count, confirmed: false })) {
       throw new MapsFailure({ code: "storage", message: "Remove a saved place before adding another." })
     }
-    const value = JSON.stringify({ version: 1, items })
+    const value = (try orDie(Effect.try(() => JSON.stringify({ version: 1, items }))))
     try mapError(store.set(key, value), unconfirmed)
     const confirmed = (try mapError(store.get(key), unconfirmed)) === value
     if (!savedChangeDone({ readable: true, existing, count, confirmed })) throw unconfirmed()

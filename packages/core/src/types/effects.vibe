@@ -380,7 +380,7 @@ export effect function normalizeEffectReceipts(
     const receipt = try normalizeEffectReceipt(rawReceipt)
     const existing = byId.get(receipt.receiptId)
     if (existing) {
-      if (JSON.stringify(existing) !== JSON.stringify(receipt)) {
+      if ((try orDie(Effect.try(() => JSON.stringify(existing)))) !== (try orDie(Effect.try(() => JSON.stringify(receipt))))) {
         throw invalid("Effect receipt ID was reused for a different outcome.", { receiptId: receipt.receiptId })
       }
       continue

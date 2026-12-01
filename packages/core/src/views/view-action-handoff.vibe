@@ -1,4 +1,5 @@
 // spec/core/views.md, "Story: Deliver a completed action to the intended view"; spec/core/views.md, "Completion requires matching request renderer installation and view identities"
+import { uriComponent } from "@elizaos/total"
 import { type Foreign, foreignSync, thrown } from "../edge.vibe"
 import { normalizeCompletedActionHandoffId } from "../events.vibe"
 import { parseViewInteractionClientId } from "./view-interact-protocol.vibe"
@@ -67,7 +68,7 @@ effect function findViewActionHandoff(
       const declaredViewPath = asNonEmptyString(readOwnValue(values, "viewPath"))
 
       const viewPath = isBrowserWorkspaceHandoff && actionUrl
-        ? `/browser?browse=${try foreignSync(() => encodeURIComponent(actionUrl))}`
+        ? `/browser?browse=${try foreignSync(() => uriComponent(actionUrl))}`
         : declaredViewPath
       const subview = asNonEmptyString(readOwnValue(values, "subview"))
       const completedActionHandoffId = normalizeCompletedActionHandoffId(

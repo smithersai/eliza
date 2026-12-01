@@ -1,4 +1,5 @@
 // spec/agent/client/turns.md, "Story: Stop a reply without sending the next message against an uncertain room"; spec/agent/client/turns.md, "Story: Get the reply to my message even when the stream drops"; spec/agent/client/turns.md, "A message is posted only to the bound room, one turn at a time, and never while a Stop is waiting or uncertain"; spec/agent/client/turns.md, "Stop is posted once for the posted turn, and only a receipt for its room and reason confirms it"; spec/agent/client/turns.md, "An uncertain Stop refuses the next send once and unbinds only the stopped conversation"; spec/agent/client/turns.md, "Binding another conversation or resetting starts a new generation with no open or stopped turn"; spec/agent/client/turns.md, "A stream that drops before its terminal frame is resent once without streaming under the same clientMessageId"; spec/agent/client/turns.md, "A conversation the agent no longer has ends the turn as a conversation failure and unbinds it"; spec/agent/conversation/turns.md, "A failed reply names the owner's fix, and only a live rate limit carries its wait"; spec/agent/client/runtimeClient.md, "A request carries only device headers and the client id, a bounded few"
+import { ranSync } from "@elizaos/total"
 import {
   Machine, boundConversation, boundRoom, enabled, heldConversation, machine, stopConfirmedBy, stopReason, stopTurn, turnId,
   type Attempt, type ClientCall, type ClientStep, type Event, type StopReceipt, type StreamEnd, type TurnClient,
@@ -102,7 +103,7 @@ effect function hold() {
 
 export function openTurnSession(transport: TurnTransport): Session {
   return {
-    transport, machine: Effect.runSync(hold()), keys: new Map(), conversationIds: new Map(), roomIds: new Map(), records: new Map(), rooms: new Map(),
+    transport, machine: ranSync(hold()), keys: new Map(), conversationIds: new Map(), roomIds: new Map(), records: new Map(), rooms: new Map(),
     live: undefined, stopping: undefined,
   }
 }
@@ -139,7 +140,7 @@ function receiptOf(session: Session, answer: unknown): StopReceipt {
 }
 
 effect function postStop(session: Session, turn: number, room: number) {
-  const roomId = encodeURIComponent(session.rooms.get(room) ?? "")
+  const roomId = (try orDie(Effect.try(() => encodeURIComponent(session.rooms.get(room) ?? ""))))
   const answer = tryPromise(() => session.transport.request(`/api/turns/${roomId}/abort`, { reason: stopReason })) catch () => undefined
   const receipt = receiptOf(session, answer)
   try advanceTurns(session, { type: "observeStop", turn, receipt })
@@ -156,7 +157,7 @@ function settle(session: Session, step: ClientStep | undefined): Promise<StopRes
     if (call.tag === "PostStop") session.stopping = runPromise(postStop(session, call.turn, call.room))
   }
   const posted = step?.out.some((call) => call.tag === "PostStop") === true
-  const waiting = posted || stopTurn(Effect.runSync(session.machine.get()).stop) > 0
+  const waiting = posted || stopTurn(ranSync(session.machine.get()).stop) > 0
   return waiting && session.stopping !== undefined ? session.stopping : Promise.resolve(idle)
 }
 
@@ -287,11 +288,11 @@ export class TurnController {
   }
 
   #state(): TurnClient {
-    return Effect.runSync(this.#session.machine.get())
+    return ranSync(this.#session.machine.get())
   }
 
   #change(event: Event): Promise<StopResult> {
-    return settle(this.#session, Effect.runSync(advanceTurns(this.#session, event)))
+    return settle(this.#session, ranSync(advanceTurns(this.#session, event)))
   }
 
   get generation(): number {
@@ -341,7 +342,7 @@ export class TurnController {
   releaseStopped(clientMessageId: ClientMessageId): void {
     const stopped = this.#state().stopped
     if (stopped.tag === "StoppedAt" && this.#session.keys.get(stopped.turn) === clientMessageId) {
-      Effect.runSync(advanceTurns(this.#session, { type: "releaseStopped", turn: stopped.turn, conversation: stopped.conversation }))
+      ranSync(advanceTurns(this.#session, { type: "releaseStopped", turn: stopped.turn, conversation: stopped.conversation }))
     }
   }
 }

@@ -1,4 +1,5 @@
 // spec/openai/index.md, "Story: Use an OpenAI-compatible model for the requested capability"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import {
   createModelAttemptAllowance,
@@ -141,20 +142,20 @@ it('OpenAI & Cerebras prompt-cache usage, omitted content on tool_calls, normali
     }
     res.writeHead(200, { "content-type": "application/json" })
     if (callIndex === 1) {
-      res.end(JSON.stringify({
+      res.end(jsonText({
         choices: [{ message: { tool_calls: [{ id: "call_1", type: "function", function: { name: "READ", arguments: "{\"path\":\"a.ts\"}" } }] }, finish_reason: "tool_calls" }],
         usage: { prompt_tokens: 2048, completion_tokens: 64, total_tokens: 2112, prompt_tokens_details: { cached_tokens: 1920, audio_tokens: 0 } },
       }))
       return
     }
     if (callIndex === 2) {
-      res.end(JSON.stringify({
+      res.end(jsonText({
         choices: [{ message: { content: "found", tool_calls: [] }, finish_reason: "stop" }],
         usage: { prompt_tokens: 256, completion_tokens: 16, total_tokens: 272, prompt_tokens_details: { cached_tokens: 0 } },
       }))
       return
     }
-    res.end(JSON.stringify({
+    res.end(jsonText({
       choices: [{ message: { content: "legacy" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 },
     }))
@@ -259,13 +260,13 @@ it('Streaming tool call deltas, tool-message pairing repair, lone surrogate sani
     }
     res.writeHead(200, { "content-type": "application/json" })
     if (reqNum === 2) {
-      res.end(JSON.stringify({
+      res.end(jsonText({
         choices: [{ message: { content: "truncated..." }, finish_reason: "length" }],
         usage: { prompt_tokens: 50, completion_tokens: 100, total_tokens: 150 },
       }))
       return
     }
-    res.end(JSON.stringify({
+    res.end(jsonText({
       choices: [{ message: { content: "paired-ok" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 30, completion_tokens: 5, total_tokens: 35 },
     }))
@@ -381,23 +382,23 @@ it('Cerebras routing, base URL isolation, capability gating, reasoning replay, s
     call += 1
     if (req.json?.stream === true) {
       res.writeHead(200, { "content-type": "text/event-stream" })
-      res.write(`data: {"choices":[{"delta":{"content":"{${" ".repeat(4100)}"},"finish_reason":null}]}\n\n`)
+      res.write(`data: {"choices":[{"delta":{"content":"{${repeated(" ", 4100)}"},"finish_reason":null}]}\n\n`)
       res.end("data: [DONE]\n\n")
       return
     }
     res.writeHead(200, { "content-type": "application/json" })
     if (call === 1) {
-      res.end(JSON.stringify({
-        choices: [{ message: { content: JSON.stringify({ __eliza_response: { kind: "ok", n: 7 } }) }, finish_reason: "stop" }],
+      res.end(jsonText({
+        choices: [{ message: { content: jsonText({ __eliza_response: { kind: "ok", n: 7 } }) }, finish_reason: "stop" }],
       }))
       return
     }
-    res.end(JSON.stringify({
+    res.end(jsonText({
       choices: [{
         message: {
           content: null,
           reasoning: "hidden-cot",
-          tool_calls: [{ id: "tc_1", type: "function", function: { name: "math_factorial", arguments: JSON.stringify(toolArgs) } }],
+          tool_calls: [{ id: "tc_1", type: "function", function: { name: "math_factorial", arguments: jsonText(toolArgs) } }],
         },
         finish_reason: "tool_calls",
       }],
@@ -500,45 +501,45 @@ it(`Transient retries, flat Cerebras 400 enrichment, permanent quota/parser non-
     if (prompt === "retry-500") {
       if (primaryCalls === 1) {
         res.writeHead(500, { "content-type": "application/json" })
-        res.end(JSON.stringify({ message: "Encountered a server error, please try again" }))
+        res.end(jsonText({ message: "Encountered a server error, please try again" }))
         return
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ choices: [{ message: { content: "recovered" }, finish_reason: "stop" }] }))
+      res.end(jsonText({ choices: [{ message: { content: "recovered" }, finish_reason: "stop" }] }))
       return
     }
     if (prompt === "quota-429") {
       res.writeHead(429, { "content-type": "application/json", "retry-after": "1" })
-      res.end(JSON.stringify({ error: { code: "insufficient_quota", message: "Quota exhausted" } }))
+      res.end(jsonText({ error: { code: "insufficient_quota", message: "Quota exhausted" } }))
       return
     }
     if (prompt === "parser-400") {
       res.writeHead(400, { "content-type": "application/json" })
-      res.end(JSON.stringify({ type: "generation_error", param: "tool_calls", code: "parser_error", message: "Failed to parse tool call" }))
+      res.end(jsonText({ type: "generation_error", param: "tool_calls", code: "parser_error", message: "Failed to parse tool call" }))
       return
     }
     if (prompt === "cooldown-429") {
       if (req.json?.model === "backup-model") {
         res.writeHead(200, { "content-type": "application/json" })
-        res.end(JSON.stringify({ choices: [{ message: { content: "served-by-backup" }, finish_reason: "stop" }] }))
+        res.end(jsonText({ choices: [{ message: { content: "served-by-backup" }, finish_reason: "stop" }] }))
         return
       }
       res.writeHead(429, { "content-type": "application/json", "retry-after": "60" })
-      res.end(JSON.stringify({ message: "Rate limit exceeded" }))
+      res.end(jsonText({ message: "Rate limit exceeded" }))
       return
     }
     if (prompt === "leased-ok") {
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ choices: [{ message: { content: "leased-reply" }, finish_reason: "stop" }] }))
+      res.end(jsonText({ choices: [{ message: { content: "leased-reply" }, finish_reason: "stop" }] }))
       return
     }
     res.writeHead(429, { "content-type": "application/json", "retry-after": "60" })
-    res.end(JSON.stringify({ message: "Cerebras saturated" }))
+    res.end(jsonText({ message: "Cerebras saturated" }))
   })
 
   const openRouterSrv = await startOpenAiTestServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json" })
-    res.end(JSON.stringify({ choices: [{ message: { content: "openrouter-ok" }, finish_reason: "stop" }] }))
+    res.end(jsonText({ choices: [{ message: { content: "openrouter-ok" }, finish_reason: "stop" }] }))
   })
 
   try {
@@ -713,7 +714,7 @@ it('Embeddings, images, audio transcription/TTS, deep research, and lazy BPE tok
     if (req.url.endsWith("/embeddings")) {
       res.writeHead(200, { "content-type": "application/json" })
       const dim = typeof req.json?.dimensions === "number" ? req.json.dimensions : 384
-      res.end(JSON.stringify({
+      res.end(jsonText({
         data: [{ index: 0, embedding: Array.from({ length: dim }, (_x, i) => i === 0 ? 0.5 : 0) }],
         usage: { prompt_tokens: 4, total_tokens: 4 },
       }))
@@ -721,7 +722,7 @@ it('Embeddings, images, audio transcription/TTS, deep research, and lazy BPE tok
     }
     if (req.url.endsWith("/images/generations")) {
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({
+      res.end(jsonText({
         output_format: "webp",
         data: [{ b64_json: "AQID", revised_prompt: "sharp cat" }],
       }))
@@ -729,7 +730,7 @@ it('Embeddings, images, audio transcription/TTS, deep research, and lazy BPE tok
     }
     if (req.url.endsWith("/chat/completions")) {
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({
+      res.end(jsonText({
         choices: [{ message: { content: "Title: Harbor Dawn\nDescription: Boats moored at sunrise." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 },
       }))
@@ -742,7 +743,7 @@ it('Embeddings, images, audio transcription/TTS, deep research, and lazy BPE tok
         return
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ text: "json transcript" }))
+      res.end(jsonText({ text: "json transcript" }))
       return
     }
     if (req.url.endsWith("/audio/speech")) {
@@ -797,10 +798,10 @@ it('Embeddings, images, audio transcription/TTS, deep research, and lazy BPE tok
       }
       const requested = req.json?.input
       if (typeof requested === "string" && requested in replies) {
-        res.end(JSON.stringify(replies[requested]))
+        res.end(jsonText(replies[requested]))
         return
       }
-      res.end(JSON.stringify({
+      res.end(jsonText({
         id: "resp_1",
         status: "completed",
         output_text: "Deep synthesis.",
@@ -982,7 +983,7 @@ it('Wire strict gating inspects objects nested in combinator and definition subs
 
   const srv = await startOpenAiTestServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" })
-    res.end(JSON.stringify({
+    res.end(jsonText({
       choices: [{ message: { content: "done", tool_calls: [] }, finish_reason: "stop" }],
       usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
     }))

@@ -142,7 +142,7 @@ effect function accountsModel(start: SlackAccounts): AccountsMachine.Shape!! {
 }
 
 export effect function slackUserAccounts(ports: SlackAccountsPorts): SlackUserAccounts!SlackSignInFailed {
-  const sealing = ports.sealing === undefined ? undefined : Redacted.value(ports.sealing)
+  const sealing = ports.sealing === undefined ? undefined : (try orDie(Effect.try(() => Redacted.value(ports.sealing))))
   const raw = try Effect.try({ try: () => { const kept = readKept(ports.file); return kept === undefined ? undefined : unseal(kept, sealing) }, catch: () => signInFailed("SLACK_STORE_UNREADABLE", "The Slack accounts could not be read.") })
   const parsed = raw === undefined ? undefined : Schema.decodeUnknownOption(Schema.fromJsonString(StoredAccounts))(raw)
   if (parsed?._tag === "None") throw signInFailed("SLACK_STORE_UNREADABLE", "The Slack accounts could not be read.")
@@ -204,7 +204,7 @@ export effect function slackUserAccounts(ports: SlackAccountsPorts): SlackUserAc
       }
       const clientId = ports.settings().clientId ?? (try registered())?.clientId
       if (clientId === undefined) throw new SlackLost({ stage: "registration" })
-      const answer = oauth({ grant_type: "refresh_token", refresh_token: Redacted.value(current.refresh), client_id: clientId }) catch effect (failure) => {
+      const answer = oauth({ grant_type: "refresh_token", refresh_token: (try orDie(Effect.try(() => Redacted.value(current.refresh)))), client_id: clientId }) catch effect (failure) => {
         if (failure._tag === "SlackTokenEnded") try ended(current, failure.code)
         throw failure
       }

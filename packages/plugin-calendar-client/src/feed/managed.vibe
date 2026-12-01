@@ -115,7 +115,7 @@ export effect function managedFeed(options: ManagedFeedOptions): ManagedFeed!!Sc
   }
 
   effect function slotFor(grantId: string, calendarId: string): Slot!! {
-    const key = JSON.stringify([grantId, calendarId])
+    const key = (try orDie(Effect.try(() => JSON.stringify([grantId, calendarId]))))
     const known = slots.get(key)
     if (known !== undefined) return known
     const made: Slot = { grantId, calendarId, lock: try Semaphore.make(1), machine: try freshMachine(), active: undefined }

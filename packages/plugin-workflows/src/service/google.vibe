@@ -99,7 +99,7 @@ export effect function readHostedGoogleSource(google: ManagedGoogleReads, input:
     ...(selection.calendarId === undefined ? {} : { calendarId: selection.calendarId }), windowHours: selection.windowHours,
     scope: selection.kind === "email" ? "inbox metadata and snippets only; no message bodies" : "selected calendar events only", possiblyTruncated: truncated, items,
   }
-  const encoded = JSON.stringify(projection)
+  const encoded = (try orDie(Effect.try(() => JSON.stringify(projection))))
   if (encoded.length > 6000 || phoneWorkflowBytes(projection) > 12000) throw new WorkflowRefused({ status: 422, message: "Selected Google input exceeds the reviewed transfer limit" })
   return encoded
 }

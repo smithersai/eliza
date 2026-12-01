@@ -13,14 +13,15 @@
     "@elizaos/core-node": "workspace:*",
     "effect": "4.1.1",
     "js-tiktoken": "^1.0.21",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "vibelang": "0.0.15",
+    "vibelang-vite": "0.0.15",
     "vitest": "catalog:"
   },
   "exports": {

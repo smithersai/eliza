@@ -2,6 +2,7 @@
 // `Machine`; this file only runs the jobs the session allows, writes the specs, keeps the manifest (./doc.ts), and
 // serves the page (./page/, as ../vite.config.ts builds it). What it reads of a project is ./project.ts.
 // README, "Studio".
+import { fixed, jsonText, uriComponent } from "@elizaos/total"
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -32,12 +33,12 @@ const AGENTS: Record<string, Agent> = {
     command: ({ check }) => ["claude", ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
       "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", `Bash(${check}:*)`, "Bash(pnpm check:*)", "Bash(pnpm exec quint:*)",
       "--disallowedTools", "Bash(pnpm accept:*)", "Bash(pnpm run accept:*)", "Bash(npm run accept:*)", "Bash(spec accept:*)"]],
-    link: ({ root, prompt }) => `claude-cli://open?cwd=${encodeURIComponent(root)}&q=${encodeURIComponent(prompt)}`,
+    link: ({ root, prompt }) => `claude-cli://open?cwd=${uriComponent(root)}&q=${uriComponent(prompt)}`,
   },
   codex: {
     label: "Codex",
     command: ({ root }) => ["codex", ["exec", "--json", "-s", "workspace-write", "-C", root, "-"]],
-    link: ({ root, prompt }) => `codex://new?path=${encodeURIComponent(root)}&prompt=${encodeURIComponent(prompt)}`,
+    link: ({ root, prompt }) => `codex://new?path=${uriComponent(root)}&prompt=${uriComponent(prompt)}`,
   },
 }
 
@@ -57,7 +58,7 @@ function readable(line: string): string | undefined {
   if (e.type === "assistant") return (e.message?.content ?? []).map((c: any) =>
     c.type === "text" ? clip(c.text) : c.type === "tool_use" ? `▸ ${c.name} ${clip(String(c.input?.command ?? c.input?.file_path ?? c.input?.pattern ?? ""), 200)}` : "").filter(Boolean).join("\n") || undefined
   // The final message was already shown; the result says only how the run ended, and what it cost.
-  if (e.type === "result") return `${e.is_error ? "✗ failed" : "✓ done"}${e.total_cost_usd ? ` · $${Number(e.total_cost_usd).toFixed(2)}` : ""}`
+  if (e.type === "result") return `${e.is_error ? "✗ failed" : "✓ done"}${e.total_cost_usd ? ` · $${fixed(Number(e.total_cost_usd), 2)}` : ""}`
   // Codex's --json events
   const item = e.item
   if (e.type === "item.completed" && item?.type === "agent_message") return clip(item.text ?? "")
@@ -267,8 +268,8 @@ effect function studio(project: Project, agents: Record<string, Agent>, tree: Pr
     if (!manifest.changes.length) try clearManifest
     else {
       try files.makeDirectory(path.dirname(stateFile(root)), { recursive: true })
-      try files.writeFileString(stateFile(root), JSON.stringify(plan.state, null, 2) + "\n")
-      try files.writeFileString(manifestFile(root), JSON.stringify(manifest, null, 2) + "\n")
+      try files.writeFileString(stateFile(root), (try orDie(Effect.try(() => JSON.stringify(plan.state, null, 2)))) + "\n")
+      try files.writeFileString(manifestFile(root), (try orDie(Effect.try(() => JSON.stringify(manifest, null, 2)))) + "\n")
     }
     try act({ type: "edit" })
     try act({ type: "publish", changes: manifest.changes.length })
@@ -370,7 +371,7 @@ effect function studio(project: Project, agents: Record<string, Agent>, tree: Pr
     })) catch () => undefined
   }, scope)
 
-  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+  const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${jsonText(data)}\n\n`
   /** What a page hears: its job's progress, a little at a time, and when the specs change. */
   const events = Stream.encodeText(Stream.concat(Stream.make(": studio\n\n"), Stream.merge(
     Stream.mapEffect(Stream.debounce(Stream.merge(Stream.fromPubSub(ticks), Stream.map(session.changes, () => undefined)), "100 millis"),

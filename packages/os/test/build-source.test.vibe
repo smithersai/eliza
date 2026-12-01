@@ -1,4 +1,5 @@
 // spec/os/build/sourceIntegrity.md, "Story: Build only from the committed tree I pinned"; spec/os/build/sourceIntegrity.md, "Story: Export pinned files without my local edits"
+import { jsonText } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import {
@@ -12,10 +13,10 @@ import {
 import { commitTree, git, readTree, scratch, scratchRepo, writeTree, type Tree } from "./support/scratch.vibe"
 
 const PINNED: Tree = {
-  "package.json": JSON.stringify({ name: "pinned", workspaces: ["packages/*"] }),
-  "turbo.json": JSON.stringify({ tasks: { build: { outputs: ["dist/**", "*.tgz"] }, "other#test": { outputs: ["coverage/**"] } } }),
+  "package.json": jsonText({ name: "pinned", workspaces: ["packages/*"] }),
+  "turbo.json": jsonText({ tasks: { build: { outputs: ["dist/**", "*.tgz"] }, "other#test": { outputs: ["coverage/**"] } } }),
   ".gitignore": "secret.js\n",
-  "packages/app/package.json": JSON.stringify({ name: "app" }),
+  "packages/app/package.json": jsonText({ name: "app" }),
   "packages/app/index.js": "export const answer = 42\n",
   "packages/app/run.sh": { kind: "executable", content: "#!/bin/sh\necho run\n" },
   "packages/app/current": { kind: "symlink", target: "index.js" },

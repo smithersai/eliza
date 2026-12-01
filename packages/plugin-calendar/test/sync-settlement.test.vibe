@@ -18,32 +18,37 @@ error ProviderDown
 
 it.effect(`Keep the newest sync decision when an old attempt returns late (spec/calendar/syncSettlement.md, "Story: Keep the newest sync decision when an old attempt returns late"; spec/calendar/syncSettlement.md, "A new attempt is leased only on an active channel whose previous lease is gone or expired"; spec/calendar/syncSettlement.md, "Only the leased attempt's failure marks the channel failed"; spec/calendar/syncSettlement.md, "Only the leased attempt's success records the synced point")`, effect () => {
   const channel = try calendarWatchChannel({ storage: memoryStorage(), channelId: "watch-1", leaseMs: 1000 })
-  try channel.queueChange()
-  try channel.queueChange()
-  const late = try channel.runAttempt((attempt) => effect {
-    assert.equal(attempt, 1)
-    try TestClock.adjust("2 seconds")
-    const newer = try channel.runAttempt(() => succeed("synced"))
-    assert.deepEqual(newer, { kind: "recorded", attempt: 2, channel: { channel: "ChannelActive", pending: 0, last: 2, failures: 0, lease: 0 } })
+  try (try orDie(Effect.try(() => channel.queueChange())))
+  try (try orDie(Effect.try(() => channel.queueChange())))
+  const tried1 = try TestClock.adjust("2 seconds")
+  const tried2 = try (try orDie(Effect.try(() => channel.runAttempt(() => succeed("synced")))))
+  const late = try (try orDie(Effect.try(() => channel.runAttempt((attempt) => effect {
+    try Effect.try(() => assert.equal(attempt, 1))
+    tried1
+    const newer = tried2
+    try Effect.try(() => assert.deepEqual(newer, { kind: "recorded", attempt: 2, channel: { channel: "ChannelActive", pending: 0, last: 2, failures: 0, lease: 0 } }))
     throw new ProviderDown()
-  })
-  assert.deepEqual(late, { kind: "ignored", attempt: 1, channel: { channel: "ChannelActive", pending: 0, last: 2, failures: 0, lease: 0 } })
+  }))))
+  try Effect.try(() => assert.deepEqual(late, { kind: "ignored", attempt: 1, channel: { channel: "ChannelActive", pending: 0, last: 2, failures: 0, lease: 0 } }))
 
-  try channel.queueChange()
-  const failed = try channel.runAttempt(() => effect { throw new ProviderDown() })
-  assert.deepEqual(failed, { kind: "recorded", attempt: 3, channel: { channel: "ChannelError", pending: 1, last: 2, failures: 1, lease: 0 } })
-  assert.equal((try channel.runAttempt(() => succeed("again"))).kind, "not_claimed")
+  try (try orDie(Effect.try(() => channel.queueChange())))
+  const failed = try (try orDie(Effect.try(() => channel.runAttempt(() => effect { throw new ProviderDown() }))))
+  try Effect.try(() => assert.deepEqual(failed, { kind: "recorded", attempt: 3, channel: { channel: "ChannelError", pending: 1, last: 2, failures: 1, lease: 0 } }))
+  const tried3 = try channel.runAttempt(() => succeed("again"))
+  try Effect.try(() => assert.equal((tried3).kind, "not_claimed"))
 })
 
 it.effect('A stopped channel ignores a late attempt (spec/calendar/syncSettlement.md, "A new attempt is leased only on an active channel whose previous lease is gone or expired"; spec/calendar/syncSettlement.md, "Every attempt is in flight, recorded or ignored, and only one of them")', effect () => {
   const channel = try calendarWatchChannel({ storage: memoryStorage(), channelId: "watch-2", leaseMs: 1000 })
-  try channel.queueChange()
-  const stopping = try channel.runAttempt(() => effect {
-    try channel.beginStop()
+  try (try orDie(Effect.try(() => channel.queueChange())))
+  const tried4 = try (try orDie(Effect.try(() => channel.beginStop())))
+  const stopping = try (try orDie(Effect.try(() => channel.runAttempt(() => effect {
+    tried4
     throw new ProviderDown()
-  })
-  assert.deepEqual(stopping, { kind: "ignored", attempt: 1, channel: { channel: "ChannelStopping", pending: 1, last: 0, failures: 0, lease: 1 } })
-  const stopped = try channel.confirmStop()
-  assert.deepEqual(stopped, { channel: "ChannelStopped", pending: 0, last: 0, failures: 0, lease: 0 })
-  assert.equal((try channel.runAttempt(() => succeed("late"))).kind, "not_claimed")
+  }))))
+  try Effect.try(() => assert.deepEqual(stopping, { kind: "ignored", attempt: 1, channel: { channel: "ChannelStopping", pending: 1, last: 0, failures: 0, lease: 1 } }))
+  const stopped = try (try orDie(Effect.try(() => channel.confirmStop())))
+  try Effect.try(() => assert.deepEqual(stopped, { channel: "ChannelStopped", pending: 0, last: 0, failures: 0, lease: 0 }))
+  const tried5 = try channel.runAttempt(() => succeed("late"))
+  try Effect.try(() => assert.equal((tried5).kind, "not_claimed"))
 })

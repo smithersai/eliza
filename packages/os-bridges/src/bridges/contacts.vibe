@@ -1,4 +1,5 @@
 // spec/os/android/contacts.md, "Story: Read my contacts only while I am looking at them"; spec/os/android/deletionWindow.md, "A record waiting in its window is hidden from its list only while queued with its clock intact"; spec/os/android/contacts.md, "Story: Change only the contact I reviewed"; spec/os/android/contacts.md, "A contact write runs only on a writing install that can advertise contacts.write.v1, in front with focus"; spec/os/android/contacts.md, "A removal the owner confirmed waits in the deletion window, and only its expiry runs the editor's removal"; spec/os/android/contacts.md, "Story: Name the numbers I am already looking at"; spec/os/android/deferredDeletion.md, "A message, conversation, voicemail or contact is staged only while Android still holds it as I reviewed it"; spec/os/android/paging.md, "Story: Page my records without repeats or gaps"; spec/agent/deviceActions/capabilities.md, "The capability vocabulary is closed and versioned, with one wire name per capability"
+import { ranSync } from "@elizaos/total"
 import type { Admission, HandoffOutcome, HostFacts, ProviderReply, ReadKind, WriteGate } from "../../gen/os__android__bridge.ts"
 import {
   Machine,
@@ -529,7 +530,7 @@ effect function remove(book: Book, plugin: AddressBookNativePlugin, install: Con
 
 export function createAddressBookClient(options: AddressBookClientOptions): AddressBookClient {
   const { install, plugin, journal = actionJournalPlugin() } = options
-  const book = Effect.runSync(held())
+  const book = ranSync(held())
   return {
     open: () => settled(open(book, plugin)),
     close: () => settled(close(book)),
@@ -576,7 +577,7 @@ effect function resolveNames(screens: Screens, plugin: AddressBookNativePlugin, 
 }
 
 export function createContactNames(plugin: AddressBookNativePlugin): ContactNamesClient {
-  const screens: Screens = Effect.runSync(Ref.make<ReadonlyMap<NameSurface, number>>(new Map()))
+  const screens: Screens = ranSync(Ref.make<ReadonlyMap<NameSurface, number>>(new Map()))
   return {
     resolve: (screen) => settled(resolveNames(screens, plugin, screen)),
     close: (surface) => settled(effect { try advance(screens, surface) }),

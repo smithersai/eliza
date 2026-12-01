@@ -182,8 +182,8 @@ export effect function connectSlackAccount(runtime: IAgentRuntime, config: Slack
     lookupChannel: channel => app.client.conversations.info({ channel }),
     send: (target, content) => send(target, content),
   })
-  app.event("message", ({ event, body }) => runPromise(inbound(event, body)))
-  app.event("app_mention", ({ event, body }) => runPromise(inbound(event, body)))
+  try orDie(Effect.try(() => app.event("message", ({ event, body }) => runPromise(inbound(event, body)))))
+  try orDie(Effect.try(() => app.event("app_mention", ({ event, body }) => runPromise(inbound(event, body)))))
   try tryPromise({ try: () => app.start(), catch: () => new SlackRequestFailed({ stage: "start" }) })
   try Effect.try(() => runtime.registerMessageConnector({ source: "slack", accountId: installation.accountId, accountRouting: "connector", label: "Slack", sendHandler: (_runtime, target, content) => runPromise(send(target, content)) }))
   return { send, effect stop() { try Ref.set(active, false); try tryPromise(() => app.stop()) } }

@@ -20,7 +20,7 @@ it.effect("resolveArtifactDisclosure applies the most restrictive grant when mul
     { requesterEntityId: VIEWER_ID, role: "USER" },
     AGENT_ID,
   )
-  assert.strictEqual(fullThenRedacted, "redacted")
+  try Effect.try(() => assert.strictEqual(fullThenRedacted, "redacted"))
 
   const redactedThenFull = resolveArtifactDisclosure(
     {
@@ -34,7 +34,7 @@ it.effect("resolveArtifactDisclosure applies the most restrictive grant when mul
     { requesterEntityId: VIEWER_ID, role: "USER" },
     AGENT_ID,
   )
-  assert.strictEqual(redactedThenFull, "redacted")
+  try Effect.try(() => assert.strictEqual(redactedThenFull, "redacted"))
 })
 
 it.effect("An explicit empty artifact grant list takes precedence over legacy grants (spec/core/authorization.md, \"Memory and artifact scopes preserve their distinct compatibility decisions\")", effect () => {
@@ -47,12 +47,12 @@ it.effect("An explicit empty artifact grant list takes precedence over legacy gr
   } satisfies ArtifactDisclosureRecord
   const viewer = { requesterEntityId: VIEWER_ID, role: "USER" } as const
   const owner = { requesterEntityId: OWNER_ID, role: "OWNER" } as const
-  assert.deepStrictEqual(
+  try Effect.try(() => assert.deepStrictEqual(
     [
       resolveArtifactDisclosure(record, viewer, AGENT_ID),
       resolveArtifactDisclosure({ ...record, grants: [] }, viewer, AGENT_ID),
       resolveArtifactDisclosure({ ...record, grants: [{ entityId: OWNER_ID, mode: "redacted" }] }, owner, AGENT_ID),
     ],
     ["full", "none", "full"],
-  )
+  ))
 })

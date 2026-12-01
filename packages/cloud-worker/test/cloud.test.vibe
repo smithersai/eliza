@@ -1,4 +1,5 @@
 // spec/cloud/deployment.md, "Story: Configure a deployment from one reviewed profile"
+import { jsonText, repeated } from "@elizaos/total"
 import { reservedFor } from "../gen/cloud__shared__metering.effect.vibe"
 import { claimDue, stepDeletion, sweepDeletions } from "../src/identity/deletion.vibe"
 import { requestDigest } from "../src/shared/dispatch-once.vibe"
@@ -77,7 +78,7 @@ import { testDatabaseIdentity } from "./support/profile.ts"
 import { legacyGrant } from "../gen/cloud__nativeClients__deviceKeys.effect.vibe"
 
 effect function failureTag<A, E extends { readonly _tag: string }, R>(program: A!E!R): string!!R {
-  return try outcomeTag(program, (value) => `succeeded with ${JSON.stringify(value)}`)
+  return try outcomeTag(program, (value) => `succeeded with ${jsonText(value)}`)
 }
 
 describe("WP0 Foundation", () => {
@@ -164,7 +165,7 @@ describe("WP0 Foundation", () => {
       const added = try addCredits({ organizationId: "org-funded", amount: 1_000_000, requestKey: "pilot-1" })
       const again = try addCredits({ organizationId: "org-funded", amount: 1_000_000, requestKey: "pilot-1" })
       const conflicting = try failureTag(addCredits({ organizationId: "org-funded", amount: 500_000, requestKey: "pilot-1" }))
-      assert.strictEqual(conflicting, "IdempotencyConflict")
+      try Effect.try(() => assert.strictEqual(conflicting, "IdempotencyConflict"))
       const owner = { organizationId: "org-funded", userId: "user-1" }
       const key = { service: "MeteredInference", caller: owner.userId, requestId: "request-1", part: { tag: "WholeRequest" } } as const
       const first = try reserve(owner, key, 100_000)
@@ -243,7 +244,7 @@ describe("WP0 Foundation", () => {
     try cloud.inside(migratedSocket.retire(olderSocket.sessionId))
     const minted = try send(offline, "session", prior)
     const answer = try tryPromise(() => minted.json())
-    try check(() => assert.strictEqual(minted.status, 200, JSON.stringify(answer)))
+    try check(() => assert.strictEqual(minted.status, 200, jsonText(answer)))
     const oldTicket = try session(answer)
     const duplicate = try send(offline, "session", prior)
     const offered = try send(offline, "consent")
@@ -271,7 +272,7 @@ describe("WP0 Foundation", () => {
     }
     const standaloneNonce = try consentNonce((try cloud.call(path + "consent", { headers: sponsored.headers, json: {} })).body)
     const capped = try cloud.call(path + "session", { headers: sponsored.headers, json: standaloneNonce })
-    try check(() => assert.equal(capped.status, 402, JSON.stringify(capped.body)))
+    try check(() => assert.equal(capped.status, 402, jsonText(capped.body)))
     try sql(cloud, "INSERT INTO cloud_sign_in_identities (provider, provider_subject, account_id) VALUES ('google', $1, $2)", ["sponsored-speech", sponsored.userId])
     const granted = try printed(operator(cloud, ["grants", "complimentary-compute", "--user", sponsored.userId]))
     try check(() => assert.ok(Exit.isSuccess(granted.exit), granted.err.join("\n")))
@@ -387,7 +388,7 @@ describe("WP0 Foundation", () => {
   }), 90_000)
 
   it.live("Refuse an unreadable or different deployment database before reading the catalog (spec/cloud/deployment.md, \"Story: Configure a deployment from one reviewed profile\")", () => scoped(effect {
-    const productionDigest = "b".repeat(64)
+    const productionDigest = (try orDie(Effect.try(() => "b".repeat(64))))
     const catalogReads: Record<string, ReadonlyArray<FakeRequest>> = {}
     const watch = (name: string) => (fakes: FakeServer) => { catalogReads[name] = fakes.seen }
 
@@ -414,7 +415,7 @@ describe("WP0 Foundation", () => {
     const stripeReads = (name: string) => (catalogReads[name] ?? []).filter((request) => request.path.startsWith("/stripe/")).length
     try check(() => assert.deepStrictEqual(
       [catalog, stripeReads("catalog") > 0, served.store.location.kind, health.status, identity.map((row) => [row.digest, row.environment])],
-      ["CatalogMismatch", true, "pg", 200, [["a".repeat(64), "staging"]]]
+      ["CatalogMismatch", true, "pg", 200, [[repeated("a", 64), "staging"]]]
     ))
   }))
 })
@@ -498,8 +499,8 @@ describe("WP2 Native clients and pages: return pages (spec/cloud/returnPages.md)
 })
 describe("WP2 Native clients and pages: device keys (spec/cloud/nativeClients/deviceKeys.md)", () => {
   const binding = { clientId: "com.example.fixture", environment: "staging", redirectUri: "https://www.staging.example.com/apps/fixture/sign-in" }
-  const verifier = "v".repeat(43) + "device-key-verifier"
-  const state = "s".repeat(43)
+  const verifier = repeated("v", 43) + "device-key-verifier"
+  const state = repeated("s", 43)
 
   function bearer(token: string) {
     return { authorization: `Bearer ${token}` }
@@ -528,8 +529,8 @@ describe("WP2 Native clients and pages: device keys (spec/cloud/nativeClients/de
     const opened = connected.body as { readonly code: string; readonly codeType: string; readonly expiresIn: number }
     const anonymousConnect = try cloud.call("/api/v1/app-auth/connect", { json: { ...binding, state, codeChallenge: s256(verifier), codeChallengeMethod: "S256" } })
     const tokenBody = { ...binding, grantType: "authorization_code", code: opened.code, state, codeVerifier: verifier }
-    const wrongVerifier = try cloud.call("/api/v1/app-auth/mobile/token", { json: { ...tokenBody, codeVerifier: "w".repeat(43) } })
-    const wrongState = try cloud.call("/api/v1/app-auth/mobile/token", { json: { ...tokenBody, state: "t".repeat(43) } })
+    const wrongVerifier = try cloud.call("/api/v1/app-auth/mobile/token", { json: { ...tokenBody, codeVerifier: (try orDie(Effect.try(() => "w".repeat(43)))) } })
+    const wrongState = try cloud.call("/api/v1/app-auth/mobile/token", { json: { ...tokenBody, state: (try orDie(Effect.try(() => "t".repeat(43)))) } })
     const first = try cloud.call("/api/v1/app-auth/mobile/token", { json: tokenBody })
     const again = try cloud.call("/api/v1/app-auth/mobile/token", { json: tokenBody })
     const credential = first.body as { readonly credentialId: string; readonly secret: string; readonly expiresAt: string; readonly expiresIn: number; readonly tokenType: string; readonly acknowledgementRequired: boolean; readonly user: { readonly id: string } }
@@ -540,12 +541,12 @@ describe("WP2 Native clients and pages: device keys (spec/cloud/nativeClients/de
     const rejectedClaims: number[] = []
     for (const claim of [
       { clientId: "com.example.other" }, { environment: "production" }, { redirectUri: "https://www.staging.example.com/apps/fixture/billing" }, { redirectUri: "not-a-return" },
-      { code: `emac_${"0".repeat(64)}` }, { state: "t".repeat(43) }, { codeVerifier: "w".repeat(43) }
+      { code: `emac_${(try orDie(Effect.try(() => "0".repeat(64))))}` }, { state: (try orDie(Effect.try(() => "t".repeat(43)))) }, { codeVerifier: (try orDie(Effect.try(() => "w".repeat(43)))) }
     ]) {
       const rejected = try cloud.call("/api/v1/app-auth/mobile/ack", { json: { credentialId: credential.credentialId, secret: credential.secret, ...claim } })
       rejectedClaims.push(rejected.status)
     }
-    const wrongProof = try cloud.call("/api/v1/app-auth/mobile/ack", { json: { credentialId: credential.credentialId, secret: `eliza_mobile_${"0".repeat(64)}` } })
+    const wrongProof = try cloud.call("/api/v1/app-auth/mobile/ack", { json: { credentialId: credential.credentialId, secret: `eliza_mobile_${(try orDie(Effect.try(() => "0".repeat(64))))}` } })
     const acked = try cloud.call("/api/v1/app-auth/mobile/ack", { json: { credentialId: credential.credentialId, secret: credential.secret } })
     const ackedAgain = try cloud.call("/api/v1/app-auth/mobile/ack", { json: { credentialId: credential.credentialId, secret: credential.secret } })
     const tokenAfterAck = try cloud.call("/api/v1/app-auth/mobile/token", { json: tokenBody })
@@ -685,7 +686,7 @@ describe("WP2 Native clients and pages: device keys (spec/cloud/nativeClients/de
         const id = `00000000-0000-4000-8000-${String(legacy.indexOf(name) + 1).padStart(12, "0")}`
         const secret = `eliza_mobile_${tokenDigest(`legacy-${name}`)}`
         try tx.query("INSERT INTO device_grants (key, state, revision, user_id, client_id, phase, code_digest, credential_id, secret_digest, sealed_copy, code_challenge, state_digest, code_expires_at, key_expires_at, issued_at, updated_at) VALUES ($1, $2::jsonb, 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)", [
-          `legacy-${name}`, JSON.stringify(stored), name === "nullable" ? "legacy-null-user" : signed.user.id, name === "numeric" ? "123" : name === "empty" ? "" : binding.clientId, pending ? "exchanged" : "active",
+          `legacy-${name}`, (try orDie(Effect.try(() => JSON.stringify(stored)))), name === "nullable" ? "legacy-null-user" : signed.user.id, name === "numeric" ? "123" : name === "empty" ? "" : binding.clientId, pending ? "exchanged" : "active",
           tokenDigest(`emac_${tokenDigest(name)}`), name.startsWith("null-id-") ? null : id, tokenDigest(secret), pending ? "old-sealed-copy" : null, s256(verifier), tokenDigest(state), at + 300_000, pending ? 0 : expiry, ["revoked", "null-id-revoked"].includes(name) ? at - 1000 : at - 100, at
         ])
       }
@@ -985,7 +986,7 @@ describe("WP2 Native clients and pages: registry (spec/cloud/nativeClients/regis
     const methods = "/api/v1/user/methods"
     const challenge = methods + "/google/challenge"
     const link = methods + "/google/link"
-    const verifier = "v".repeat(43)
+    const verifier = (try orDie(Effect.try(() => "v".repeat(43))))
     const fields = { clientId: one.clientId, environment: "staging", redirectUri: signInOne, codeChallenge: s256(verifier), codeChallengeMethod: "S256" }
     const wrongReturn = try cloud.call(challenge, { headers: ownerHeaders, json: { ...fields, redirectUri: one.billingReturn } })
     const wrongEnvironment = try cloud.call(challenge, { headers: ownerHeaders, json: { ...fields, environment: "production" } })
@@ -999,7 +1000,7 @@ describe("WP2 Native clients and pages: registry (spec/cloud/nativeClients/regis
     const firstId = (try Schema.decodeUnknownEffect(reviewSchema)(firstReview.body)).reviewId
     const otherId = (try Schema.decodeUnknownEffect(reviewSchema)(otherReview.body)).reviewId
     const wrongOwner = try cloud.call(link, { headers: otherHeaders, json: { reviewId: otherId, challengeId, idToken: token, codeVerifier: verifier } })
-    const wrongVerifier = try cloud.call(link, { headers: ownerHeaders, json: { reviewId: firstId, challengeId, idToken: token, codeVerifier: "w".repeat(43) } })
+    const wrongVerifier = try cloud.call(link, { headers: ownerHeaders, json: { reviewId: firstId, challengeId, idToken: token, codeVerifier: (try orDie(Effect.try(() => "w".repeat(43)))) } })
     const nonceReview = try cloud.call(methods, { headers: ownerHeaders })
     const nonceId = (try Schema.decodeUnknownEffect(reviewSchema)(nonceReview.body)).reviewId
     const wrongNonce = try cloud.call(link, { headers: ownerHeaders, json: { reviewId: nonceId, challengeId, idToken: wrongNonceToken, codeVerifier: verifier } })
@@ -1043,8 +1044,8 @@ describe("WP2 Native clients and pages: native Google (spec/cloud/nativeClients/
     certFingerprints: ["E3:DC:37:EF:3F:94:F0:CB:F5:06:F2:6E:CD:F7:99:99:29:C2:B2:D0:53:D1:63:83:56:91:F7:C9:67:F6:7E:A5"],
     signInReturn, billingReturn: `${web}/apps/native/billing`, credentialTtlMs: 30 * 86_400_000, nativeGoogle: true, enabled: true
   }
-  const challengeVerifier = "c".repeat(43)
-  const deviceVerifier = "d".repeat(43)
+  const challengeVerifier = repeated("c", 43)
+  const deviceVerifier = repeated("d", 43)
   const person: GooglePerson = { subject: "google-native-1", email: "native@example.com", emailVerified: true, givenName: "Native" }
   const scopes = ["openid", "email", "https://www.googleapis.com/auth/gmail.readonly"]
   const googleOff: ProfileEdit = (profile) => {
@@ -1075,7 +1076,7 @@ describe("WP2 Native clients and pages: native Google (spec/cloud/nativeClients/
 
   function signInBody(challengeId: string, idToken: string, extra: Readonly<Record<string, unknown>> = {}) {
     return {
-      clientId: native.clientId, environment: "staging", redirectUri: signInReturn, state: "s".repeat(43), codeVerifier: deviceVerifier, deviceName: "Ada's phone",
+      clientId: native.clientId, environment: "staging", redirectUri: signInReturn, state: repeated("s", 43), codeVerifier: deviceVerifier, deviceName: "Ada's phone",
       identity: { challengeId, idToken, codeVerifier: challengeVerifier }, ...extra
     }
   }
@@ -1091,8 +1092,8 @@ describe("WP2 Native clients and pages: native Google (spec/cloud/nativeClients/
     const opened = try challenge(cloud)
     const idToken = try promise(() => google.idToken(person, { audience: "google-server-client", nonce: opened.nonce }))
     const serverAuthCode = try sync(() => google.serverAuthCode(person, scopes))
-    const malformed = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, "x".repeat(40)) })
-    const badName = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, idToken, { deviceName: "n".repeat(81) }) })
+    const malformed = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, (try orDie(Effect.try(() => "x".repeat(40))))) })
+    const badName = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, idToken, { deviceName: (try orDie(Effect.try(() => "n".repeat(81)))) }) })
     const signed = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, idToken, { serverAuthCode }) })
     const replayed = try cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody(opened.challengeId, idToken) })
     const body = signed.body as {
@@ -1220,7 +1221,7 @@ describe("WP2 Native clients and pages: native Google (spec/cloud/nativeClients/
       const caller = { ...owner, headers: { authorization: "Bearer " + session.accessToken } }
       const callback = "/api/v1/oauth/google/callback"
       const initialize = (body: unknown, headers: Readonly<Record<string, string>> = caller.headers) => cloud.call("/api/v1/eliza/google/connect/initiate", { json: body, headers })
-      const appState = "s".repeat(43)
+      const appState = (try orDie(Effect.try(() => "s".repeat(43))))
       const redirectUrl = `${registration.connectReturn}?state=${appState}`
       const requested = { side: "owner", capabilities: ["google.gmail.triage", "google.calendar.read"], redirectUrl }
       const offered = [...scopeFor("google.basic_identity"), ...scopeFor("google.calendar.read"), ...scopeFor("google.gmail.triage")]
@@ -1324,12 +1325,12 @@ describe("WP2 Native clients and pages: native Google (spec/cloud/nativeClients/
 
   it.live("Refuse native Google when Google is off or the registration does not enable it (spec/cloud/nativeClients/registry.md, \"Story: Tell a client exactly why it was refused\")", () => scoped(effect {
     const off = try nativeCloud(googleOff, native)
-    const offAnswer = try off.cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody("missing-challenge", "x".repeat(40)) })
+    const offAnswer = try off.cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody("missing-challenge", (try orDie(Effect.try(() => "x".repeat(40))))) })
     const offOwner = try signedCaller(off.cloud, "managed-native-off")
     const offConnect = try off.cloud.call("/api/v1/eliza/google/connect/native", { headers: offOwner.headers, json: { serverAuthCode: "4/local-one-use-code" } })
     const plain = try nativeCloud(undefined, { ...native, nativeGoogle: false })
-    const plainAnswer = try plain.cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody("missing-challenge", "x".repeat(40)) })
-    const unknownClient = try plain.cloud.call("/api/v1/app-auth/mobile/google", { json: { ...signInBody("missing-challenge", "x".repeat(40)), clientId: "com.example.unknown" } })
+    const plainAnswer = try plain.cloud.call("/api/v1/app-auth/mobile/google", { json: signInBody("missing-challenge", (try orDie(Effect.try(() => "x".repeat(40))))) })
+    const unknownClient = try plain.cloud.call("/api/v1/app-auth/mobile/google", { json: { ...signInBody("missing-challenge", (try orDie(Effect.try(() => "x".repeat(40))))), clientId: "com.example.unknown" } })
     try check(() => assert.deepStrictEqual(
       [refusal(offAnswer), refusal(offConnect), (offConnect.body as { readonly code?: string }).code, off.google.tokenRequests.length, refusal(plainAnswer), (unknownClient.body as { readonly error?: string }).error],
       ["503 provider_unavailable google_not_configured", "503 provider_unavailable google_not_configured", "google_not_configured", 0, "400 invalid_client", "invalid_client"]
@@ -1377,7 +1378,7 @@ describe("WP3 Checkout (spec/cloud/billing/checkout.md, \"Story: Subscribe once,
       plans: [{ key: "plus_monthly", name: "Plus", amountCents: 3000, currency: "usd", interval: "month", allowance: { amountUsd: "25.000000" } }]
     }, 404, { error: "capability_unavailable", errorDescription: "Capability unavailable.", retryable: false }, providerRequests]))
     const open = try cloud.call(checkout, { json: body, headers: { ...owner.headers, "idempotency-key": idempotencyKey } })
-    try check(() => assert.equal(open.status, 200, JSON.stringify(open.body)))
+    try check(() => assert.equal(open.status, 200, jsonText(open.body)))
     const started = try Schema.decodeUnknownEffect(CheckoutOpened)(open.body)
     const retried = try cloud.call(checkout, { json: body, headers: { ...owner.headers, "idempotency-key": idempotencyKey } })
     const paid = try Effect.try(() => stripe.completeSession(started.sessionId))
@@ -1472,7 +1473,7 @@ describe("WP3 Checkout and provider events (spec/cloud/billing/checkout.md, \"St
     ))
     const embeddedCaller = try signedCaller(cloud, "embedded-subscriber")
     const embedded = try cloud.call("/api/v1/subscriptions/checkout", { json: { ...body, presentation: "embedded" }, headers: embeddedCaller.headers })
-    try check(() => assert.equal(embedded.status, 200, JSON.stringify(embedded.body)))
+    try check(() => assert.equal(embedded.status, 200, jsonText(embedded.body)))
     const opened = try Schema.decodeUnknownEffect(EmbeddedCheckoutOpened)(embedded.body)
     const embeddedSession = try sync(() => stripe.object(opened.sessionId))
     try check(() => {
@@ -1535,7 +1536,7 @@ describe("WP3 Provider events (spec/cloud/billing/providerEvents.md, \"Story: Ap
         ALTER TABLE provider_events RENAME COLUMN state TO phase;
         ALTER TABLE provider_events ADD COLUMN state jsonb, ADD COLUMN revision bigint;
       `)
-      try tx.query("UPDATE provider_events SET state=$2::jsonb,revision=1 WHERE key=$1", [first.id, JSON.stringify(invalidReceipt)])
+      try tx.query("UPDATE provider_events SET state=$2::jsonb,revision=1 WHERE key=$1", [first.id, (try orDie(Effect.try(() => JSON.stringify(invalidReceipt))))])
       try tx.script(`
         ALTER TABLE provider_events ALTER COLUMN state SET NOT NULL, ALTER COLUMN revision SET NOT NULL,
           ALTER COLUMN attempts DROP DEFAULT, DROP COLUMN claim, DROP COLUMN revivals;
@@ -1550,7 +1551,7 @@ describe("WP3 Provider events (spec/cloud/billing/providerEvents.md, \"Story: Ap
       [refusedUpgrade._tag, rolledBack?.state, rolledBack?.phase, Number(rolledBack?.revision), oldColumns],
       ["StoreFailure", invalidReceipt, "Done", 1, [{ column_name: "key" }]]
     ))
-    try sql(cloud, "UPDATE provider_events SET state=$2::jsonb WHERE key=$1", [first.id, JSON.stringify(historicalReceipt)])
+    try sql(cloud, "UPDATE provider_events SET state=$2::jsonb WHERE key=$1", [first.id, (try orDie(Effect.try(() => JSON.stringify(historicalReceipt))))])
     const converted = try cloud.inside(upgrade)
     const migratedRow = (try sql(cloud, "SELECT * FROM provider_events WHERE id=$1", [first.id]))[0]
     const duplicateAfterUpgrade = try deliver(cloud, first)
@@ -1568,7 +1569,7 @@ describe("WP3 Provider events (spec/cloud/billing/providerEvents.md, \"Story: Ap
     const oldTime = 85_000
     const previousClaim = try sync(() => acquire(create(elapse(noClaim, leaseStart), oldOwner, leaseStart + 30 * 86_400_000), oldOwner, digest, oldTime))
     try sql(cloud, "UPDATE provider_events SET state='Leased',attempts=1,lease_until=$2,claim=$3::jsonb WHERE id=$1",
-      [retained.id, previousClaim.leaseUntil, JSON.stringify(previousClaim)])
+      [retained.id, previousClaim.leaseUntil, (try orDie(Effect.try(() => JSON.stringify(previousClaim))))])
     const beforeEnd = try cloud.inside(drainProviderEvents(previousClaim.leaseUntil - 1))
     const leased = (try sql(cloud, "SELECT state,claim,lease_until,revivals FROM provider_events WHERE id=$1", [retained.id]))[0]
     const afterEnd = try cloud.inside(drainProviderEvents(previousClaim.leaseUntil + 1))
@@ -1587,8 +1588,8 @@ describe("WP3 Provider events (spec/cloud/billing/providerEvents.md, \"Story: Ap
       headers: { ...owner.headers, "idempotency-key": "legacy-invoice-payment" },
       json: { planKey: "plus_monthly", idempotencyKey: "legacy-invoice-payment", presentation: "shared" }
     })
-    try check(() => assert.equal(checkout.status, 200, JSON.stringify(checkout.body)))
-    const sessionId = Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(checkout.body).sessionId
+    try check(() => assert.equal(checkout.status, 200, jsonText(checkout.body)))
+    const sessionId = (try orDie(Effect.try(() => Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(checkout.body)))).sessionId
     const paid = try sync(() => stripe.completeSession(sessionId))
     if (paid.kind !== "paid") throw new Error("the provider fixture did not pay")
     const invoiceId = paid.invoice.id
@@ -1605,7 +1606,7 @@ describe("WP3 Provider events (spec/cloud/billing/providerEvents.md, \"Story: Ap
     }
     try cloud.store.transaction((tx) => settleSubscriptionAllowance(tx, owner.organizationId, subscription, false, now))
     const confirmed = try cloud.call("/api/v1/subscriptions/checkout/confirm", { json: { sessionId }, headers: owner.headers })
-    try check(() => assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body)))
+    try check(() => assert.equal(confirmed.status, 200, jsonText(confirmed.body)))
     try cloud.inside(cloud.store.transaction((tx) => cloud.inside(openRenewal(tx, other.organizationId, { invoiceId, planKey: "PlusMonthly", startsAt, endsAt }, now))))
     try sql(cloud,
       `INSERT INTO allowance_periods (key,state,revision,organization_id,status,period_start,period_end,updated_at)
@@ -1934,11 +1935,11 @@ describe("WP6 Speech realtime (spec/cloud/services/speechRelay.md)", () => {
     const renewedAt = try Clock.currentTimeMillis
     try check(() => assert.ok(
       extended.kind === "text" && Date.parse(String(extended.frame.expiresAt)) <= renewedAt + 60_000,
-      `a renewal sent at ${new Date(renewedAt).toISOString()} ends at most one window later, as the device accepts: ${JSON.stringify(extended)}`
+      `a renewal sent at ${new Date(renewedAt).toISOString()} ends at most one window later, as the device accepts: ${jsonText(extended)}`
     ))
     try TestClock.adjust(Duration.seconds(10))
     try TestClock.withLive(sleep(Duration.millis(200)))
-    const longReply = "Here is the whole story again. ".repeat(26).slice(0, 800)
+    const longReply = (try orDie(Effect.try(() => "Here is the whole story again. ".repeat(26)))).slice(0, 800)
     try sync(() => {
       socket.send({ t: "prepare", id: "reply-2" })
       for (const flush of [false, false, true]) socket.send({ t: "tts", id: "reply-2", text: longReply, flush })
@@ -2962,7 +2963,7 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
   it.live("Triage, search and read my mail at the history Google answered, refusing a stale attachment and an oversized body (spec/cloud/services/google/mailRead.md, \"Story: Read my mail through the grant I chose\")", () => scoped(effect {
     const google = try Effect.try(() => googleFakeState())
     const now = try Clock.currentTimeMillis
-    const wholeText = "é".repeat(4 * 1024 * 1024)
+    const wholeText = (try orDie(Effect.try(() => "é".repeat(4 * 1024 * 1024))))
     const mailbox = try Effect.try(() => readableMailbox([
       {
         id: "msg-direct", threadId: "thr-direct", labelIds: ["INBOX", "UNREAD", "IMPORTANT"], internalDate: now - 60_000,
@@ -3029,7 +3030,7 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
     })
     const page1 = try gmail("/triage?folder=inbox&maxResults=1")
     const firstPage = try Schema.decodeUnknownEffect(managedPage)(page1.body)
-    const page2 = try gmail("/triage?folder=inbox&maxResults=1&pageToken=" + encodeURIComponent(firstPage.nextPageToken ?? ""))
+    const page2 = try gmail("/triage?folder=inbox&maxResults=1&pageToken=" + (try orDie(Effect.try(() => encodeURIComponent(firstPage.nextPageToken ?? "")))))
     const nextPage = try Schema.decodeUnknownEffect(managedPage)(page2.body)
     const trash = try gmail("/triage?folder=trash&q=%20plan%20&counts=1")
     const trashPage = try Schema.decodeUnknownEffect(managedPage)(trash.body)
@@ -3054,7 +3055,7 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
     const oversized = try gmail("/read?messageId=msg-oversized")
     try sync(() => {
       const message = { labelIds: ["TRASH"], historyId: String(mailbox.history), internalDate: now, snippet: "Preview only" }
-      mailbox.messages.set("msg-ascii-oversized", { ...message, id: "msg-ascii-oversized", threadId: "msg-ascii-oversized", bodyText: "x".repeat(8 * 1024 * 1024 + 1) })
+      mailbox.messages.set("msg-ascii-oversized", { ...message, id: "msg-ascii-oversized", threadId: "msg-ascii-oversized", bodyText: repeated("x", 8 * 1024 * 1024 + 1) })
       mailbox.messages.set("html-at-limit", { ...message, id: "html-at-limit", threadId: "html-at-limit", bodyHtml: htmlAtLimit })
       mailbox.messages.set("html-alternative", { ...message, id: "html-alternative", threadId: "html-alternative", bodyText: "Plain alternative", bodyHtml: htmlOverLimit })
       mailbox.messages.set("html-over-limit", { ...message, id: "html-over-limit", threadId: "html-over-limit", bodyHtml: htmlOverLimit })
@@ -3073,12 +3074,12 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
     const capabilities = try gmail("/inbox-v1/capabilities")
     const attachment = try gmail("/inbox-v1/attachment?messageId=msg-direct&partId=1&historyId=1001")
     const thread = try gmail("/inbox-v1/thread?threadId=thr-direct&historyId=1001")
-    const earlierText = "é".repeat(450 * 1024)
+    const earlierText = (try orDie(Effect.try(() => "é".repeat(450 * 1024))))
     const laterText = "new " + earlierText
     try sync(() => {
       mailbox.messages.set("page-later", { id: "page-later", threadId: "thr-pages", labelIds: ["TRASH"], historyId: String(++mailbox.history), internalDate: now, bodyText: laterText })
       mailbox.messages.set("page-earlier", { id: "page-earlier", threadId: "thr-pages", labelIds: ["TRASH"], historyId: String(++mailbox.history), internalDate: now - 1000, bodyText: earlierText })
-      mailbox.messages.set("page-oversized", { id: "page-oversized", threadId: "thr-indivisible", labelIds: ["TRASH"], historyId: String(++mailbox.history), internalDate: now, bodyText: "\0".repeat(300 * 1024) })
+      mailbox.messages.set("page-oversized", { id: "page-oversized", threadId: "thr-indivisible", labelIds: ["TRASH"], historyId: String(++mailbox.history), internalDate: now, bodyText: repeated("\0", 300 * 1024) })
     })
     type Page = { readonly historyId: string; readonly total: number; readonly offset: number; readonly nextOffset: number | null; readonly messages: ReadonlyArray<{ readonly message: { readonly id: string }; readonly historyId: string; readonly bodyText: string }> }
     const page = (suffix: string) => promise(async () => {
@@ -3237,7 +3238,7 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
     const reviewDigest = (prepared.body as OperationAnswer).receipt.reviewDigest
     const again = try operation("", { grantId, requestId, proposal })
     const otherKind = try operation("", { grantId, requestId, proposal: { ...proposal, kind: "archive" } })
-    const wrongDigest = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest: "0".repeat(64), proposal })
+    const wrongDigest = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest: (try orDie(Effect.try(() => "0".repeat(64)))), proposal })
     try check(() => assert.deepStrictEqual(switches.calls, []))
     switches.dropNextReply = true
     const lost = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest, proposal })
@@ -3325,7 +3326,7 @@ describe("WP8 Managed Google (spec/cloud/services/google/connection.md, \"Story:
     const changed = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest, proposal: { ...proposal, bodyText: "Something else." } })
     try check(() => assert.deepStrictEqual(switches.calls, []))
     const sent = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest, proposal })
-    try check(() => assert.equal(sent.status, 200, JSON.stringify(sent.body)))
+    try check(() => assert.equal(sent.status, 200, jsonText(sent.body)))
     const replayed = try operation(`/${requestId}/dispatch`, { grantId, reviewDigest, proposal })
     const looked = try operation(`/${requestId}?grantId=${grantId}`)
     const sends = switches.calls.filter((call) => call.path === "/messages/send").length
@@ -3428,7 +3429,7 @@ describe("WP8 Managed Google: grant access (spec/cloud/services/google/connectio
     const sealed = try cloud.inside(sealTokens({ accessToken: "legacy-access", refreshToken: "legacy-refresh", expiresAt: expiry }))
     for (const [key, tokens, linked] of [["verified-old", sealed, start + 100], ["unverified-old", "bad", start + 200]] as const) {
       const legacy = { status: "Active", scopes, tokens, expiresAt: expiry, refreshingUntil: 0 }
-      try sql(cloud, `INSERT INTO google_connections (key, state, revision, organization_id, user_id, subject, email, status, tokens, granted_scopes, expires_at, linked_at, last_used_at) VALUES ($1, $2::jsonb, 1, $3, $4, $1, $5, 'Active', $6, $7::jsonb, $8, $9, $9)`, [key, JSON.stringify(legacy), caller.organizationId, caller.userId, `${key}@example.com`, tokens, JSON.stringify(scopes), expiry, linked])
+      try sql(cloud, `INSERT INTO google_connections (key, state, revision, organization_id, user_id, subject, email, status, tokens, granted_scopes, expires_at, linked_at, last_used_at) VALUES ($1, $2::jsonb, 1, $3, $4, $1, $5, 'Active', $6, $7::jsonb, $8, $9, $9)`, [key, (try orDie(Effect.try(() => JSON.stringify(legacy)))), caller.organizationId, caller.userId, `${key}@example.com`, tokens, (try orDie(Effect.try(() => JSON.stringify(scopes)))), expiry, linked])
     }
     try cloud.inside(cloud.store.transaction(effect (tx: Tx) => {
       try link(tx, caller, "status-revoked")
@@ -3497,7 +3498,7 @@ describe("WP8 Managed Google: grant access (spec/cloud/services/google/connectio
     const expiresAt = now + 600_000
     const legacy = try cloud.inside(sealTokens({ accessToken, refreshToken: "", expiresAt }))
     const state = { status: "Active", scopes, tokens: legacy, expiresAt, refreshingUntil: 0 }
-    try sql(cloud, `INSERT INTO google_connections (key, state, revision, organization_id, user_id, subject, email, status, tokens, granted_scopes, expires_at, linked_at) VALUES ('legacy', $1::jsonb, 1, $2, $3, 'legacy-subject', 'legacy@example.com', 'Active', $4, $5::jsonb, $6, $7)`, [JSON.stringify(state), caller.organizationId, caller.userId, legacy, JSON.stringify(scopes), expiresAt, now])
+    try sql(cloud, `INSERT INTO google_connections (key, state, revision, organization_id, user_id, subject, email, status, tokens, granted_scopes, expires_at, linked_at) VALUES ('legacy', $1::jsonb, 1, $2, $3, 'legacy-subject', 'legacy@example.com', 'Active', $4, $5::jsonb, $6, $7)`, [(try orDie(Effect.try(() => JSON.stringify(state)))), caller.organizationId, caller.userId, legacy, (try orDie(Effect.try(() => JSON.stringify(scopes)))), expiresAt, now])
 
     const root = "/api/v1/eliza/google"
     const disconnect = (json?: unknown) => cloud.call(`${root}/disconnect`, { method: "POST", headers: { authorization: `Bearer ${session.accessToken}` }, json })
@@ -3689,9 +3690,9 @@ describe("WP8 Managed Google: calendar (spec/cloud/services/google/calendar.md)"
     const changedAccount = try create("tea-key-00000001", { ...lunch, title: "Tea", expectedAccountId: "subject-elsewhere" })
     const readerCalendar = try create("team-key-0000001", { ...lunch, calendarId: "team@example.com" })
     const recurring = try create("weekly-key-00001", { ...lunch, recurrence: ["RRULE:FREQ=WEEKLY"] })
-    const oversized = try create("large-key-000001", { ...lunch, description: "x".repeat(256 * 1024) })
+    const oversized = try create("large-key-000001", { ...lunch, description: (try orDie(Effect.try(() => "x".repeat(256 * 1024)))) })
     const teamInserts = google.calls.filter((call) => call.method === "POST" && call.path.includes("/calendars/team%40example.com/")).length
-    try check(() => assert.equal(first.status, 201, JSON.stringify(first.body)))
+    try check(() => assert.equal(first.status, 201, jsonText(first.body)))
     const created = (first.body as { readonly event: { readonly externalId: string; readonly etag: string; readonly title: string } }).event
     const eventPath = `${calendarBase}/events/${created.externalId}`
     const patch = (etag: string | undefined, json: unknown) => cloud.call(eventPath, { method: "PATCH", headers: etag === undefined ? headers : { ...headers, "if-match": etag }, json })
@@ -3782,7 +3783,7 @@ describe("WP8 Managed Google: calendar (spec/cloud/services/google/calendar.md)"
   }))
 })
 describe("WP9 Client library (spec/cloud/client.md, \"Story: Use the cloud from the device as configured\")", () => {
-  const unknownKey = `eliza_mobile_${"0".repeat(64)}`
+  const unknownKey = `eliza_mobile_${repeated("0", 64)}`
 
   function serverClass(auth: AuthClass): Route["auth"] {
     switch (auth) {
@@ -3966,8 +3967,8 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
       headers: { authorization: `Bearer ${key}`, "idempotency-key": request },
       json: { planKey: "plus_monthly", idempotencyKey: request, presentation: "shared" }
     })
-    try check(() => assert.equal(answer.status, 200, JSON.stringify(answer.body)))
-    return Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(answer.body).sessionId
+    try check(() => assert.equal(answer.status, 200, jsonText(answer.body)))
+    return (try orDie(Effect.try(() => Schema.decodeUnknownSync(Schema.Struct({ sessionId: Schema.String }))(answer.body)))).sessionId
   }
 
   effect function requestRemoval(cloud: TestCloud, owner: Owner) {
@@ -3998,7 +3999,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
     const after = try entitlement()
     const listedAfter = try printed(operator(cloud, ["account", "devices", "--user", "user-operated"]))
     const otherDatabase = try printed(operator(cloud, [...credits.slice(0, -1), "pilot-3"], {
-      edit: (profile) => ({ ...profile, environments: { ...profile.environments, staging: { ...profile.environments.staging, databaseIdentity: "c".repeat(64) } } })
+      edit: (profile) => ({ ...profile, environments: { ...profile.environments, staging: { ...profile.environments.staging, databaseIdentity: repeated("c", 64) } } })
     }))
     try sql(cloud, "DELETE FROM cloud_identity", [])
     const unreadable = try printed(operator(cloud, [...credits.slice(0, -1), "pilot-4"]))
@@ -4015,7 +4016,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
         replayed: [true, ["organization org-operated: credits already added by this request, balance 5000000 µUSD"], []],
         missing: [false, [], ["not_found"]],
         before: 200,
-        listed: [true, [JSON.stringify(device)], []],
+        listed: [true, [jsonText(device)], []],
         revoked: [true, ["user user-operated: 1 device keys ended, every session ended"], []],
         after: [401, "authentication_required", "credential_revoked"],
         listedAfter: [true, [], []],
@@ -4042,7 +4043,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
     const connectionId = "90111111-1111-4111-8111-111111111111"
     const refreshToken = try Effect.try(() => providers.grant("subject-conn-leaving"))
     try cloud.inside(linkedGrant(cloud, owner, connectionId, refreshToken, scopes, now - 1000))
-    const legacyKey = "b".repeat(64)
+    const legacyKey = (try orDie(Effect.try(() => "b".repeat(64))))
     const legacyOrigin = "https://worker-custody.example.test"
     const legacySubject = "worker-conn-leaving"
     const workerRefresh = try sync(() => providers.grant(legacySubject))
@@ -4079,7 +4080,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
     const sweep = () => provideService(cloud.inside(effect {
       const deployed = try Deployment
       return try provideService(sweepDeletions(), Deployment, {
-        ...deployed, secret: effect (name: string) => name in legacyBindings ? legacyBindings[name] : try deployed.secret(name)
+        ...deployed, secret: effect (name: string) => name in legacyBindings ? legacyBindings[name] : try (try orDie(Effect.try(() => deployed.secret(name))))
       })
     }), Clock.Clock, later.clock)
     try Effect.try(() => providers.loseNextCancelReply(subscribed.subscriptionId))
@@ -4136,8 +4137,8 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
         afterGoogle: { phase: "running", step: "erase_data", attempts: 0 },
         stripe: ["canceled", 1, "active", 0], google: [true, true, 2],
         checkedOAuthClients: ["google-web-client", "legacy-google-client"],
-        pinned: JSON.stringify({ kind: "stripe", customerId: subscribed.customerId, subscriptionId: subscribed.subscriptionId }),
-        googleTargets: [JSON.stringify({ kind: "google-layered", key: connectionId }), JSON.stringify({ kind: "google-worker", key: connectionId }), JSON.stringify({ kind: "google-worker", key: connectionId })],
+        pinned: jsonText({ kind: "stripe", customerId: subscribed.customerId, subscriptionId: subscribed.subscriptionId }),
+        googleTargets: [jsonText({ kind: "google-layered", key: connectionId }), jsonText({ kind: "google-worker", key: connectionId }), jsonText({ kind: "google-worker", key: connectionId })],
         preserved: true,
         erased: { status: "erased", email: null, phone: null, name: null, device_epoch: 1 },
         left: { sessions: 0, devices: 0, google: 0, worker_google: 0, identities: 0, ledger: 1, attempts: 0, organization: "Deleted account" },
@@ -4199,7 +4200,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
     const expired = try sync(() => stripe.object(legacyId))
     if (expired.object !== "checkout.session") throw new Error("the provider fixture did not hold a Worker checkout")
     try check(() => assert.deepStrictEqual([node, saved, canceled.status, legacy, expired.status],
-      [{ phase: "running", step: "revoke_google" }, JSON.stringify({ kind: "stripe", customerId: paid.subscription.customer, subscriptionId: paid.subscription.id }),
+      [{ phase: "running", step: "revoke_google" }, jsonText({ kind: "stripe", customerId: paid.subscription.customer, subscriptionId: paid.subscription.id }),
         "canceled", { phase: "running", step: "revoke_google" }, "expired"]))
   }), 90_000)
 
@@ -4212,7 +4213,7 @@ describe("WP10 Operator and deletion (spec/cloud/identity/deletion.md, \"Story: 
     if (paid.kind !== "paid") throw new Error("the provider fixture did not hold a paid checkout")
     try requestRemoval(cloud, owner)
     const now = try Clock.currentTimeMillis
-    const target = JSON.stringify({ kind: "google-layered", key: "known-google-connection" })
+    const target = (try orDie(Effect.try(() => JSON.stringify({ kind: "google-layered", key: "known-google-connection" }))))
     try cloud.store.transaction(effect (tx: Tx) => {
       try stepDeletion(tx, owner.userId, { type: "completeStep", workLeft: false, billingBoundary: "BillingSettled" }, now)
       try stepDeletion(tx, owner.userId, { type: "prepareCall", providerKey: { providerKind: "GoogleGrant", providerId: "del_retained_google" },
@@ -4401,7 +4402,7 @@ effect function migrateUnder(profile: unknown, location: StoreLocation) {
   provide NodeFileSystem.layer, ConfigProvider.layer(ConfigProvider.fromEnvRecord({ ...secrets })) {
     const fs = try FileSystem.FileSystem
     const file = try fs.makeTempFileScoped()
-    try fs.writeFileString(file, JSON.stringify(profile))
+    try fs.writeFileString(file, (try orDie(Effect.try(() => JSON.stringify(profile)))))
     return try migrateDeployment(file, "staging", location)
   }
 }
@@ -4428,7 +4429,7 @@ describe("WP10 Operator and deletion: migrate (spec/cloud/operator.md)", () => {
     const answers = [
       try migrated(accepted),
       try migrated(accepted, (db) => db.exec("CREATE TABLE leftover (id integer)")),
-      try migrated(accepted, (db) => db.exec(`CREATE TABLE cloud_identity (singleton boolean PRIMARY KEY DEFAULT true, digest text NOT NULL, environment text NOT NULL, created_at bigint NOT NULL); INSERT INTO cloud_identity (digest, environment, created_at) VALUES ('${"b".repeat(64)}', 'staging', 0)`)),
+      try migrated(accepted, (db) => db.exec(`CREATE TABLE cloud_identity (singleton boolean PRIMARY KEY DEFAULT true, digest text NOT NULL, environment text NOT NULL, created_at bigint NOT NULL); INSERT INTO cloud_identity (digest, environment, created_at) VALUES ('${repeated("b", 64)}', 'staging', 0)`)),
       try migrated(refusedProfile)
     ]
     try check(() => assert.deepStrictEqual(answers, [
@@ -4446,7 +4447,7 @@ effect function entitledDevice(cloud: TestCloud, name: string, now: number) {
   try organization(cloud, `org-${name}`)
   try sql(cloud, "INSERT INTO accounts (key, state, revision, organization_id, status, email, created_at, updated_at) VALUES ($1, '{}'::jsonb, 1, $2, 'active', $3, $4, $4)", [`user-${name}`, `org-${name}`, `${name}@example.com`, now])
   try sql(cloud, "INSERT INTO device_grants (key, state, revision, user_id, client_id, phase, credential_id, secret_digest, code_expires_at, key_expires_at, issued_at, updated_at) VALUES ($1, $7::jsonb, 1, $2, 'test-client', 'active', $3, $4, $5, $6, $5, $5)", [
-    `grant-${name}`, `user-${name}`, `cred-${name}`, tokenDigest(token), now - 1000, now + 24 * 3_600_000, JSON.stringify(grant)
+    `grant-${name}`, `user-${name}`, `cred-${name}`, tokenDigest(token), now - 1000, now + 24 * 3_600_000, (try orDie(Effect.try(() => JSON.stringify(grant))))
   ])
   return token
 }
@@ -4476,8 +4477,8 @@ describe("WP4 Subscriptions and entitlements: entitlement", () => {
     const periodEnd = now + 30 * 24 * 3_600_000
     const resetsAt = now + 20 * 60_000
     const pro: Subscription = { ...noSubscription, status: "Active", subscriptionId: "sub_entitled", customer: { tag: "PinnedCustomer", customerId: "cus_entitled" }, planKey: "ProMonthly", periodStart: now - 1000, periodEnd, revision: 1 }
-    const lapse = (status: "PastDue" | "Unpaid") => sql(cloud, "UPDATE subscriptions SET state = $1::jsonb WHERE key = 'org-entitled'", [JSON.stringify({ ...pro, status, dunning: { tag: "DunningSince", startedAt: now - 1000, endsAt: now - 1000 + dunningGrace } })])
-    try sql(cloud, "INSERT INTO subscriptions (key, state, revision, status, plan_key, period_end, updated_at) VALUES ('org-entitled', $3::jsonb, 1, 'active', 'pro_monthly', $1, $2)", [periodEnd, now, JSON.stringify(pro)])
+    const lapse = (status: "PastDue" | "Unpaid") => sql(cloud, "UPDATE subscriptions SET state = $1::jsonb WHERE key = 'org-entitled'", [jsonText({ ...pro, status, dunning: { tag: "DunningSince", startedAt: now - 1000, endsAt: now - 1000 + dunningGrace } })])
+    try sql(cloud, "INSERT INTO subscriptions (key, state, revision, status, plan_key, period_end, updated_at) VALUES ('org-entitled', $3::jsonb, 1, 'active', 'pro_monthly', $1, $2)", [periodEnd, now, (try orDie(Effect.try(() => JSON.stringify(pro))))])
     try cloud.store.transaction((tx) => stepRow(tx, periodRows, "renewal/staging/in_1", { type: "openRenewal", invoiceId: "in_1", planKey: "ProMonthly", startsAt: now - 1000, endsAt: resetsAt }, () => ({
       organization_id: "org-entitled", status: "open", period_start: now - 1000, period_end: resetsAt, updated_at: now
     })))
@@ -4531,7 +4532,7 @@ effect function subscribedTo(cloud: TestCloud, organizationId: string, customerI
     planKey: "PlusMonthly", periodStart: now - 60_000, periodEnd: now + 30 * 24 * 3_600_000, revision: 4
   }
   try sql(cloud, "INSERT INTO subscriptions (key, state, revision, status, plan_key, customer_id, provider_subscription_id, period_end, updated_at) VALUES ($1, $2, 4, 'active', 'plus_monthly', $3, $4, $5, $6)", [
-    organizationId, JSON.stringify(state), customerId, state.subscriptionId, state.periodEnd, now
+    organizationId, (try orDie(Effect.try(() => JSON.stringify(state)))), customerId, state.subscriptionId, state.periodEnd, now
   ])
   return state
 }
@@ -4566,7 +4567,7 @@ describe("WP4 Subscriptions and entitlements: snapshot and invoices", () => {
     const paid = try limitsOf(cloud, headers)
     try cloud.store.transaction((tx) => stepFunds(tx, organizationId, { type: "holdCredits", fromCredits: 500_000 }, now, "snapshot-hold"))
     const pastDue: Subscription = { ...subscription, status: "PastDue", dunning: { tag: "DunningSince", startedAt: now - 1000, endsAt: now - 1000 + dunningGrace } }
-    try sql(cloud, "UPDATE subscriptions SET state = $2::jsonb, status = 'past_due' WHERE key = $1", [organizationId, JSON.stringify(pastDue)])
+    try sql(cloud, "UPDATE subscriptions SET state = $2::jsonb, status = 'past_due' WHERE key = $1", [organizationId, (try orDie(Effect.try(() => JSON.stringify(pastDue))))])
     const lapsed = try limitsOf(cloud, headers)
     try sql(cloud, "UPDATE subscriptions SET state = '{\"status\":\"Gold\"}'::jsonb WHERE key = $1", [organizationId])
     const unreadable = try limitsOf(cloud, headers)
@@ -4715,7 +4716,7 @@ describe("WP4 Subscriptions and entitlements: allowance", () => {
     const now = try Clock.currentTimeMillis
     try organization(cloud, "org-refund")
     const refunded: Subscription = { ...noSubscription, status: "Active", subscriptionId: "sub_refund", customer: { tag: "PinnedCustomer", customerId: "cus_refund" }, planKey: "ProMonthly", periodStart: now - 1000, periodEnd: now + allowanceMonth, revision: 1 }
-    try sql(cloud, "INSERT INTO subscriptions (key, state, revision, status, plan_key, period_end, updated_at) VALUES ('org-refund', $3::jsonb, 1, 'active', 'pro_monthly', $1, $2)", [now + allowanceMonth, now, JSON.stringify(refunded)])
+    try sql(cloud, "INSERT INTO subscriptions (key, state, revision, status, plan_key, period_end, updated_at) VALUES ('org-refund', $3::jsonb, 1, 'active', 'pro_monthly', $1, $2)", [now + allowanceMonth, now, (try orDie(Effect.try(() => JSON.stringify(refunded))))])
     const invoice = { invoiceId: "in_refund", planKey: "ProMonthly", startsAt: now - 1000, endsAt: now + allowanceMonth } as const
     const opened = try cloud.inside(cloud.store.transaction((tx) => cloud.inside(openRenewal(tx, "org-refund", invoice, now))))
     const again = try cloud.inside(cloud.store.transaction((tx) => cloud.inside(openRenewal(tx, "org-refund", invoice, now))))

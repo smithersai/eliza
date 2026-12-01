@@ -61,7 +61,7 @@ effect function stepUp(cloud: TestCloud, token: string) {
 }
 
 effect function remove(cloud: TestCloud, token: string, methodId: string, reviewId: string) {
-  return try asOwner(cloud, token, `/api/v1/user/methods/${methodId}?reviewId=${encodeURIComponent(reviewId)}`, undefined, "DELETE")
+  return try asOwner(cloud, token, `/api/v1/user/methods/${methodId}?reviewId=${(try orDie(Effect.try(() => encodeURIComponent(reviewId))))}`, undefined, "DELETE")
 }
 
 describe("WP1 Identity: sign-in methods", () => {

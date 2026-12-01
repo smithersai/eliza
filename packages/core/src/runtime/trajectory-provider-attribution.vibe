@@ -1,4 +1,5 @@
 // spec/core/execution.md, "Story: Settle an action before publishing its callback"
+import { jsonText } from "@elizaos/total"
 import type { ChatMessage } from "../types/model.vibe"
 import type { State } from "../types/state.vibe"
 
@@ -51,7 +52,7 @@ export function flattenTrajectoryMessages(
       const role = typeof record.role === "string" ? record.role : "message"
       const content = typeof record.content === "string"
         ? record.content
-        : JSON.stringify(record.content ?? null)
+        : jsonText(record.content ?? null)
       return `${role}:\n${content}`
     })
     .join("\n\n")

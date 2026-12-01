@@ -1,4 +1,5 @@
 // spec/core/settingsKeys.md, "Production rejects unset and public salts on refresh"; spec/core/settingsKeys.md, "In production a ready key is always the configured private key"; spec/core/settingsKeys.md, "A configured private salt always has a positive key identity"; spec/core/settingsKeys.md, "Recognized ciphertext fails explicitly when authentication or decryption fails"; spec/core/settingsKeys.md, "The ephemeral-key warning is emitted once until explicit cache clearing"
+import { ranSync } from "@elizaos/total"
 import { Machine, cacheValid, encryptedEnvelope, machine, type EnvelopeKind, type KeyCache, type SaltKind } from "../gen/core__settingsKeys.effect.vibe"
 import { failingAs, foreign, Foreign, promised, thrown, thrownValue } from "./edge.vibe"
 import { createUniqueUuid } from "./entities.vibe"
@@ -51,7 +52,7 @@ effect function saltKeyMachine() {
   }
 }
 
-const saltKeys = Effect.runSync(saltKeyMachine())
+const saltKeys = ranSync(saltKeyMachine())
 
 function selectedSalt(keys: SaltKeys, state: KeyCache): string {
   if (state.cachedId === PRIVATE_KEY) return keys.privateSalt
@@ -111,7 +112,7 @@ export effect function getSalt() {
 export const getSaltOrThrow = thrown(failingAs(Error, getSalt))
 
 export function clearSaltCache(): void {
-  Effect.runSync(orDie(saltKeys.step({ type: "clearCache" }, (keys) => [undefined, keys] as const)))
+  ranSync(orDie(saltKeys.step({ type: "clearCache" }, (keys) => [undefined, keys] as const)))
 }
 
 const SETTINGS_V2_AAD = new TextEncoder().encode("elizaos:settings:v2")

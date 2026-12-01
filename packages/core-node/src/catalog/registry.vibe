@@ -1,4 +1,5 @@
 // spec/core/catalog.md, "Story: Discover and register first-party capabilities"; spec/core/catalog.md, "A valid runtime registration overrides its id and invalidates cached indexes"
+import { ranSync } from "@elizaos/total"
 import { getAmbientSingleton } from "@elizaos/core"
 import { failingAs, Foreign, thrown } from "@elizaos/core"
 import { Machine, machine } from "../../gen/core__catalog.effect.vibe"
@@ -60,7 +61,7 @@ function runtimeEntries(): RegistryEntry[] {
 
 function catalog(): CatalogOwned {
   const slot = shared()
-  slot.catalog ??= Effect.runSync(catalogMachine())
+  slot.catalog ??= ranSync(catalogMachine())
   return slot.catalog
 }
 
@@ -78,7 +79,7 @@ effect function registerRegistryEntry(entry: RegistryEntry) {
   const idx = entries.findIndex((e) => e.id === normalized.id)
   const position = idx >= 0 ? idx : entries.length
   entries[position] = normalized
-  try catalog().step({ type: "register", id: normalized.id, version: position, valid: true }, () => [undefined, null] as const)
+  try (try orDie(Effect.try(() => catalog().step({ type: "register", id: normalized.id, version: position, valid: true }, () => [undefined, null] as const))))
 }
 
 export const registerRegistryEntryOrThrow = thrown(failingAs(Error, registerRegistryEntry))
@@ -109,12 +110,12 @@ effect function readEntriesFromDisk() {
 }
 
 effect function loadRegistry() {
-  const cached = try catalog().read((state, registry) => state.cached ? registry : null)
+  const cached = try (try orDie(Effect.try(() => catalog().read((state, registry) => state.cached ? registry : null))))
   if (cached) return cached
   const fileEntries = try readEntriesFromDisk()
   const merged = new Map([...fileEntries, ...runtimeEntries()].map((e) => [e.id, e]))
   const registry = indexEntries([...merged.values()])
-  return try catalog().step({ type: "load" }, () => [registry, registry] as const)
+  return try (try orDie(Effect.try(() => catalog().step({ type: "load" }, () => [registry, registry] as const))))
 }
 
 export const loadRegistryOrThrow = thrown(loadRegistry)

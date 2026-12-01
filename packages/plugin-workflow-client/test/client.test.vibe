@@ -7,7 +7,7 @@ import {
 
 it.effect('Compact oversized step outputs, plan parallel DAG waves without crossing barriers, and route model tiers (spec/workflow/budget.md, "Step context compaction bounds every prompt input to the configured window"; spec/workflow/budget.md, "Parallel DAG waves batch only ready non-barrier steps"; spec/workflow/budget.md, "Fast evaluations and short step drafts route to the fast model tier")', effect () => {
   const short = compactStepOutput("hello world", 500)
-  const longText = "START:" + "a".repeat(2000) + ":END"
+  const longText = "START:" + (try orDie(Effect.try(() => "a".repeat(2000)))) + ":END"
   const compacted = compactStepOutput(longText, 180)
   const steps: PhoneStep[] = [
     { id: "r1", kind: "Read", operation: "supplied_text", text: "a" },
@@ -23,7 +23,7 @@ it.effect('Compact oversized step outputs, plan parallel DAG waves without cross
   const wave4 = nextParallelWaveIndices(steps, 5, new Set(["r1", "r2", "d1", "d2", "gate"]))
   const note = digestZoneNote({
     removed: false,
-    spec: { version: 1, template: "morning", sourceId: "s1", sourceRevision: "a".repeat(64), timeZone: "America/Los_Angeles", localTime: "07:30", enabled: true },
+    spec: { version: 1, template: "morning", sourceId: "s1", sourceRevision: (try orDie(Effect.try(() => "a".repeat(64)))), timeZone: "America/Los_Angeles", localTime: "07:30", enabled: true },
   }, "UTC", Date.UTC(2026, 6, 1, 12, 0))
   try Effect.try(() => assert.deepStrictEqual({
     short: [short.compacted, short.text],

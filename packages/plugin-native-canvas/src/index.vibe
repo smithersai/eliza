@@ -31,7 +31,7 @@ export effect function drawCanvasLayer(input: { frame: CanvasFrame; canvasId: st
     throw new CanvasLayerUnavailable({ canvasId, layerId })
   }
   const layers = try nativeReply("ElizaCanvas", "getLayers", Layers, () => port.getLayers({ canvasId }))
-  const layerExists = layerId !== "" && layers.layers.some((layer) => layer.id === layerId)
+  const layerExists = layerId !== "" && (try orDie(Effect.try(() => layers.layers.some((layer) => layer.id === layerId))))
   if (!mayUseCanvas(input.frame, canvasId, "DrawCanvas", layerExists) || !commands.every((command) => targetsLayer(command, layerId))) {
     throw new CanvasLayerUnavailable({ canvasId, layerId })
   }

@@ -3,6 +3,7 @@
 // spec/agent/conversation/events.md, "Story: Hear about my conversations while my screen is open"; spec/agent/conversation/events.md, "Story: Learn when something keeps going wrong"
 // spec/agent/access/auth.md, "A wallet key export carries one fresh native approval for this launch and address"
 
+import { ranSync } from "@elizaos/total"
 module node {
   import { deviceEmbeddingsPlugin, embeddingServer, localEmbeddingsBoot, type BootFailure, type LaunchFrame as FrameModel } from "../../gen/agent__host__launch.ts"
   import type { AgentProcess, Event as ProcessEvent } from "../../gen/agent__host__process.ts"
@@ -374,8 +375,8 @@ effect function processMachine() {
 export effect function startAgent(input: StartAgentInput) {
   const lifecycle = try processMachine()
   const port: Lifecycle = {
-    send: (event) => Effect.runSync(Effect.orDie(lifecycle.send(event))),
-    get: () => Effect.runSync(lifecycle.get()),
+    send: (event) => ranSync(Effect.orDie(lifecycle.send(event))),
+    get: () => ranSync(lifecycle.get()),
   }
   return try Effect.callback<RunningAgent, AgentBootFailed>((resume, signal) => {
     const booting = boot(input, port, signal)

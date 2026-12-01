@@ -51,43 +51,48 @@ it.effect('Link my resident calendar to a verified provider destination, then ke
   const link = { localEventId: standup.id, ...primary, expectedLocalRevision: "local-1", idempotencyKey: "link-standup" }
 
   const offered = try call("GET", "/sync-control/destinations", ask(undefined))
-  assert.deepEqual([offered.status, "choice" in offered.body && offered.body.choice, "destination" in offered.body && offered.body.destination], [200, "SelectPrimary", primary])
-  assert.equal((try call("POST", "/links", ask(link))).status, 409)
+  try Effect.try(() => assert.deepEqual([offered.status, "choice" in offered.body && offered.body.choice, "destination" in offered.body && offered.body.destination], [200, "SelectPrimary", primary]))
+  const tried1 = try call("POST", "/links", ask(link))
+  try Effect.try(() => assert.equal((tried1).status, 409))
 
   const selected = try call("POST", "/sync-control", ask({ operation: "select", expectedRevision: 0, idempotencyKey: "select-1", destination: primary }))
-  assert.deepEqual([selected.status, "revision" in selected.body && selected.body.revision, "paused" in selected.body && selected.body.paused], [200, 1, true])
+  try Effect.try(() => assert.deepEqual([selected.status, "revision" in selected.body && selected.body.revision, "paused" in selected.body && selected.body.paused], [200, 1, true]))
   const replayed = try call("POST", "/sync-control", ask({ operation: "select", expectedRevision: 0, idempotencyKey: "select-1", destination: primary }))
-  assert.equal("receipt" in replayed.body && typeof replayed.body.receipt === "object" && replayed.body.receipt !== null && "replayed" in replayed.body.receipt
-    && replayed.body.receipt.replayed, true)
+  try Effect.try(() => assert.equal("receipt" in replayed.body && typeof replayed.body.receipt === "object" && replayed.body.receipt !== null && "replayed" in replayed.body.receipt
+    && replayed.body.receipt.replayed, true))
   const reader = try call("POST", "/sync-control", ask({ operation: "select", expectedRevision: 1, idempotencyKey: "select-2",
     destination: { connectorAccountId: owner.accountId, providerCalendarId: "shared" } }))
-  assert.deepEqual([reader.status, "code" in reader.body && reader.body.code], [409, "LINKED_CALENDAR_CONTROL_TRANSITION_REJECTED"])
+  try Effect.try(() => assert.deepEqual([reader.status, "code" in reader.body && reader.body.code], [409, "LINKED_CALENDAR_CONTROL_TRANSITION_REJECTED"]))
 
   const stale = try call("POST", "/links", ask({ ...link, expectedLocalRevision: "local-0" }))
-  assert.deepEqual([stale.status, "code" in stale.body && stale.body.code], [409, "LINKED_CALENDAR_EVENT_CHANGED"])
+  try Effect.try(() => assert.deepEqual([stale.status, "code" in stale.body && stale.body.code], [409, "LINKED_CALENDAR_EVENT_CHANGED"]))
   const linked = try call("POST", "/links", ask(link))
-  assert.equal(linked.status, 201)
-  assert.equal((try call("POST", "/links", ask(link))).status, 200)
+  try Effect.try(() => assert.equal(linked.status, 201))
+  const tried2 = try call("POST", "/links", ask(link))
+  try Effect.try(() => assert.equal((tried2).status, 200))
   const views = try call("GET", "/links", ask(undefined, { view: "events" }))
   const [view] = "links" in views.body && Array.isArray(views.body.links) ? views.body.links : []
-  assert.deepEqual([view?.localEventId, view?.state, view?.event?.title], [standup.id, "dirty", "Standup"])
+  try Effect.try(() => assert.deepEqual([view?.localEventId, view?.state, view?.event?.title], [standup.id, "dirty", "Standup"]))
 
   const resumed = try call("POST", "/sync-control", ask({ operation: "resume", expectedRevision: 1, idempotencyKey: "resume-1" }))
-  assert.deepEqual([resumed.status, "paused" in resumed.body && resumed.body.paused], [200, false])
-  assert.deepEqual((try call("GET", "/sync-control/report", ask(undefined, { expectedRevision: "2" }))).body, { report: "unconfirmed" })
-  assert.deepEqual((try call("GET", "/sync-control/report", ask(undefined, { expectedRevision: "1" }))).body, { report: "changed" })
+  try Effect.try(() => assert.deepEqual([resumed.status, "paused" in resumed.body && resumed.body.paused], [200, false]))
+  const tried3 = try call("GET", "/sync-control/report", ask(undefined, { expectedRevision: "2" }))
+  try Effect.try(() => assert.deepEqual((tried3).body, { report: "unconfirmed" }))
+  const tried4 = try call("GET", "/sync-control/report", ask(undefined, { expectedRevision: "1" }))
+  try Effect.try(() => assert.deepEqual((tried4).body, { report: "changed" }))
 
   const { event: _event, ...reviewed } = view
   const early = try call("POST", "/links/{linkId}/disconnect", ask({ expectedRevision: 2, reviewed }, {}, { linkId: reviewed.linkId }))
-  assert.deepEqual([early.status, "code" in early.body && early.body.code], [409, "LINKED_CALENDAR_MAPPING_EDIT_REJECTED"])
-  assert.equal((try call("POST", "/sync-control", ask({ operation: "pause", expectedRevision: 2, idempotencyKey: "pause-1" }))).status, 200)
+  try Effect.try(() => assert.deepEqual([early.status, "code" in early.body && early.body.code], [409, "LINKED_CALENDAR_MAPPING_EDIT_REJECTED"]))
+  const tried5 = try call("POST", "/sync-control", ask({ operation: "pause", expectedRevision: 2, idempotencyKey: "pause-1" }))
+  try Effect.try(() => assert.equal((tried5).status, 200))
   const kept = try call("POST", "/links/{linkId}/disconnect", ask({ expectedRevision: 3, reviewed }, {}, { linkId: reviewed.linkId }))
-  assert.deepEqual([kept.status, "revision" in kept.body && kept.body.revision], [200, 4])
+  try Effect.try(() => assert.deepEqual([kept.status, "revision" in kept.body && kept.body.revision], [200, 4]))
   const after = try call("GET", "/links", ask(undefined))
   const [local] = "links" in after.body && Array.isArray(after.body.links) ? after.body.links : []
-  assert.deepEqual([local?.state, local?.localOnly, local?.destination], ["local_only", true, primary])
+  try Effect.try(() => assert.deepEqual([local?.state, local?.localOnly, local?.destination], ["local_only", true, primary]))
 
   try host.bindAccount(undefined)
   const signedOut = try call("GET", "/sync-control", ask(undefined))
-  assert.deepEqual([signedOut.status, "code" in signedOut.body && signedOut.body.code], [409, "CALENDAR_NO_ACCOUNT"])
+  try Effect.try(() => assert.deepEqual([signedOut.status, "code" in signedOut.body && signedOut.body.code], [409, "CALENDAR_NO_ACCOUNT"]))
 })

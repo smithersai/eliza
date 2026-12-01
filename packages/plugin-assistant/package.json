@@ -19,15 +19,16 @@
     "@elizaos/plugin-assistant-client": "workspace:*",
     "@elizaos/plugin-calendar": "workspace:*",
     "@elizaos/plugin-reminders-client": "workspace:*",
+    "@elizaos/total": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   },

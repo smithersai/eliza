@@ -63,7 +63,7 @@ export effect function mailReadStateGuard(): MailReadStateGuard!! {
     step,
     state: () => view.get(),
     effect set(client, grantId, input, explicit) {
-      const key = JSON.stringify([grantId, input.messageId])
+      const key = (try orDie(Effect.try(() => JSON.stringify([grantId, input.messageId]))))
       const now = try view.get()
       const decision = changeDecision(now.inFlight, now.unconfirmed, key, explicit)
       if (decision === "ChangeBusy") return { status: "busy" } satisfies MailReadStateOutcome

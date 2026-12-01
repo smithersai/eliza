@@ -1,4 +1,5 @@
 // spec/agent/plugins/profile.md, "A load list names only plugins the bundle carries or the agent's own modules"; spec/core/actionPlanning.md, "An empty, malformed or stale allowlist stops boot"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { stringToUuid, type Memory } from "@elizaos/core"
 import { basicActionsModuleName, calculate, calculationLimits, type Calculation } from "../src/plugins/basic-actions.vibe"
@@ -32,9 +33,9 @@ it.effect(`CALCULATE evaluates with precedence, exact big integers and floats on
 })
 
 const refusals: ReadonlyArray<readonly [string, string, object]> = [
-  ["nesting deeper than the limit", `${"(".repeat(calculationLimits.nestingDepth + 1)}1${")".repeat(calculationLimits.nestingDepth + 1)}`, { kind: "TooDeep", limit: 256 }],
-  ["a chain of signs deeper than the limit", `${"-".repeat(calculationLimits.nestingDepth + 1)}1`, { kind: "TooDeep", limit: 256 }],
-  ["an expression longer than the limit", "1+".repeat(5_000) + "1", { kind: "TooLong", limit: 10_000 }],
+  ["nesting deeper than the limit", `${repeated("(", calculationLimits.nestingDepth + 1)}1${repeated(")", calculationLimits.nestingDepth + 1)}`, { kind: "TooDeep", limit: 256 }],
+  ["a chain of signs deeper than the limit", `${repeated("-", calculationLimits.nestingDepth + 1)}1`, { kind: "TooDeep", limit: 256 }],
+  ["an expression longer than the limit", repeated("1+", 5_000) + "1", { kind: "TooLong", limit: 10_000 }],
   ["an integer result past the digit limit", "10 ^ 10000", { kind: "TooManyDigits", limit: 10_000 }],
   ["a product past the digit limit", "9 ^ 9999 * 9 ^ 9999", { kind: "TooManyDigits", limit: 10_000 }],
   ["an exponent past the limit", "1 ^ 10001", { kind: "ExponentTooLarge", limit: 10_000 }],

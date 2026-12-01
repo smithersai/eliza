@@ -47,7 +47,7 @@ it.effect("ensureTaskWorkdir isolates dot slugs and git remote/ref validators re
   const refValid = try assertSafeGitRef("release/v1.2.3")
   removeTempDir(root)
 
-  assert.deepStrictEqual(
+  try Effect.try(() => assert.deepStrictEqual(
     {
       dotIsolated: dotDir !== realRoot && dotDir === joinPath(realRoot, "task"),
       parentIsolated: parentDir === joinPath(realRoot, "task"),
@@ -80,5 +80,5 @@ it.effect("ensureTaskWorkdir isolates dot slugs and git remote/ref validators re
       refControl: "UnsafeGitRefError",
       refValid: "release/v1.2.3",
     },
-  )
+  ))
 })

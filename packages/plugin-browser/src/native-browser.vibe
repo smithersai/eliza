@@ -1,4 +1,5 @@
 // spec/browser/control.md, "Story: Tell me a Browser command was sent, never that the page finished"; spec/browser/control.md, "A history receipt proves dispatch only, and any other answer is a typed refusal or uncertain"; spec/browser/remoteControl.md, "A history command carries the observed tab and revision, and the renderer refuses a changed page"; spec/browser/control.md, "A history move has one home: the Browser control where my phone negotiated it, or else the BROWSER command"; spec/browser/control.md, "A reload of a page my phone withheld runs only after my review on the phone, or as the BROWSER command only when the model says I asked for it"
+import { jsonText } from "@elizaos/total"
 import { readTurnContext } from "@elizaos/agent"
 import { deviceTurnFor } from "@elizaos/agent-host"
 import { readViewInteractionClientId, type Action, type ActionResult, type ContextDefinition, type HandlerOptions, type IAgentRuntime, type Memory, type ViewDeclaration } from "@elizaos/core"
@@ -160,7 +161,7 @@ export function historyActionResult(outcome: HistoryOutcome): ActionResult {
   const result = { targetId: "native-client", mode: "web", subaction: outcome.subaction, value: { dispatched: true, completed: false, requiresReadback: false } }
   return {
     success: true,
-    text: `${dispatchedFact[outcome.subaction]} ${JSON.stringify(result)}`,
+    text: `${dispatchedFact[outcome.subaction]} ${jsonText(result)}`,
     turnComplete: true,
     data: { actionName: "BROWSER", executionStatus: "dispatched", result },
   }

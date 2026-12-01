@@ -1,4 +1,5 @@
 // spec/workflow/approvals.md, "Device steps require the exact reviewed scope and enrolled device"; spec/workflow/runScope.md, "A relative range resolves from the run's own day and needs a device that understands it"
+import { jsonText } from "@elizaos/total"
 import {
   isPhoneWorkflowLocalDay, isPhoneWorkflowTimeZone, phoneWorkflowCivilMidnight, phoneWorkflowLocalDay, phoneWorkflowLocalDayBounds, resolvePhoneCalendarRange,
   type SELECTED_REMINDERS_WINDOW, validatePhoneSelectedRemindersScope, validatePhoneWorkflowSpec, workflowSha, zoneOffsetMinutes,
@@ -99,7 +100,7 @@ effect function bound(value: unknown, maximum: number): number!WorkflowDeviceSco
 }
 
 export function workflowBytes(value: unknown): number {
-  return new TextEncoder().encode(JSON.stringify(value) ?? "").byteLength
+  return new TextEncoder().encode(jsonText(value) ?? "").byteLength
 }
 
 export function workflowCalendarRangeFitsLocalDays(start: string, end: string, timeZone: string, days = 7): boolean {
@@ -174,7 +175,7 @@ export function workflowReminderDayIsCurrent(operation: Pick<WorkflowReminderRea
 }
 
 export effect function workflowCalendarReadMatches(range: PhoneCalendarRange | PhoneRelativeCalendarRange, read: Omit<WorkflowCalendarReadOperation, "type">, anchor: number, graceMs: number): boolean!! {
-  const values = (r: Omit<WorkflowCalendarReadOperation, "type">) => JSON.stringify([r.calendarIds, r.start, r.end, r.timeZone, r.maximumEvents])
+  const values = (r: Omit<WorkflowCalendarReadOperation, "type">) => jsonText([r.calendarIds, r.start, r.end, r.timeZone, r.maximumEvents])
   effect function at(instant: number): boolean!! {
     const resolved = (resolvePhoneCalendarRange(range, instant) catch () => undefined)
     return resolved !== undefined && values(resolved) === values(read)
@@ -213,7 +214,7 @@ export effect function checkWorkflowReminderRows(operation: WorkflowReminderRead
     if (outside) return try refuse()
     rows.push(row)
   }
-  if (new Set(rows.map((row) => JSON.stringify([row.id, row.dueAt, row.status]))).size !== rows.length) return try refuse()
+  if (new Set((try orDie(Effect.try(() => rows.map((row) => JSON.stringify([row.id, row.dueAt, row.status])))))).size !== rows.length) return try refuse()
   return rows
 }
 
@@ -254,7 +255,7 @@ export effect function validateWorkflowReadResult(operation: WorkflowReadOperati
       || (try workflowSha(workflowCalendarRevisionInput(rest))) !== revision) return try refuse()
     events.push(item)
   }
-  if (new Set(events.map((event) => JSON.stringify([event.calendarId, event.id, event.start]))).size !== events.length) return try refuse()
+  if (new Set((try orDie(Effect.try(() => events.map((event) => JSON.stringify([event.calendarId, event.id, event.start])))))).size !== events.length) return try refuse()
   return { kind: "calendar", events }
 }
 
@@ -282,7 +283,7 @@ export effect function parseWorkflowPhoneReview(
 effect function reminderMatches(step: PhoneStep, operation: Bag, anchor: number, graceMs: number): boolean!WorkflowDeviceScopeError {
   if (step.operation !== "selected_reminders") return false
   const parsed = try parseWorkflowReminderRead(operation)
-  return JSON.stringify({ window: parsed.window, timeZone: parsed.timeZone, maximumItems: parsed.maximumItems }) === JSON.stringify(step.scope)
+  return (try orDie(Effect.try(() => JSON.stringify({ window: parsed.window, timeZone: parsed.timeZone, maximumItems: parsed.maximumItems })))) === (try orDie(Effect.try(() => JSON.stringify(step.scope))))
     && workflowReminderDayIsCurrent(parsed, anchor, graceMs)
 }
 
@@ -304,7 +305,9 @@ export effect function workflowOperationAdmitted(review: WorkflowPhoneReview, bi
     switch (operation.type) {
       case "read_selected_notes":
         return step.kind === "Read" && step.operation === "selected_notes"
-          && JSON.stringify(try parseWorkflowRead({ type: operation.type, notes: step.notes })) === JSON.stringify(try parseWorkflowRead(operation))
+          const tried1 = try parseWorkflowRead({ type: operation.type, notes: step.notes })
+          const tried2 = try parseWorkflowRead(operation)
+          && (try orDie(Effect.try(() => JSON.stringify(tried1)))) === (try orDie(Effect.try(() => JSON.stringify(tried2))))
       case "read_calendar_range": {
         const read = try parseWorkflowRead(operation)
         return read.type === "read_calendar_range" && step.kind === "Read" && step.operation === "calendar_range"

@@ -1,4 +1,5 @@
 // spec/inbox/reads.md, "Pages keep their first read's identity and expose mailbox shifts"; spec/inbox/reads.md, "Cached reads are keyed by session, credential and account, and dropped on a switch or revocation"; spec/inbox/reads.md, "A restore or save is fenced by its cache epoch and restores only the selected account's checked payload"; spec/inbox/reads.md, "The saved document belongs to one owner, and its writes stop once their cache epoch retires"; spec/inbox/reads.md, "The caches are bounded and evict their oldest entries first"
+import { jsonText } from "@elizaos/total"
 import {
   bodySkipsRead, canAcceptPage, canBegin, canDisconnect, casRetry, clearProvesDeletion, documentAvailable, droppedRead, freshSaved,
   initial, listRememberAllowed, liveReadKey, machineOver, needsDiscovery, rememberBodyItems, rememberListItems, restoreAllowed,
@@ -109,7 +110,7 @@ function grantReadOf(grant: MailReadGrant): GrantRead {
 
 export function mailReadKey(grant: MailReadGrant, keyPart: string): string | null {
   const read = grantReadOf(grant)
-  return liveReadKey(read) ? JSON.stringify([read.session, grant.credential, read.account, keyPart]) : null
+  return liveReadKey(read) ? jsonText([read.session, grant.credential, read.account, keyPart]) : null
 }
 
 export function mailCacheDropped(prior: MailReadGrant, next: MailReadGrant, previousSelection: string, nextSelection: string): boolean {
@@ -160,7 +161,7 @@ export effect function mailCaches(): MailCaches!! {
   }
 
   effect function keepBody(entry: MailBodyEntry): void!! {
-    const budget = rememberBodyItems([...(try Ref.get(bodyOrder))], { key: entry.key, bytes: utf8Length(JSON.stringify(entry.body)) })
+    const budget = rememberBodyItems([...(try Ref.get(bodyOrder))], { key: entry.key, bytes: utf8Length((try orDie(Effect.try(() => JSON.stringify(entry.body))))) })
     const keys = new Set(budget.kept.map((item) => item.key))
     bodies.set(entry.key, entry)
     for (const key of bodies.keys()) if (!keys.has(key)) bodies.delete(key)
@@ -327,7 +328,7 @@ export interface SavedMailboxStore {
 }
 
 export effect function savedMailboxName(owner: string, organization: string, credential: string): string!! {
-  return `inbox-mailbox:v1:${try sha256Hex(JSON.stringify([owner, organization, credential]))}`
+  return `inbox-mailbox:v1:${try sha256Hex((try orDie(Effect.try(() => JSON.stringify([owner, organization, credential])))))}`
 }
 
 effect function exchange(store: SavedMailboxStore, name: string, next: string | undefined, launchEpoch: number, currentEpoch: () => number): boolean!MailStoreFailed {
@@ -344,7 +345,7 @@ effect function exchange(store: SavedMailboxStore, name: string, next: string | 
 
 export effect function saveMailbox(store: SavedMailboxStore, name: string, saved: SavedMailbox, launchEpoch: number, currentEpoch: () => number): boolean!MailStoreFailed {
   if (saved.lists.length + saved.bodies.length > 24) return false
-  return try exchange(store, name, JSON.stringify(saved), launchEpoch, currentEpoch)
+  return try exchange(store, name, (try orDie(Effect.try(() => JSON.stringify(saved)))), launchEpoch, currentEpoch)
 }
 
 export effect function clearMailbox(store: SavedMailboxStore, name: string, launchEpoch: number, currentEpoch: () => number): boolean!MailStoreFailed {

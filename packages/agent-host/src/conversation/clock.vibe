@@ -1,4 +1,5 @@
 // spec/agent/conversation/planning.md, "Story: Ask what time it is and hear my own clock"; spec/agent/conversation/planning.md, "Each turn's model sees the clock of the phone's zone, else the launch zone, else the host's, and it is the owner's local time only from the phone or, for the owner, the launch"; spec/agent/conversation/planning.md, "A standalone answer to a current-time question that names a date, weekday or clock the clock did not observe is asked for again, and the clock's own reading is the last resort"; spec/agent/conversation/planning.md, "A reply that gives a just-changed calendar event a time range other than the one it got is asked for again, and the change's own words are the last resort"
+import { jsonText } from "@elizaos/total"
 import type { ActionResult, Memory } from "@elizaos/core"
 import { clockSource, eventTimeIsUngrounded, eventTimeMatches, statedTimeIsUngrounded, type EventTimeClaim, type LocalClock, type StatedTime } from "../../gen/agent__conversation__planning.ts"
 import { knownZone, readTurnContext } from "@elizaos/agent"
@@ -231,7 +232,7 @@ function changedEvent(result: ActionResult, agentId: string): ChangedEvent | und
   const start = eventMinutes(startAt, timezone), end = eventMinutes(endAt, timezone)
   const words = (result.userFacingText ?? result.text ?? "").trim()
   if (typeof version !== "string" || !applied || start === undefined || end === undefined || !(Date.parse(endAt) > Date.parse(startAt)) || words === "") return undefined
-  return { key: JSON.stringify([id, version, startAt, endAt, timezone]), start, end, words, title: typeof title === "string" ? title.trim() : undefined }
+  return { key: jsonText([id, version, startAt, endAt, timezone]), start, end, words, title: typeof title === "string" ? title.trim() : undefined }
 }
 
 export function ungroundedEventReply(reply: string, request: string, results: readonly ActionResult[], agentId: string): Ungrounded | undefined {
@@ -247,7 +248,7 @@ export function ungroundedEventReply(reply: string, request: string, results: re
   )) return undefined
   const claim = stated.claim.tag === "EventMoveStart" ? "start time" : "time range"
   return {
-    note: `The calendar change this turn applied reports ${JSON.stringify(event.words)}, and the reply gave that event another ${claim}. State the time the change reports.`,
+    note: `The calendar change this turn applied reports ${jsonText(event.words)}, and the reply gave that event another ${claim}. State the time the change reports.`,
     fixed: event.words,
   }
 }

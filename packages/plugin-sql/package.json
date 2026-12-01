@@ -11,13 +11,13 @@
   },
   "dependencies": {
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.15",
     "@electric-sql/pglite": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13"
+    "vibelang": "0.0.15"
   },
   "exports": {
     ".": {

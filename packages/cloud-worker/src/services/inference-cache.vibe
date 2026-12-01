@@ -1,4 +1,5 @@
 // spec/cloud/deployment.md, "Story: Serve the deployment from a Worker"
+import { uriComponent } from "@elizaos/total"
 import { sha256Hex } from "../shared/credential-crypto.vibe"
 import { refused } from "../http/refusal.vibe"
 import { cacheDeadline, workerFetch } from "../worker-platform.ts"
@@ -15,7 +16,7 @@ export interface InferenceCacheBindings {
 }
 
 export function legacyInferenceReplayKey(cache: InferenceCache, organizationId: string, service: "inference" | "speech") {
-  return cache.prefix + "legacy:replay:" + encodeURIComponent(organizationId) + ":" + service
+  return cache.prefix + "legacy:replay:" + uriComponent(organizationId) + ":" + service
 }
 
 export function inferenceDrainKey(cache: InferenceCache) {

@@ -159,7 +159,7 @@ it.live('A view the turn\'s screen says it cannot show is refused before anythin
     const steps = (reply.body as { actionResults?: readonly { action: string; data?: { values?: { navigationBinding?: ViewBinding } } }[] }).actionResults ?? []
     const binding = steps.find(({ action }) => action === "VIEWS")?.data?.values?.navigationBinding
     if (binding !== undefined) try result(agent, binding, claimIdOf((try claim(agent, binding)).body), true)
-    return { status: reply.status, binding, seen: JSON.stringify(cloud.calls.slice(from).filter(({ path }) => path.endsWith("/chat/completions"))) }
+    return { status: reply.status, binding, seen: (try orDie(Effect.try(() => JSON.stringify(cloud.calls.slice(from).filter(({ path }) => path.endsWith("/chat/completions")))))) }
   }
   const withheld = try turn(["home", "calendar"])
   const listed = try turn(["home", "notes"])
@@ -281,7 +281,7 @@ it.live('A completed turn prepares the saved editor for the note the model named
     const from = cloud.calls.length
     try Effect.sync(replies)
     const values = handoff(try send(request, data))
-    return { values, seen: JSON.stringify(cloud.calls.slice(from).filter(({ path }) => path.endsWith("/chat/completions"))) }
+    return { values, seen: (try orDie(Effect.try(() => JSON.stringify(cloud.calls.slice(from).filter(({ path }) => path.endsWith("/chat/completions")))))) }
   }
   const mismatched = try modelSaw("Open my Ferry checklist in Notes.", metadata, () => cloud.script(toolCalls("", get("Ferry checklist")), toolCalls("", editor("Calendar")), text("Which note?")))
   const unsupported = { viewDelivery: "completed-action", viewClientId: clientId, voiceUi: { viewDelivery: "completed-action", uiClientId: clientId } }

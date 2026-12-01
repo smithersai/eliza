@@ -147,12 +147,14 @@ it.live('A committed journal write survives a lost answer without repeating the 
 
   const approved = try host("approve while the journal answers are lost", () => execution.approve(proposal, reviewed))
 
-  assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: true })
-  assert.deepStrictEqual(rig.device.calls, [{ proposalId: proposal.id, operationId: proposal.id, attemptId: 1 }])
-  assert.deepStrictEqual(rig.device.receipts, [{ reported: "applied", operationId: proposal.id }])
-  assert.deepStrictEqual(try phase(rig, proposal.id), { tag: "Receipted", reported: "ReportedApplied" })
-  assert.isTrue(try acknowledged(journal, proposal.id))
-  assert.deepStrictEqual(writes, [1, 2, 3, 4, 5, 6])
+  try Effect.try(() => assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: true }))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.calls, [{ proposalId: proposal.id, operationId: proposal.id, attemptId: 1 }]))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.receipts, [{ reported: "applied", operationId: proposal.id }]))
+  const tried1 = try phase(rig, proposal.id)
+  try Effect.try(() => assert.deepStrictEqual(tried1, { tag: "Receipted", reported: "ReportedApplied" }))
+  const tried2 = try acknowledged(journal, proposal.id)
+  try Effect.try(() => assert.isTrue(tried2))
+  try Effect.try(() => assert.deepStrictEqual(writes, [1, 2, 3, 4, 5, 6]))
 })
 
 it.live('Changed journal data cannot stand in for a lost write answer (spec/agent/deviceActions/execution.md, "Story: Approve a device operation on the screen that reviewed it")', effect () => {
@@ -177,9 +179,10 @@ it.live('Changed journal data cannot stand in for a lost write answer (spec/agen
 
     const approved = try host("approve with a changed journal entry", () => execution.approve(proposal, reviewed))
 
-    assert.deepStrictEqual(approved, { kind: "history" })
-    assert.deepStrictEqual([rig.device.calls, rig.device.receipts], [[], []])
-    assert.deepStrictEqual(try phase(rig, proposal.id), { tag: "Dispatched" })
+    try Effect.try(() => assert.deepStrictEqual(approved, { kind: "history" }))
+    try Effect.try(() => assert.deepStrictEqual([rig.device.calls, rig.device.receipts], [[], []]))
+    const tried3 = try phase(rig, proposal.id)
+    try Effect.try(() => assert.deepStrictEqual(tried3, { tag: "Dispatched" }))
 
     const claim = (try openRequest(rig.adapter, proposal.id))?.claim
     if (claim === undefined) return try die(new Error("The request has no saved attempt"))
@@ -187,13 +190,13 @@ it.live('Changed journal data cannot stand in for a lost write answer (spec/agen
       attemptId: claim.modelAttemptId, agentAttemptId: claim.wireAttemptId,
     }))
     if (fault === "token") {
-      assert.deepStrictEqual(recovered, { kind: "history" })
-      assert.deepStrictEqual(rig.device.receipts, [])
+      try Effect.try(() => assert.deepStrictEqual(recovered, { kind: "history" }))
+      try Effect.try(() => assert.deepStrictEqual(rig.device.receipts, []))
     } else {
-      assert.deepStrictEqual(recovered, { kind: "settled", result: { tag: "Unknown" }, synced: true })
-      assert.deepStrictEqual(rig.device.receipts, [{ reported: "unknown", operationId: proposal.id }])
+      try Effect.try(() => assert.deepStrictEqual(recovered, { kind: "settled", result: { tag: "Unknown" }, synced: true }))
+      try Effect.try(() => assert.deepStrictEqual(rig.device.receipts, [{ reported: "unknown", operationId: proposal.id }]))
     }
-    assert.deepStrictEqual(rig.device.calls, [])
+    try Effect.try(() => assert.deepStrictEqual(rig.device.calls, []))
   }
 })
 
@@ -215,10 +218,11 @@ it.live('A journal refusal stays refused when another writer kept the same entry
 
   const approved = try host("approve after the reservation was refused", () => execution.approve(proposal, reviewed))
 
-  assert.deepStrictEqual(approved, { kind: "history" })
-  assert.strictEqual(reads, 1)
-  assert.deepStrictEqual([rig.device.calls, rig.device.receipts], [[], []])
-  assert.deepStrictEqual(try phase(rig, proposal.id), { tag: "Offered" })
+  try Effect.try(() => assert.deepStrictEqual(approved, { kind: "history" }))
+  try Effect.try(() => assert.strictEqual(reads, 1))
+  try Effect.try(() => assert.deepStrictEqual([rig.device.calls, rig.device.receipts], [[], []]))
+  const tried4 = try phase(rig, proposal.id)
+  try Effect.try(() => assert.deepStrictEqual(tried4, { tag: "Offered" }))
 })
 
 it.live('Approve a device operation on the screen that reviewed it, once (spec/agent/deviceActions/execution.md, "Story: Approve a device operation on the screen that reviewed it")', effect () => {
@@ -228,25 +232,28 @@ it.live('Approve a device operation on the screen that reviewed it, once (spec/a
 
   const forced = try host("approve without review", () => execution.approve(proposal, { ...reviewed, reviewed: false }))
   const stale = try host("approve on a stale screen", () => execution.approve(proposal, { ...reviewed, live: false }))
-  assert.deepStrictEqual([forced.kind, stale.kind, rig.device.calls.length], ["noAuthority", "noAuthority", 0])
-  assert.isUndefined(try host("read the journal", () => journal.get("proposal-1")))
+  try Effect.try(() => assert.deepStrictEqual([forced.kind, stale.kind, rig.device.calls.length], ["noAuthority", "noAuthority", 0]))
+  const tried5 = try host("read the journal", () => journal.get("proposal-1"))
+  try Effect.try(() => assert.isUndefined(tried5))
 
   rig.faults.decides = 1
   const unreached = try host("approve while the agent is unreachable", () => execution.approve(proposal, reviewed))
-  assert.deepStrictEqual([unreached.kind, rig.device.calls.length], ["unclaimed", 0])
+  try Effect.try(() => assert.deepStrictEqual([unreached.kind, rig.device.calls.length], ["unclaimed", 0]))
   const approved = try host("approve again", () => execution.approve(proposal, reviewed))
-  assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: true })
-  assert.deepStrictEqual(rig.device.calls, [{ proposalId: "proposal-1", operationId: "proposal-1", attemptId: 1 }])
-  assert.deepStrictEqual(rig.device.receipts, [{ reported: "applied", operationId: "proposal-1" }])
-  assert.deepStrictEqual(try phase(rig, "proposal-1"), { tag: "Receipted", reported: "ReportedApplied" })
-  assert.isTrue(try acknowledged(journal, "proposal-1"))
+  try Effect.try(() => assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: true }))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.calls, [{ proposalId: "proposal-1", operationId: "proposal-1", attemptId: 1 }]))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.receipts, [{ reported: "applied", operationId: "proposal-1" }]))
+  const tried6 = try phase(rig, "proposal-1")
+  try Effect.try(() => assert.deepStrictEqual(tried6, { tag: "Receipted", reported: "ReportedApplied" }))
+  const tried7 = try acknowledged(journal, "proposal-1")
+  try Effect.try(() => assert.isTrue(tried7))
 
   const repeated = try host("approve a settled proposal", () => execution.approve(proposal, reviewed))
-  assert.deepStrictEqual([repeated.kind, rig.device.calls.length], ["history", 1])
+  try Effect.try(() => assert.deepStrictEqual([repeated.kind, rig.device.calls.length], ["history", 1]))
 
   const direct = try offered(rig, "proposal-2")
   const ran = try host("run the current request directly", () => execution.approve(direct, { ...reviewed, forceReview: false, reviewed: false }))
-  assert.deepStrictEqual([ran, rig.device.calls.length], [{ kind: "settled", result: { tag: "Applied" }, synced: true }, 2])
+  try Effect.try(() => assert.deepStrictEqual([ran, rig.device.calls.length], [{ kind: "settled", result: { tag: "Applied" }, synced: true }, 2]))
 })
 
 it.live('A refused, lost or retired call reports exactly what happened (spec/agent/deviceActions/execution.md, "No effect needs a trusted refusal or no call")', effect () => {
@@ -257,22 +264,24 @@ it.live('A refused, lost or retired call reports exactly what happened (spec/age
   rig.device.readBack = () => Promise.resolve({ kind: "found" })
   const lost = try offered(rig, "lost-found")
   const found = try host("approve with a lost reply", () => execution.approve(lost, reviewed))
-  assert.deepStrictEqual(found, { kind: "settled", result: { tag: "Applied" }, synced: true })
-  assert.deepStrictEqual(try phase(rig, "lost-found"), { tag: "Receipted", reported: "ReportedApplied" })
+  try Effect.try(() => assert.deepStrictEqual(found, { kind: "settled", result: { tag: "Applied" }, synced: true }))
+  const tried8 = try phase(rig, "lost-found")
+  try Effect.try(() => assert.deepStrictEqual(tried8, { tag: "Receipted", reported: "ReportedApplied" }))
 
   rig.device.reply = () => Promise.resolve({ kind: "refused", code: "NOTES_UNAVAILABLE" })
   const refusedProposal = try offered(rig, "refused")
   const refused = try host("approve a refused operation", () => execution.approve(refusedProposal, reviewed))
-  assert.deepStrictEqual(refused, { kind: "settled", result: { tag: "NoEffect", proof: "RefusedByExecutor" }, synced: true })
-  assert.deepStrictEqual(rig.device.receipts.at(-1), { reported: "failed", operationId: "refused", code: "NOTES_UNAVAILABLE" })
+  try Effect.try(() => assert.deepStrictEqual(refused, { kind: "settled", result: { tag: "NoEffect", proof: "RefusedByExecutor" }, synced: true }))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.receipts.at(-1), { reported: "failed", operationId: "refused", code: "NOTES_UNAVAILABLE" }))
 
   rig.faults.beforeClaim = (proposalId) => execution.retire(proposalId)
   const retiring = try offered(rig, "retired")
   const calls = rig.device.calls.length
   const retired = try host("close the screen while the claim is in flight", () => execution.approve(retiring, reviewed))
-  assert.deepStrictEqual([retired, rig.device.calls.length], [{ kind: "settled", result: { tag: "NoEffect", proof: "NeverCalled" }, synced: true }, calls])
-  assert.deepStrictEqual(rig.device.receipts.at(-1), { reported: "failed", operationId: "retired", code: NOT_DISPATCHED })
-  assert.deepStrictEqual(try phase(rig, "retired"), { tag: "Receipted", reported: "ReportedNothingRan" })
+  try Effect.try(() => assert.deepStrictEqual([retired, rig.device.calls.length], [{ kind: "settled", result: { tag: "NoEffect", proof: "NeverCalled" }, synced: true }, calls]))
+  try Effect.try(() => assert.deepStrictEqual(rig.device.receipts.at(-1), { reported: "failed", operationId: "retired", code: NOT_DISPATCHED }))
+  const tried9 = try phase(rig, "retired")
+  try Effect.try(() => assert.deepStrictEqual(tried9, { tag: "Receipted", reported: "ReportedNothingRan" }))
 })
 
 it.live('A saved result survives a restart and is sent again without running again (spec/agent/deviceActions/execution.md, "Story: Preserve a device result when the screen retires")', effect () => {
@@ -281,28 +290,34 @@ it.live('A saved result survives a restart and is sent again without running aga
   const proposal = try offered(rig, "proposal-1")
   rig.faults.receipts = 1
   const approved = try host("approve while the upload fails", () => first.execution.approve(proposal, reviewed))
-  assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: false })
-  assert.deepStrictEqual(try phase(rig, "proposal-1"), { tag: "Dispatched" })
-  assert.isFalse(try acknowledged(first.journal, "proposal-1"))
+  try Effect.try(() => assert.deepStrictEqual(approved, { kind: "settled", result: { tag: "Applied" }, synced: false }))
+  const tried10 = try phase(rig, "proposal-1")
+  try Effect.try(() => assert.deepStrictEqual(tried10, { tag: "Dispatched" }))
+  const tried11 = try acknowledged(first.journal, "proposal-1")
+  try Effect.try(() => assert.isFalse(tried11))
 
   const restarted = try deviceFor(rig)
-  assert.deepStrictEqual(try host("sync after the restart", () => restarted.execution.sync()), { sent: 1, unsent: 0 })
-  assert.deepStrictEqual(try host("sync again", () => restarted.execution.sync()), { sent: 0, unsent: 0 })
-  assert.deepStrictEqual([rig.device.calls.length, rig.device.receipts.length], [1, 1])
-  assert.deepStrictEqual(try phase(rig, "proposal-1"), { tag: "Receipted", reported: "ReportedApplied" })
+  const tried12 = try host("sync after the restart", () => restarted.execution.sync())
+  try Effect.try(() => assert.deepStrictEqual(tried12, { sent: 1, unsent: 0 }))
+  const tried13 = try host("sync again", () => restarted.execution.sync())
+  try Effect.try(() => assert.deepStrictEqual(tried13, { sent: 0, unsent: 0 }))
+  try Effect.try(() => assert.deepStrictEqual([rig.device.calls.length, rig.device.receipts.length], [1, 1]))
+  const tried14 = try phase(rig, "proposal-1")
+  try Effect.try(() => assert.deepStrictEqual(tried14, { tag: "Receipted", reported: "ReportedApplied" }))
 
   rig.faults.decides = 1
   const abandoned = try offered(rig, "abandoned")
   const unclaimed = try host("reserve while the agent is unreachable", () => first.execution.approve(abandoned, reviewed))
-  assert.strictEqual(unclaimed.kind, "unclaimed")
+  try Effect.try(() => assert.strictEqual(unclaimed.kind, "unclaimed"))
   const agent = agentOver(rig)
   try host("approve and claim on the agent", () => agent.decide("abandoned", { digest: "digest-abandoned", approved: true }))
   const claimed = try Schema.decodeUnknownEffect(Schema.Struct({ attemptId: Schema.Int }))(
     try host("claim on the agent", () => agent.claim("abandoned", { digest: "digest-abandoned" })),
   )
   const recovered = try host("recover the abandoned entry", () => restarted.execution.recover("abandoned", claimed.attemptId))
-  assert.deepStrictEqual([recovered, rig.device.calls.length], [{ kind: "settled", result: { tag: "NoEffect", proof: "NeverCalled" }, synced: true }, 1])
-  assert.deepStrictEqual(try phase(rig, "abandoned"), { tag: "Receipted", reported: "ReportedNothingRan" })
+  try Effect.try(() => assert.deepStrictEqual([recovered, rig.device.calls.length], [{ kind: "settled", result: { tag: "NoEffect", proof: "NeverCalled" }, synced: true }, 1]))
+  const tried15 = try phase(rig, "abandoned")
+  try Effect.try(() => assert.deepStrictEqual(tried15, { tag: "Receipted", reported: "ReportedNothingRan" }))
 })
 
 it.live('An unknown result stays unknown until the owner confirms a review the journal allows (spec/agent/deviceActions/execution.md, "A review the owner confirms matches the saved evidence")', effect () => {
@@ -312,12 +327,16 @@ it.live('An unknown result stays unknown until the owner confirms a review the j
   rig.device.readBack = () => Promise.resolve({ rows: "unreadable" })
   const proposal = try offered(rig, "uncertain")
   const settled = try host("approve with a malformed answer", () => execution.approve(proposal, reviewed))
-  assert.deepStrictEqual(settled, { kind: "settled", result: { tag: "Unknown" }, synced: true })
-  assert.deepStrictEqual(try phase(rig, "uncertain"), { tag: "Receipted", reported: "ReportedUnknown" })
-  assert.strictEqual(try host("claim more than the journal shows", () => execution.confirmReview("uncertain", "ReviewedApplied")), "refused")
-  assert.strictEqual(try host("confirm the unresolved review", () => execution.confirmReview("uncertain", "ReviewedUnresolved")), "sent")
-  assert.deepStrictEqual(try phase(rig, "uncertain"), { tag: "Reviewed", reviewed: "ReviewedUnresolved" })
-  assert.strictEqual(rig.device.calls.length, 1)
+  try Effect.try(() => assert.deepStrictEqual(settled, { kind: "settled", result: { tag: "Unknown" }, synced: true }))
+  const tried16 = try phase(rig, "uncertain")
+  try Effect.try(() => assert.deepStrictEqual(tried16, { tag: "Receipted", reported: "ReportedUnknown" }))
+  const tried17 = try host("claim more than the journal shows", () => execution.confirmReview("uncertain", "ReviewedApplied"))
+  try Effect.try(() => assert.strictEqual(tried17, "refused"))
+  const tried18 = try host("confirm the unresolved review", () => execution.confirmReview("uncertain", "ReviewedUnresolved"))
+  try Effect.try(() => assert.strictEqual(tried18, "sent"))
+  const tried19 = try phase(rig, "uncertain")
+  try Effect.try(() => assert.deepStrictEqual(tried19, { tag: "Reviewed", reviewed: "ReviewedUnresolved" }))
+  try Effect.try(() => assert.strictEqual(rig.device.calls.length, 1))
 })
 
 it.live('A journal write that committed but lost its answer counts once and the operation still runs once (spec/agent/deviceActions/execution.md, "A lost journal write answer needs an exact readback")', effect () => {
@@ -334,6 +353,7 @@ it.live('A journal write that committed but lost its answer counts once and the 
   }))
   const proposal = try offered(rig, "proposal-lost")
   const approved = try host("approve while a journal answer is lost", () => device.execution.approve(proposal, reviewed))
-  assert.deepStrictEqual([approved, rig.device.calls.length], [{ kind: "settled", result: { tag: "Applied" }, synced: true }, 1])
-  assert.deepStrictEqual(try phase(rig, "proposal-lost"), { tag: "Receipted", reported: "ReportedApplied" })
+  try Effect.try(() => assert.deepStrictEqual([approved, rig.device.calls.length], [{ kind: "settled", result: { tag: "Applied" }, synced: true }, 1]))
+  const tried20 = try phase(rig, "proposal-lost")
+  try Effect.try(() => assert.deepStrictEqual(tried20, { tag: "Receipted", reported: "ReportedApplied" }))
 })

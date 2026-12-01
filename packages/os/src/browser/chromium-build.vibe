@@ -250,7 +250,7 @@ export effect function buildBrowserExtension(options: BrowserExtensionBuild) {
     host_permissions: ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"],
     background: { service_worker: "background.mjs", type: "module" },
   }
-  try files.writeFileString(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2), { flag: "wx" })
+  try files.writeFileString(path.join(out, "manifest.json"), (try orDie(Effect.try(() => JSON.stringify(manifest, null, 2)))), { flag: "wx" })
   try files.writeFileString(path.join(out, "runtime-config.mjs"), `export const nativeHost = ${nativeHost};\n`, { flag: "wx" })
   for (const name of assetNames.filter((name) => !GENERATED_ASSETS.includes(name))) {
     try mapError(files.copyFile(path.join(browser, "src", name), path.join(out, name)), () => new BrowserExtensionInvalid({ reason: `${browser}/src/${name} is missing` }))
@@ -282,7 +282,7 @@ export effect function prepareChromium(options: PrepareChromium) {
     try: () => componentOverlay({ sources: reviewed.sources, assets, certificate: options.certificate, application, embedHost, revision: reviewed.revision }),
     catch: refused,
   })
-  if (JSON.stringify(overlay.report.nativeHost) !== nativeHost) throw new ChromiumSourceRefused({ reason: "Generated component native host does not match the requested application and certificate" })
+  if ((try orDie(Effect.try(() => JSON.stringify(overlay.report.nativeHost)))) !== nativeHost) throw new ChromiumSourceRefused({ reason: "Generated component native host does not match the requested application and certificate" })
   const patchSha256 = sha256Hex(overlay.patch)
   try mapError(files.makeDirectory(out), () => new ChromiumInputInvalid({ reason: "Component output directory must be new" }))
   for (const [name, bytes] of Object.entries(overlay.files)) {
@@ -291,7 +291,7 @@ export effect function prepareChromium(options: PrepareChromium) {
   }
   const patch = path.join(out, OVERLAY_PATCH)
   try files.writeFileString(patch, overlay.patch, { flag: "wx" })
-  try files.writeFileString(path.join(out, OVERLAY_REPORT), `${JSON.stringify({ ...overlay.report, patchSha256 }, null, 2)}\n`, { flag: "wx" })
+  try files.writeFileString(path.join(out, OVERLAY_REPORT), `${(try orDie(Effect.try(() => JSON.stringify({ ...overlay.report, patchSha256 }, null, 2))))}\n`, { flag: "wx" })
   try tryPromise({ try: () => reviewedSources(source), catch: refused })
   try succeed("git", ["-C", source, "apply", "--check", patch], source)
   try succeed("git", ["-C", source, "apply", patch], source)
@@ -361,7 +361,7 @@ export effect function buildChromium(options: BuildChromium) {
     releaseQualified: false,
     installedNativeMessagingVerified: false,
   }
-  try files.writeFileString(path.join(out, "chromium-build.json"), `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" })
+  try files.writeFileString(path.join(out, "chromium-build.json"), `${(try orDie(Effect.try(() => JSON.stringify(report, null, 2))))}\n`, { flag: "wx" })
   return report
 }
 

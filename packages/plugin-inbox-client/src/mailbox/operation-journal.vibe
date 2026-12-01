@@ -1,4 +1,5 @@
 // spec/inbox/drafts.md, "A provider request is bound to the current draft and reserves its one dispatch durably"; spec/inbox/drafts.md, "Recovery reads the recorded request and cannot resend it"; spec/inbox/drafts.md, "The owner may cancel a review that was never dispatched"; spec/inbox/drafts.md, "A provider reference is adopted only after exact readback and local acknowledgement"; spec/inbox/drafts.md, "A confirmed send cleans up only copies of the reviewed local draft"; spec/inbox/outgoing.md, "A review is confirmed only for the same email in the composer with exactly its reviewed content"; spec/inbox/outgoing.md, "A send keeps the request identity of the owner turn that asked for it"; spec/inbox/outgoing.md, "The server's review must answer exactly the proposal before it can be confirmed"
+import { jsonText } from "@elizaos/total"
 import {
   brokerReviewSizeAllowed, canAdoptProviderReference, canCancelReview, decodeState, emptyCopy, emptyJournal, enabled, initial, machineOver,
   observedPhase, step as stepModel, type Copy, type Event, type MailKind, type MailPhase, type MailReceipt, type MailState,
@@ -123,7 +124,7 @@ export function composerKind(kind: unknown): boolean {
 const contentFields = ["mode", "to", "cc", "bcc", "subject", "bodyText", "attachments", "forwardAttachments", "replyMessageId"] as const
 
 export function composerContent(proposal: Bag): string {
-  return JSON.stringify(contentFields.map((field) => proposal[field] ?? null))
+  return jsonText(contentFields.map((field) => proposal[field] ?? null))
 }
 
 const bindingNames = { BoundReview: "bound", EditedReview: "edited", OtherReview: "other", AbsentReview: "absent" } as const satisfies Record<Binding, ReviewBinding>
@@ -137,7 +138,7 @@ export function reviewBinding(record: Pick<InboxOperationRecord, "proposal" | "c
 }
 
 export effect function inboxOperationKey(owner: string, grantId: string): string!! {
-  return `inbox-operation:v1:${try sha256Hex(JSON.stringify([owner, grantId]))}`
+  return `inbox-operation:v1:${try sha256Hex((try orDie(Effect.try(() => JSON.stringify([owner, grantId])))))}`
 }
 
 const kindOf = {
@@ -154,7 +155,7 @@ function operationKind(proposal: Bag): GmailInboxOperationKind | undefined {
   return operationKinds.find((kind) => kind === proposal.kind)
 }
 
-const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+const same = (left: unknown, right: unknown) => jsonText(left) === jsonText(right)
 const sha = /^[a-f0-9]{64}$/
 const localAttachmentFiles = Schema.decodeUnknownOption(Schema.Array(Schema.Struct({ name: NonEmpty, mimeType: Schema.String, dataBase64: Schema.String })))
 const ForwardSelection = Schema.Struct({ messageId: NonEmpty, historyId: NonEmpty, partIds: Schema.Array(NonEmpty) })
@@ -456,7 +457,7 @@ export effect function inboxOperation(deps: InboxOperationDependencies): InboxOp
       const clean = copyOf(proposal)
       const kind = operationKind(clean)
       if (kind === undefined) throw refused("invalid-proposal")
-      if (!brokerReviewSizeAllowed(utf8Length(JSON.stringify(clean)))) throw refused("too-large")
+      if (!brokerReviewSizeAllowed(utf8Length((try orDie(Effect.try(() => JSON.stringify(clean))))))) throw refused("too-large")
       const draftId = typeof source?.draftId === "string" && source.draftId !== "" ? source.draftId : null
       const choice = requestChoice(kind === "send", draftId !== null,
         source?.requestId === undefined ? { tag: "NoSourceRequest" } : { tag: "SuppliedRequest", canonicalUuid: canonicalUuid(source.requestId) })

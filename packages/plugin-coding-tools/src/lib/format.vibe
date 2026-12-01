@@ -1,4 +1,5 @@
 // spec/codingTools/index.md, "Bounded output projection never exceeds line or byte ceilings and spills to an artifact when truncated"
+import { repeated } from "@elizaos/total"
 import type { ActionResult, IAgentRuntime, ProviderDataRecord } from "@elizaos/core"
 import { toWellFormedUnicode } from "@elizaos/core"
 import { projectOutput } from "../../gen/codingTools.effect.vibe"
@@ -140,7 +141,7 @@ export function fencePreformatted(text: string): string {
       if (run.length > longest) longest = run.length
     }
   }
-  const fence = "`".repeat(Math.max(3, longest + 1))
+  const fence = repeated("`", Math.max(3, longest + 1))
   const body = text.endsWith("\n") ? text : `${text}\n`
   return `${fence}\n${body}${fence}`
 }

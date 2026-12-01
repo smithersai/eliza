@@ -299,7 +299,7 @@ effect function kit(prefix: string) {
 
 effect function writeDescriptor(file: string, descriptor: unknown) {
   const files = try FileSystem.FileSystem
-  try files.writeFileString(file, `${JSON.stringify(descriptor, null, 2)}\n`)
+  try files.writeFileString(file, `${(try orDie(Effect.try(() => JSON.stringify(descriptor, null, 2))))}\n`)
   return file
 }
 
@@ -335,7 +335,7 @@ effect function finalized(output: string) {
 effect function compositionSource(root: string) {
   const profile = try pinnedCheckout(root)
   const lockFile = `${root}/aosp.lock.json`
-  try writeTree(root, { "aosp.lock.json": JSON.stringify({ schemaVersion: 1, profiles: { cuttlefish: profile(["cf_x86_64_phone"], true) } }) })
+  try writeTree(root, { "aosp.lock.json": (try orDie(Effect.try(() => JSON.stringify({ schemaVersion: 1, profiles: { cuttlefish: profile(["cf_x86_64_phone"], true) } })))) })
   return { profile: try loadProfile({ name: "cuttlefish", lockFile }), sourceRoot: root }
 }
 
@@ -358,19 +358,20 @@ it.effect.skipIf(skipped !== null)(`Stage a development launcher and a signer-pi
     const base = { aapt: k.aapt, apksigner: k.apksigner }
 
     const outsideDevelopment = (createDevelopmentLauncherDescriptor({ identity: IDENTITY, apk: debug.apk, apksigner: k.apksigner, development: false }) |> map(%, () => "created")) catch (error) => error._tag
-    assert.strictEqual(outsideDevelopment, "DevelopmentRequired")
+    try Effect.try(() => assert.strictEqual(outsideDevelopment, "DevelopmentRequired"))
     const developmentDescriptor = try createDevelopmentLauncherDescriptor({ identity: IDENTITY, apk: debug.apk, apksigner: k.apksigner, development: true })
-    assert.deepStrictEqual(developmentDescriptor, { schemaVersion: 1, ...IDENTITY, apkSha256: debug.sha256, certificateSha256: k.signer.certificateSha256 })
+    try Effect.try(() => assert.deepStrictEqual(developmentDescriptor, { schemaVersion: 1, ...IDENTITY, apkSha256: debug.sha256, certificateSha256: k.signer.certificateSha256 }))
     const developmentFile = try writeDescriptor(path.join(k.work, "development.json"), { ...developmentDescriptor, defaultPermissions: ["android.permission.CAMERA"] })
-    assert.strictEqual(try outcome({ ...base, descriptor: developmentFile, apk: debug.apk, output: path.join(k.checkout, "production-debug"), development: false }), "BuildNotAllowed")
+    const tried1 = try outcome({ ...base, descriptor: developmentFile, apk: debug.apk, output: path.join(k.checkout, "production-debug"), development: false })
+    try Effect.try(() => assert.strictEqual(tried1, "BuildNotAllowed"))
     const development = try stageLauncher({ ...base, descriptor: developmentFile, apk: debug.apk, output: path.join(k.checkout, "development"), development: true })
-    assert.deepStrictEqual(development.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: debug.sha256 }, stagingMode: "StageDevelopment", conversion: "NoConversion" })
+    try Effect.try(() => assert.deepStrictEqual(development.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: debug.sha256 }, stagingMode: "StageDevelopment", conversion: "NoConversion" }))
     const developmentTree = try readTree(development.output)
-    assert.deepStrictEqual(Object.keys(developmentTree).sort(), ["Android.bp", "Launcher.apk", "default-permissions.xml", "launcher.json", "product.mk"])
-    assert.include(developmentTree["default-permissions.xml"] ?? "", `<permission name="android.permission.CAMERA" fixed="false"/>`)
-    assert.notInclude(developmentTree["Android.bp"] ?? "", "privileged")
-    assert.strictEqual(developmentTree["product.mk"], "PRODUCT_PACKAGES += ExampleHome ExampleHomeDefaultPermissions\n")
-    assert.strictEqual(path.dirname(development.output), k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(developmentTree).sort(), ["Android.bp", "Launcher.apk", "default-permissions.xml", "launcher.json", "product.mk"]))
+    try Effect.try(() => assert.include(developmentTree["default-permissions.xml"] ?? "", `<permission name="android.permission.CAMERA" fixed="false"/>`))
+    try Effect.try(() => assert.notInclude(developmentTree["Android.bp"] ?? "", "privileged"))
+    try Effect.try(() => assert.strictEqual(developmentTree["product.mk"], "PRODUCT_PACKAGES += ExampleHome ExampleHomeDefaultPermissions\n"))
+    try Effect.try(() => assert.strictEqual(path.dirname(development.output), k.checkout))
 
     const pinned: LauncherDescriptor = try validateDescriptor({
       schemaVersion: 1,
@@ -396,43 +397,53 @@ it.effect.skipIf(skipped !== null)(`Stage a development launcher and a signer-pi
       { ...pinned, partition: "vendor" },
       { ...pinned, companions: [{ moduleName: "ExampleHome", packageName: COMPANION, apkSha256: updater.sha256 }] },
     ]
-    for (const descriptor of refusedDescriptors) assert.strictEqual((validateDescriptor(descriptor) |> map(%, () => "valid")) catch (error) => error._tag, "DescriptorRefused")
+    for (const descriptor of refusedDescriptors) (try orDie(Effect.try(() => assert.strictEqual((validateDescriptor(descriptor) |> map(%, () => "valid")) catch (error) => error._tag, "DescriptorRefused"))))
 
     const production = { ...base, descriptor: pinnedFile, companions: { ExampleUpdater: updater.apk }, development: false }
     for (const [index, descriptor] of misplacedGrants.entries()) {
       const malformed = try writeDescriptor(path.join(k.work, `misplaced-grant-${index}.json`), descriptor)
-      assert.strictEqual(try outcome({ ...production, descriptor: malformed, apk: release.apk, output: path.join(k.checkout, `misplaced-grant-${index}`) }), "DescriptorInvalid")
+      const tried2 = try outcome({ ...production, descriptor: malformed, apk: release.apk, output: path.join(k.checkout, `misplaced-grant-${index}`) })
+      try Effect.try(() => assert.strictEqual(tried2, "DescriptorInvalid"))
     }
-    assert.strictEqual(try outcome({ ...production, apk: foreign.apk, output: path.join(k.checkout, "foreign") }), "LauncherDigestMismatch")
+    const tried3 = try outcome({ ...production, apk: foreign.apk, output: path.join(k.checkout, "foreign") })
+    try Effect.try(() => assert.strictEqual(tried3, "LauncherDigestMismatch"))
     const foreignFile = try writeDescriptor(path.join(k.work, "foreign.json"), { ...pinned, apkSha256: foreign.sha256 })
-    assert.strictEqual(try outcome({ ...production, descriptor: foreignFile, apk: foreign.apk, output: path.join(k.checkout, "foreign") }), "SignerNotTheDescriptors")
-    assert.strictEqual(try outcome({ ...production, apk: release.apk, companions: {}, output: path.join(k.checkout, "no-companion") }), "CompanionRefused")
-    assert.strictEqual(try outcome({ ...production, apk: release.apk, companions: { ExampleUpdater: release.apk }, output: path.join(k.checkout, "home-companion") }), "CompanionRefused")
-    assert.deepStrictEqual(try leftovers(k.checkout), [])
-    assert.deepStrictEqual((try files.readDirectory(k.checkout)).sort(), ["development"])
+    const tried4 = try outcome({ ...production, descriptor: foreignFile, apk: foreign.apk, output: path.join(k.checkout, "foreign") })
+    try Effect.try(() => assert.strictEqual(tried4, "SignerNotTheDescriptors"))
+    const tried5 = try outcome({ ...production, apk: release.apk, companions: {}, output: path.join(k.checkout, "no-companion") })
+    try Effect.try(() => assert.strictEqual(tried5, "CompanionRefused"))
+    const tried6 = try outcome({ ...production, apk: release.apk, companions: { ExampleUpdater: release.apk }, output: path.join(k.checkout, "home-companion") })
+    try Effect.try(() => assert.strictEqual(tried6, "CompanionRefused"))
+    const tried7 = try leftovers(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(tried7, []))
+    const tried8 = try files.readDirectory(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual((tried8).sort(), ["development"]))
 
     const staged = try stageLauncher({ ...production, apk: release.apk, output: path.join(k.checkout, "launcher") })
-    assert.deepStrictEqual(staged.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: release.sha256 }, stagingMode: "StageProduction", conversion: "NoConversion" })
-    assert.strictEqual(staged.provisioning, null)
+    try Effect.try(() => assert.deepStrictEqual(staged.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: release.sha256 }, stagingMode: "StageProduction", conversion: "NoConversion" }))
+    try Effect.try(() => assert.strictEqual(staged.provisioning, null))
     const tree = try readTree(staged.output)
-    assert.deepStrictEqual(Object.keys(tree).sort(), ["Android.bp", "ExampleUpdater.apk", "Launcher.apk", "default-permissions.xml", "launcher.json", "privapp-permissions.xml", "product.mk", "sepolicy/eliza_agent_socket.te"])
-    assert.deepStrictEqual(tree, { ...tree, ...renderOverlay(pinned) })
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tree).sort(), ["Android.bp", "ExampleUpdater.apk", "Launcher.apk", "default-permissions.xml", "launcher.json", "privapp-permissions.xml", "product.mk", "sepolicy/eliza_agent_socket.te"]))
+    try Effect.try(() => assert.deepStrictEqual(tree, { ...tree, ...renderOverlay(pinned) }))
     const blueprint = tree["Android.bp"] ?? ""
-    assert.include(blueprint, `name: "ExampleHome",\n    apk: "Launcher.apk",\n    presigned: true,\n    preprocessed: true,\n    privileged: true,\n    product_specific: true,`)
-    assert.include(blueprint, `name: "ExampleUpdater",\n    apk: "ExampleUpdater.apk",\n    presigned: true,\n    preprocessed: true,\n    product_specific: true,`)
-    assert.include(tree["privapp-permissions.xml"] ?? "", `<permission name="${PRIVILEGED}"/>`)
-    assert.include(tree["privapp-permissions.xml"] ?? "", `<permission name="${SELF_UPDATE}"/>`)
-    assert.notInclude(tree["default-permissions.xml"] ?? "", PRIVILEGED)
-    assert.notInclude(tree["default-permissions.xml"] ?? "", SELF_UPDATE)
-    assert.notInclude(tree["default-permissions.xml"] ?? "", COMPANION)
-    assert.strictEqual(tree["sepolicy/eliza_agent_socket.te"], "allow priv_app_all privapp_data_file:sock_file { create unlink getattr setattr write rename };\n")
-    assert.include(tree["product.mk"] ?? "", "PRODUCT_PACKAGES += ExampleHome ExampleHomeDefaultPermissions ExampleHomePrivappPermissions ExampleUpdater\n")
-    assert.include(tree["product.mk"] ?? "", "SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(launcher_policy_dir)\n")
-    assert.strictEqual(new Uint8Array(try files.readFile(path.join(staged.output, "Launcher.apk"))).byteLength, new Uint8Array(try files.readFile(release.apk)).byteLength)
+    try Effect.try(() => assert.include(blueprint, `name: "ExampleHome",\n    apk: "Launcher.apk",\n    presigned: true,\n    preprocessed: true,\n    privileged: true,\n    product_specific: true,`))
+    try Effect.try(() => assert.include(blueprint, `name: "ExampleUpdater",\n    apk: "ExampleUpdater.apk",\n    presigned: true,\n    preprocessed: true,\n    product_specific: true,`))
+    try Effect.try(() => assert.include(tree["privapp-permissions.xml"] ?? "", `<permission name="${PRIVILEGED}"/>`))
+    try Effect.try(() => assert.include(tree["privapp-permissions.xml"] ?? "", `<permission name="${SELF_UPDATE}"/>`))
+    try Effect.try(() => assert.notInclude(tree["default-permissions.xml"] ?? "", PRIVILEGED))
+    try Effect.try(() => assert.notInclude(tree["default-permissions.xml"] ?? "", SELF_UPDATE))
+    try Effect.try(() => assert.notInclude(tree["default-permissions.xml"] ?? "", COMPANION))
+    try Effect.try(() => assert.strictEqual(tree["sepolicy/eliza_agent_socket.te"], "allow priv_app_all privapp_data_file:sock_file { create unlink getattr setattr write rename };\n"))
+    try Effect.try(() => assert.include(tree["product.mk"] ?? "", "PRODUCT_PACKAGES += ExampleHome ExampleHomeDefaultPermissions ExampleHomePrivappPermissions ExampleUpdater\n"))
+    try Effect.try(() => assert.include(tree["product.mk"] ?? "", "SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(launcher_policy_dir)\n"))
+    const tried9 = try files.readFile(path.join(staged.output, "Launcher.apk"))
+    const tried10 = try files.readFile(release.apk)
+    try Effect.try(() => assert.strictEqual(new Uint8Array(tried9).byteLength, new Uint8Array(tried10).byteLength))
     const record = parsed(tree["launcher.json"])
-    assert.deepStrictEqual(record.descriptor, pinned)
-    assert.strictEqual(record.state?.phase.tag, "Published")
-    assert.deepStrictEqual(try leftovers(k.checkout), [])
+    try Effect.try(() => assert.deepStrictEqual(record.descriptor, pinned))
+    try Effect.try(() => assert.strictEqual(record.state?.phase.tag, "Published"))
+    const tried11 = try leftovers(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(tried11, []))
   }
 }, 240_000)
 
@@ -446,33 +457,40 @@ it.effect.skipIf(skipped !== null)(`Stage a non-privileged launcher that carries
     const armOnly = try k.build("arm", launcherManifest(LAUNCHER, false), { "arm64-v8a": runtimeNatives("arm64-v8a"), x86_64: { "libagent.so": X86_ELF } })
     const wrongElf = try k.build("wrong-elf", launcherManifest(LAUNCHER, false), { x86_64: { "libeliza_node.so": ARM_ELF } })
     const natives = try readNativeLibraries(new Uint8Array(try files.readFile(launcher.apk)), launcher.apk)
-    assert.deepStrictEqual(natives.map((native) => [native.entry, native.library.check]), [["lib/x86_64/libagent.so", "EntryValid"], ["lib/x86_64/libeliza_node.so", "EntryValid"]])
+    try Effect.try(() => assert.deepStrictEqual(natives.map((native) => [native.entry, native.library.check]), [["lib/x86_64/libagent.so", "EntryValid"], ["lib/x86_64/libeliza_node.so", "EntryValid"]]))
     const wrongNatives = try readNativeLibraries(new Uint8Array(try files.readFile(wrongElf.apk)), wrongElf.apk)
-    assert.deepStrictEqual(wrongNatives.map((native) => native.library.check), ["EntryNotElfForAbi"])
+    try Effect.try(() => assert.deepStrictEqual(wrongNatives.map((native) => native.library.check), ["EntryNotElfForAbi"]))
     const descriptorFor = (sha256: string, name: string) => writeDescriptor(path.join(k.work, `${name}.json`), { schemaVersion: 1, ...IDENTITY, apkSha256: sha256, certificateSha256: k.signer.certificateSha256, partition: "system" })
     const options = { aapt: k.aapt, apksigner: k.apksigner, descriptor: try descriptorFor(launcher.sha256, "runtime"), apk: launcher.apk, development: false }
-    assert.strictEqual(try outcome({ ...options, output: path.join(k.checkout, "unstaged") }), "RuntimeNativesNotStaged")
-    assert.strictEqual(try outcome({ ...options, nativeAbi: "arm64-v8a", output: path.join(k.checkout, "arm") }), "NoNativesForAbi")
-    assert.strictEqual(try outcome({ ...options, descriptor: try descriptorFor(armOnly.sha256, "arm"), apk: armOnly.apk, nativeAbi: "x86_64", output: path.join(k.checkout, "arm") }), "RuntimeMissingForAbi")
-    assert.strictEqual(try outcome({ ...options, descriptor: try descriptorFor(wrongElf.sha256, "wrong"), apk: wrongElf.apk, nativeAbi: "x86_64", output: path.join(k.checkout, "wrong") }), "NativeEntryInvalid")
-    assert.strictEqual(try outcome({ ...options, nativeAbi: "x86_64", nativeInstall: "make", soongOnly: true, output: path.join(k.checkout, "soong-only") }), "MakeRulesOnSoongOnlyTarget")
-    assert.deepStrictEqual(try leftovers(k.checkout), [])
+    const tried12 = try outcome({ ...options, output: path.join(k.checkout, "unstaged") })
+    try Effect.try(() => assert.strictEqual(tried12, "RuntimeNativesNotStaged"))
+    const tried13 = try outcome({ ...options, nativeAbi: "arm64-v8a", output: path.join(k.checkout, "arm") })
+    try Effect.try(() => assert.strictEqual(tried13, "NoNativesForAbi"))
+    const tried14 = try outcome({ ...options, descriptor: try descriptorFor(armOnly.sha256, "arm"), apk: armOnly.apk, nativeAbi: "x86_64", output: path.join(k.checkout, "arm") })
+    try Effect.try(() => assert.strictEqual(tried14, "RuntimeMissingForAbi"))
+    const tried15 = try outcome({ ...options, descriptor: try descriptorFor(wrongElf.sha256, "wrong"), apk: wrongElf.apk, nativeAbi: "x86_64", output: path.join(k.checkout, "wrong") })
+    try Effect.try(() => assert.strictEqual(tried15, "NativeEntryInvalid"))
+    const tried16 = try outcome({ ...options, nativeAbi: "x86_64", nativeInstall: "make", soongOnly: true, output: path.join(k.checkout, "soong-only") })
+    try Effect.try(() => assert.strictEqual(tried16, "MakeRulesOnSoongOnlyTarget"))
+    const tried17 = try leftovers(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(tried17, []))
 
     const staged = try stageLauncher({ ...options, nativeAbi: "x86_64", nativeInstall: "make", output: path.join(k.checkout, "launcher") })
     const tree = try readTree(staged.output)
-    assert.deepStrictEqual(Object.keys(tree).sort(), ["Android.bp", "Android.mk", "Launcher.apk", "config.fs", "launcher.json", "native-libraries.json", "native-x86_64/libagent.so", "native-x86_64/libeliza_node.so", "product.mk"])
-    assert.include(tree["Android.mk"] ?? "", "LOCAL_MODULE := ExampleHome\n")
-    assert.include(tree["Android.mk"] ?? "", "LOCAL_MODULE_TARGET_ARCH := x86_64\n")
-    assert.include(tree["Android.mk"] ?? "", "LOCAL_PREBUILT_JNI_LIBS := native-x86_64/libagent.so native-x86_64/libeliza_node.so\n")
-    assert.notInclude(tree["Android.mk"] ?? "", "LOCAL_PRIVILEGED_MODULE")
-    assert.notInclude(tree["Android.mk"] ?? "", "LOCAL_PRODUCT_MODULE")
-    assert.strictEqual(tree["config.fs"], "[system/app/ExampleHome/lib/x86_64/libagent.so]\nmode: 0644\nuser: AID_ROOT\ngroup: AID_ROOT\ncaps: 0\n\n[system/app/ExampleHome/lib/x86_64/libeliza_node.so]\nmode: 0755\nuser: AID_ROOT\ngroup: AID_ROOT\ncaps: 0\n\n")
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tree).sort(), ["Android.bp", "Android.mk", "Launcher.apk", "config.fs", "launcher.json", "native-libraries.json", "native-x86_64/libagent.so", "native-x86_64/libeliza_node.so", "product.mk"]))
+    try Effect.try(() => assert.include(tree["Android.mk"] ?? "", "LOCAL_MODULE := ExampleHome\n"))
+    try Effect.try(() => assert.include(tree["Android.mk"] ?? "", "LOCAL_MODULE_TARGET_ARCH := x86_64\n"))
+    try Effect.try(() => assert.include(tree["Android.mk"] ?? "", "LOCAL_PREBUILT_JNI_LIBS := native-x86_64/libagent.so native-x86_64/libeliza_node.so\n"))
+    try Effect.try(() => assert.notInclude(tree["Android.mk"] ?? "", "LOCAL_PRIVILEGED_MODULE"))
+    try Effect.try(() => assert.notInclude(tree["Android.mk"] ?? "", "LOCAL_PRODUCT_MODULE"))
+    try Effect.try(() => assert.strictEqual(tree["config.fs"], "[system/app/ExampleHome/lib/x86_64/libagent.so]\nmode: 0644\nuser: AID_ROOT\ngroup: AID_ROOT\ncaps: 0\n\n[system/app/ExampleHome/lib/x86_64/libeliza_node.so]\nmode: 0755\nuser: AID_ROOT\ngroup: AID_ROOT\ncaps: 0\n\n"))
     for (const native of natives)
-      assert.deepStrictEqual(new Uint8Array(try files.readFile(path.join(staged.output, `native-${NATIVE_TARGETS.x86_64.arch}`, native.library.name))), new Uint8Array(native.data))
+      const tried18 = try files.readFile(path.join(staged.output, `native-${NATIVE_TARGETS.x86_64.arch}`, native.library.name))
+      try Effect.try(() => assert.deepStrictEqual(new Uint8Array(tried18), new Uint8Array(native.data)))
     const report = parsed(tree["native-libraries.json"])
-    assert.deepStrictEqual({ abi: report.abi, installRule: report.installRule, deferred: report.deferred, apkSha256: report.apkSha256 }, { abi: "x86_64", installRule: "android-mk", deferred: false, apkSha256: launcher.sha256 })
-    assert.deepStrictEqual((report.libraries ?? []).map((library) => [library.installPath, library.mode]), [["/system/app/ExampleHome/lib/x86_64/libagent.so", "0644"], ["/system/app/ExampleHome/lib/x86_64/libeliza_node.so", "0755"]])
-    assert.notProperty(tree, "sepolicy/eliza_agent_socket.te")
+    try Effect.try(() => assert.deepStrictEqual({ abi: report.abi, installRule: report.installRule, deferred: report.deferred, apkSha256: report.apkSha256 }, { abi: "x86_64", installRule: "android-mk", deferred: false, apkSha256: launcher.sha256 }))
+    try Effect.try(() => assert.deepStrictEqual((report.libraries ?? []).map((library) => [library.installPath, library.mode]), [["/system/app/ExampleHome/lib/x86_64/libagent.so", "0644"], ["/system/app/ExampleHome/lib/x86_64/libeliza_node.so", "0755"]]))
+    try Effect.try(() => assert.notProperty(tree, "sepolicy/eliza_agent_socket.te"))
   }
 }, 240_000)
 
@@ -489,7 +507,7 @@ it.effect.skipIf(skipped !== null)(`Defer the Soong conversion of a privileged r
     const output = path.join(k.checkout, "launcher")
     const source = try compositionSource(path.join(k.work, "aosp"))
     const verified = (try verifySource(source)).state
-    assert.deepStrictEqual([verified.verdict, verified.lock.developmentOnly], ["Match", true])
+    try Effect.try(() => assert.deepStrictEqual([verified.verdict, verified.lock.developmentOnly], ["Match", true]))
     const product = {
       schemaVersion: 1, target: "cuttlefish_x86_64", sourceProfile: "cuttlefish", vendorDirectory: "example",
       productName: "example_cf_x86_64_phone", model: "Example Phone", brand: "example", manufacturer: "Example",
@@ -501,60 +519,74 @@ it.effect.skipIf(skipped !== null)(`Defer the Soong conversion of a privileged r
       provisioning: { assistant: { tag: "NoAssistant" }, requires: { autofill: false, allFilesAccess: false }, telephonyRoles: false, lockScreen: "SystemOwnsLockScreen" },
     } as const
     const staged = try stageLauncher({ ...options, output })
-    assert.deepStrictEqual(staged.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: launcher.sha256 }, stagingMode: "StageProduction", conversion: "ConversionPending" })
+    try Effect.try(() => assert.deepStrictEqual(staged.evidence, { tag: "OverlayStaged", apkSha256: { tag: "Sha256", hex: launcher.sha256 }, stagingMode: "StageProduction", conversion: "ConversionPending" }))
     const before = try readTree(output)
-    assert.include(before["Android.mk"] ?? "", "LOCAL_PRIVILEGED_MODULE := true\n")
+    try Effect.try(() => assert.include(before["Android.mk"] ?? "", "LOCAL_PRIVILEGED_MODULE := true\n"))
     const deferredReport = parsed(before["native-libraries.json"])
-    assert.deepStrictEqual([deferredReport.installRule, deferredReport.deferred, deferredReport.soongPatch?.name], ["soong-app-native", true, "soong-app-native"])
+    try Effect.try(() => assert.deepStrictEqual([deferredReport.installRule, deferredReport.deferred, deferredReport.soongPatch?.name], ["soong-app-native", true, "soong-app-native"]))
 
     for (const name of ["different_cf_x86_64_phone", "example_stallion"]) {
       const bad = try writeDescriptor(path.join(k.work, `${name}.json`), { ...product, productName: name })
-      assert.strictEqual(try compositionFailure({ ...compose, descriptor: bad, output }), "SourceNotAdmitted")
+      const tried19 = try compositionFailure({ ...compose, descriptor: bad, output })
+      try Effect.try(() => assert.strictEqual(tried19, "SourceNotAdmitted"))
     }
-    assert.strictEqual(try compositionFailure({ ...compose, purpose: "Production", output }), "SourceNotAdmitted,CuttlefishHostUnpinned")
-    assert.deepStrictEqual(try readTree(output), before)
+    const tried20 = try compositionFailure({ ...compose, purpose: "Production", output })
+    try Effect.try(() => assert.strictEqual(tried20, "SourceNotAdmitted,CuttlefishHostUnpinned"))
+    const tried21 = try readTree(output)
+    try Effect.try(() => assert.deepStrictEqual(tried21, before))
 
     const composed = try composeProduct({ ...compose, output })
-    assert.deepStrictEqual([composed.product, composed.launcher.apkSha256, composed.claims], [product.productName, launcher.sha256, ["ProductStaged"]])
+    try Effect.try(() => assert.deepStrictEqual([composed.product, composed.launcher.apkSha256, composed.claims], [product.productName, launcher.sha256, ["ProductStaged"]]))
     const after = try readTree(output)
-    assert.property(after, "physical-product.json")
-    assert.property(after, `${product.productName}.mk`)
-    assert.notProperty(after, "Android.mk")
-    assert.include(after["Android.bp"] ?? "", `required: ["ExampleHome_native_0", "ExampleHome_native_1"],`)
-    assert.include(after["Android.bp"] ?? "", `prebuilt_priv_app_native {\n    name: "ExampleHome_native_1",\n    src: "native-x86_64/libeliza_node.so",\n    filename: "libeliza_node.so",\n    relative_install_path: "ExampleHome/lib/x86_64",\n    product_specific: true,\n}`)
+    try Effect.try(() => assert.property(after, "physical-product.json"))
+    try Effect.try(() => assert.property(after, `${product.productName}.mk`))
+    try Effect.try(() => assert.notProperty(after, "Android.mk"))
+    try Effect.try(() => assert.include(after["Android.bp"] ?? "", `required: ["ExampleHome_native_0", "ExampleHome_native_1"],`))
+    try Effect.try(() => assert.include(after["Android.bp"] ?? "", `prebuilt_priv_app_native {\n    name: "ExampleHome_native_1",\n    src: "native-x86_64/libeliza_node.so",\n    filename: "libeliza_node.so",\n    relative_install_path: "ExampleHome/lib/x86_64",\n    product_specific: true,\n}`))
     const report = parsed(after["native-libraries.json"])
-    assert.deepStrictEqual([report.installRule, report.deferred, report.soongPatch?.patchSha256], ["soong-app-native", false, deferredReport.soongPatch?.patchSha256])
-    assert.strictEqual(after["config.fs"], before["config.fs"])
-    assert.strictEqual(after["sepolicy/eliza_agent_socket.te"], before["sepolicy/eliza_agent_socket.te"])
-    assert.strictEqual(parsed(after["launcher.json"]).evidence?.conversion, "Converted")
-    assert.strictEqual(try finalized(output), "NativeFinalizeRefused")
+    try Effect.try(() => assert.deepStrictEqual([report.installRule, report.deferred, report.soongPatch?.patchSha256], ["soong-app-native", false, deferredReport.soongPatch?.patchSha256]))
+    try Effect.try(() => assert.strictEqual(after["config.fs"], before["config.fs"]))
+    try Effect.try(() => assert.strictEqual(after["sepolicy/eliza_agent_socket.te"], before["sepolicy/eliza_agent_socket.te"]))
+    try Effect.try(() => assert.strictEqual(parsed(after["launcher.json"]).evidence?.conversion, "Converted"))
+    const tried22 = try finalized(output)
+    try Effect.try(() => assert.strictEqual(tried22, "NativeFinalizeRefused"))
 
     const tampered = path.join(k.checkout, "tampered")
     try stageLauncher({ ...options, output: tampered })
     try files.writeFile(path.join(tampered, "native-x86_64", "libagent.so"), ARM_ELF)
     const beforeRefusal = try readTree(tampered)
-    assert.strictEqual(try compositionFailure({ ...compose, output: tampered }), "ProductInputUnreadable")
-    assert.deepStrictEqual(try readTree(tampered), beforeRefusal)
-    assert.strictEqual(try finalized(tampered), "NativeFinalizeRefused")
+    const tried23 = try compositionFailure({ ...compose, output: tampered })
+    try Effect.try(() => assert.strictEqual(tried23, "ProductInputUnreadable"))
+    const tried24 = try readTree(tampered)
+    try Effect.try(() => assert.deepStrictEqual(tried24, beforeRefusal))
+    const tried25 = try finalized(tampered)
+    try Effect.try(() => assert.strictEqual(tried25, "NativeFinalizeRefused"))
     const refused = try readTree(tampered)
-    assert.property(refused, "Android.mk")
-    assert.strictEqual(parsed(refused["launcher.json"]).evidence?.conversion, "ConversionRefused")
-    assert.strictEqual(try finalized(tampered), "NativeFinalizeRefused")
+    try Effect.try(() => assert.property(refused, "Android.mk"))
+    try Effect.try(() => assert.strictEqual(parsed(refused["launcher.json"]).evidence?.conversion, "ConversionRefused"))
+    const tried26 = try finalized(tampered)
+    try Effect.try(() => assert.strictEqual(tried26, "NativeFinalizeRefused"))
 
     const make = try stageLauncher({ ...options, deferSoong: false, nativeInstall: "make", soongOnly: false, output: path.join(k.checkout, "make") })
-    assert.strictEqual(try finalized(make.output), "NativeFinalizeRefused")
+    const tried27 = try finalized(make.output)
+    try Effect.try(() => assert.strictEqual(tried27, "NativeFinalizeRefused"))
     try files.writeFile(path.join(make.output, "Launcher.apk"), ARM_ELF)
-    assert.strictEqual(try compositionFailure({ ...compose, output: make.output }), "ProductInputUnreadable")
-    assert.isFalse(try files.exists(path.join(make.output, "physical-product.json")))
+    const tried28 = try compositionFailure({ ...compose, output: make.output })
+    try Effect.try(() => assert.strictEqual(tried28, "ProductInputUnreadable"))
+    const tried29 = try files.exists(path.join(make.output, "physical-product.json"))
+    try Effect.try(() => assert.isFalse(tried29))
 
     const development = try stageLauncher({ ...options, development: true, output: path.join(k.checkout, "development") })
     const beforeDevelopment = try readTree(development.output)
-    assert.strictEqual(try compositionFailure({ ...compose, purpose: "Production", output: development.output }), "LauncherDiffers")
-    assert.deepStrictEqual(try readTree(development.output), beforeDevelopment)
+    const tried30 = try compositionFailure({ ...compose, purpose: "Production", output: development.output })
+    try Effect.try(() => assert.strictEqual(tried30, "LauncherDiffers"))
+    const tried31 = try readTree(development.output)
+    try Effect.try(() => assert.deepStrictEqual(tried31, beforeDevelopment))
 
-    assert.strictEqual(try finalized(development.output), "Converted")
+    const tried32 = try finalized(development.output)
+    try Effect.try(() => assert.strictEqual(tried32, "Converted"))
     const resumed = try composeProduct({ ...compose, output: development.output })
-    assert.deepStrictEqual([resumed.product, resumed.claims], [product.productName, ["ProductStaged"]])
+    try Effect.try(() => assert.deepStrictEqual([resumed.product, resumed.claims], [product.productName, ["ProductStaged"]]))
   }
 }, 240_000)
 
@@ -562,24 +594,24 @@ it.effect('The stager a consumer runs by path declares the modules, native rules
   provide NodeServices.layer {
     const path = try Path.Path
     const stager: PathStager = try Effect.promise(() => import(path.join(import.meta.dirname, "../aosp/stage-launcher-overlay.ts")))
-    const pinned: LauncherDescriptor = { schemaVersion: 1, ...IDENTITY, apkSha256: "a".repeat(64), certificateSha256: "b".repeat(64) }
-    const libraries = [{ name: "libagent.so", sha256: "c".repeat(64) }, { name: "libeliza_node.so", sha256: "d".repeat(64) }]
+    const pinned: LauncherDescriptor = { schemaVersion: 1, ...IDENTITY, apkSha256: (try orDie(Effect.try(() => "a".repeat(64)))), certificateSha256: (try orDie(Effect.try(() => "b".repeat(64)))) }
+    const libraries = [{ name: "libagent.so", sha256: (try orDie(Effect.try(() => "c".repeat(64)))) }, { name: "libeliza_node.so", sha256: (try orDie(Effect.try(() => "d".repeat(64)))) }]
     const descriptors: readonly LauncherDescriptor[] = [
       pinned,
       { ...pinned, privilegedPermissions: [PRIVILEGED] },
       { ...pinned, privilegedPermissions: [PRIVILEGED, SELF_UPDATE] },
-      { ...pinned, partition: "system", defaultPermissions: ["android.permission.CAMERA"], companions: [{ moduleName: "ExampleUpdater", packageName: COMPANION, apkSha256: "e".repeat(64) }] },
+      { ...pinned, partition: "system", defaultPermissions: ["android.permission.CAMERA"], companions: [{ moduleName: "ExampleUpdater", packageName: COMPANION, apkSha256: (try orDie(Effect.try(() => "e".repeat(64)))) }] },
     ]
     for (const descriptor of descriptors) {
       for (const rule of NATIVE_INSTALLS) {
         const byPath = try Effect.try(() => stager.renderNativeOverlay(descriptor, "x86_64", libraries, rule))
         const staged = renderOverlay(descriptor, { abi: "x86_64", rule, libraries })
         const makefile = byPath.makefile === null ? undefined : byPath.makefile.slice(byPath.makefile.indexOf("\n") + 1)
-        assert.deepStrictEqual(
+        try Effect.try(() => assert.deepStrictEqual(
           { modules: soongModules(byPath.blueprint), modes: byPath.config, makefile, patch: byPath.report.soongPatch?.name },
           { modules: soongModules(staged["Android.bp"]), modes: staged["config.fs"], makefile: staged["Android.mk"], patch: rule === "soong" ? "soong-app-native" : undefined },
           `${rule} rules for a launcher with ${descriptor.privilegedPermissions?.length ?? 0} privileged permissions on ${descriptor.partition ?? "product"}`,
-        )
+        ))
       }
     }
   }
@@ -592,8 +624,8 @@ it.effect(`The stager a consumer runs by path takes the descriptors, launchers a
     const file = path.join(import.meta.dirname, "../aosp/stage-launcher-overlay.ts")
     const stager: PathStager = try Effect.promise(() => import(file))
     const s = try standIns("path-stager")
-    const certificate = "b".repeat(64)
-    const other = "c".repeat(64)
+    const certificate = (try orDie(Effect.try(() => "b".repeat(64))))
+    const other = (try orDie(Effect.try(() => "c".repeat(64))))
     const declared = ["android.permission.CAMERA", PRIVILEGED, SELF_UPDATE]
     const release = try s.apk("release", { packageName: LAUNCHER, signers: [certificate], permissions: declared })
     const debug = try s.apk("debug", { packageName: LAUNCHER, signers: [certificate], debuggable: true })
@@ -612,7 +644,7 @@ it.effect(`The stager a consumer runs by path takes the descriptors, launchers a
     const pinned: LauncherDescriptor = { ...reviewed, companions: [companion] }
     const admitted: readonly unknown[] = [plain, reviewed, { ...plain, privilegedPermissions: [SELF_UPDATE] }, pinned, { ...plain, partition: "system" }]
     const refusedDescriptors: readonly unknown[] = [
-      null, { ...plain, schemaVersion: 2 }, { ...plain, brand: '../evil"' }, { ...plain, moduleName: '../evil"' }, { ...plain, packageName: '../evil"' }, { ...plain, apkSha256: "A".repeat(64) }, { ...plain, certificateSha256: "short" },
+      null, { ...plain, schemaVersion: 2 }, { ...plain, brand: '../evil"' }, { ...plain, moduleName: '../evil"' }, { ...plain, packageName: '../evil"' }, { ...plain, apkSha256: (try orDie(Effect.try(() => "A".repeat(64)))) }, { ...plain, certificateSha256: "short" },
       { ...plain, defaultPermissions: [] }, { ...plain, defaultPermissions: ["android.permission.CAMERA", "android.permission.CAMERA"] }, { ...plain, defaultPermissions: ['android.permission.X"/><permission name="android.permission.Y'] },
       { ...plain, defaultPermissions: ["com.example.permission.PRIVATE"] }, { ...plain, defaultPermissions: Array.from({ length: 33 }, (_, index) => `android.permission.P${index}`) },
       { ...plain, defaultPermissions: [PRIVILEGED] }, { ...plain, defaultPermissions: [SELF_UPDATE] },
@@ -623,22 +655,22 @@ it.effect(`The stager a consumer runs by path takes the descriptors, launchers a
       { ...plain, privilegedPermissions: [null] }, { ...reviewed, defaultPermissions: ["android.permission.CAMERA", PRIVILEGED] }, { ...reviewed, defaultPermissions: ["android.permission.CAMERA", SELF_UPDATE] }, { ...plain, partition: "vendor" },
       { ...plain, companions: [] }, { ...plain, companions: [{ ...companion, moduleName: IDENTITY.moduleName }] }, { ...plain, companions: [{ ...companion, moduleName: "Launcher" }] },
       { ...plain, companions: [{ ...companion, moduleName: "ExampleHomeDefaultPermissions" }] }, { ...plain, companions: [{ ...companion, packageName: LAUNCHER }] },
-      { ...plain, companions: [companion, { ...companion, packageName: "example.fixture.other" }] }, { ...plain, companions: [{ ...companion, apkSha256: "C".repeat(64) }] },
+      { ...plain, companions: [companion, { ...companion, packageName: "example.fixture.other" }] }, { ...plain, companions: [{ ...companion, apkSha256: (try orDie(Effect.try(() => "C".repeat(64)))) }] },
       { ...plain, companions: [{ ...companion, certificateSha256: certificate }] },
     ]
     for (const [verdict, candidates] of [["valid", admitted], ["refused", refusedDescriptors]] as const) {
       for (const candidate of candidates) {
         const byPath = (Effect.try(() => stager.validateDescriptor(candidate)) |> map(%, () => "valid")) catch () => "refused"
         const byRule = (validateDescriptor(candidate) |> map(%, () => "valid")) catch () => "refused"
-        assert.deepStrictEqual([byPath, byRule], [verdict, verdict], JSON.stringify(candidate))
+        try Effect.try(() => assert.deepStrictEqual([byPath, byRule], [verdict, verdict], JSON.stringify(candidate)))
       }
     }
-    assert.deepStrictEqual(reviewedPrivilegedPermissions, [PRIVILEGED, SELF_UPDATE])
-    assert.deepStrictEqual([...stager.REVIEWED_PRIVILEGED_PERMISSIONS], reviewedPrivilegedPermissions)
+    try Effect.try(() => assert.deepStrictEqual(reviewedPrivilegedPermissions, [PRIVILEGED, SELF_UPDATE]))
+    try Effect.try(() => assert.deepStrictEqual([...stager.REVIEWED_PRIVILEGED_PERMISSIONS], reviewedPrivilegedPermissions))
     const installed: readonly LauncherDescriptor[] = [plain, pinned, { ...pinned, partition: "system" }]
     for (const descriptor of installed) {
       const installedAt = try Effect.try(() => stager.launcherInstallDirectory(descriptor))
-      assert.include(renderOverlay(descriptor, { abi: "x86_64", rule: "make", libraries: [{ name: "libagent.so", sha256: other }] })["config.fs"] ?? "", `[${installedAt.slice(1)}/lib/x86_64/libagent.so]`)
+      try Effect.try(() => assert.include(renderOverlay(descriptor, { abi: "x86_64", rule: "make", libraries: [{ name: "libagent.so", sha256: other }] })["config.fs"] ?? "", `[${installedAt.slice(1)}/lib/x86_64/libagent.so]`))
     }
 
     const base = { aapt: s.tool, apksigner: s.tool, development: false }
@@ -655,16 +687,18 @@ it.effect(`The stager a consumer runs by path takes the descriptors, launchers a
         "--descriptor", described, "--apk", call.apk, "--output", output, "--aapt", s.tool, "--apksigner", s.tool,
         ...Object.entries(call.companions ?? {}).flatMap(([module, apk]) => ["--companion", `${module}=${apk}`]), ...(call.development === true ? ["--development"] : []),
       ])
-      assert.deepStrictEqual([run.status, run.stdout], [0, output], run.failure)
-      assert.strictEqual(try outcome({ ...base, ...call, descriptor: described, output: path.join(s.checkout, "ruled", name) }), "OverlayStaged", name)
+      try Effect.try(() => assert.deepStrictEqual([run.status, run.stdout], [0, output], run.failure))
+      const tried33 = try outcome({ ...base, ...call, descriptor: described, output: path.join(s.checkout, "ruled", name) })
+      try Effect.try(() => assert.strictEqual(tried33, "OverlayStaged", name))
       const tree = try readTree(output)
-      assert.deepStrictEqual(overlayDeclarations(tree), overlayDeclarations(try readTree(path.join(s.checkout, "ruled", name))), name)
+      const tried34 = try readTree(path.join(s.checkout, "ruled", name))
+      try Effect.try(() => assert.deepStrictEqual(overlayDeclarations(tree), overlayDeclarations(tried34), name))
       const rendered = try Effect.try(() => stager.renderOverlay(descriptor))
-      assert.deepStrictEqual(
+      try Effect.try(() => assert.deepStrictEqual(
         [tree["Android.bp"], tree["product.mk"], tree["default-permissions.xml"] ?? null, tree["privapp-permissions.xml"] ?? null, tree["launcher.json"]],
         [rendered.blueprint, rendered.product, rendered.permissions, rendered.privilegedPermissions, `${JSON.stringify({ ...descriptor, development: call.development === true }, null, 2)}\n`],
         name,
-      )
+      ))
     }
 
     const pinnedTo = (apk: { readonly sha256: string }, extra: Partial<LauncherDescriptor> = {}): LauncherDescriptor => ({ ...plain, apkSha256: apk.sha256, ...extra })
@@ -691,29 +725,40 @@ it.effect(`The stager a consumer runs by path takes the descriptors, launchers a
     ]
     for (const [name, descriptor, call, pattern, reason] of refused) {
       const described = try writeDescriptor(path.join(s.work, `${name}.json`), descriptor)
-      assert.match(try pathStaged(stager, { ...base, ...call, descriptor: described, output: path.join(s.checkout, "refused", name) }), pattern, name)
-      assert.strictEqual(try outcome({ ...base, ...call, descriptor: described, output: path.join(s.checkout, "ruled-refused", name) }), reason, name)
+      const tried35 = try pathStaged(stager, { ...base, ...call, descriptor: described, output: path.join(s.checkout, "refused", name) })
+      try Effect.try(() => assert.match(tried35, pattern, name))
+      const tried36 = try outcome({ ...base, ...call, descriptor: described, output: path.join(s.checkout, "ruled-refused", name) })
+      try Effect.try(() => assert.strictEqual(tried36, reason, name))
     }
     const untooled = { development: false, aapt: "must-not-run", apksigner: "must-not-run", output: path.join(s.checkout, "refused", "untooled") }
-    assert.match(try pathStaged(stager, { ...untooled, descriptor: path.join(s.work, "digest.json"), apk: debug.apk }), /Launcher APK hash mismatch/, "a digest is checked before any SDK tool runs")
-    assert.match(try pathStaged(stager, { ...untooled, descriptor: path.join(s.work, "companion-digest.json"), apk: release.apk, companions: { ExampleUpdater: release.apk } }), /ExampleUpdater APK hash mismatch/)
-    assert.deepStrictEqual(try files.readDirectory(path.join(s.checkout, "refused")), [], "a refusal stages nothing and leaves no private copy")
-    assert.deepStrictEqual(try files.readDirectory(path.join(s.checkout, "ruled-refused")), [])
+    const tried37 = try pathStaged(stager, { ...untooled, descriptor: path.join(s.work, "digest.json"), apk: debug.apk })
+    try Effect.try(() => assert.match(tried37, /Launcher APK hash mismatch/, "a digest is checked before any SDK tool runs"))
+    const tried38 = try pathStaged(stager, { ...untooled, descriptor: path.join(s.work, "companion-digest.json"), apk: release.apk, companions: { ExampleUpdater: release.apk } })
+    try Effect.try(() => assert.match(tried38, /ExampleUpdater APK hash mismatch/))
+    const tried39 = try files.readDirectory(path.join(s.checkout, "refused"))
+    try Effect.try(() => assert.deepStrictEqual(tried39, [], "a refusal stages nothing and leaves no private copy"))
+    const tried40 = try files.readDirectory(path.join(s.checkout, "ruled-refused"))
+    try Effect.try(() => assert.deepStrictEqual(tried40, []))
 
     const again = { ...base, descriptor: path.join(s.work, "companion.json"), apk: release.apk, companions }
     const before = try readTree(path.join(s.checkout, "staged", "companion"))
-    assert.match(try pathStaged(stager, { ...again, output: path.join(s.checkout, "staged", "companion") }), /Output exists/)
-    assert.strictEqual(try outcome({ ...again, output: path.join(s.checkout, "ruled", "companion") }), "OutputNotPublished")
-    assert.deepStrictEqual(try readTree(path.join(s.checkout, "staged", "companion")), before)
+    const tried41 = try pathStaged(stager, { ...again, output: path.join(s.checkout, "staged", "companion") })
+    try Effect.try(() => assert.match(tried41, /Output exists/))
+    const tried42 = try outcome({ ...again, output: path.join(s.checkout, "ruled", "companion") })
+    try Effect.try(() => assert.strictEqual(tried42, "OutputNotPublished"))
+    const tried43 = try readTree(path.join(s.checkout, "staged", "companion"))
+    try Effect.try(() => assert.deepStrictEqual(tried43, before))
 
     const home = { ...base, descriptor: try writeDescriptor(path.join(s.work, "plain.json"), plain), apk: release.apk }
     const provisioned = try Effect.try(() => stager.stageLauncher({ ...home, output: path.join(s.checkout, "staged", "provisioned"), provisioning: { assistant: false } }))
-    assert.deepStrictEqual(provisioned.provisioning, { home: `${LAUNCHER}.MainActivity`, assistant: null, autofill: null })
+    try Effect.try(() => assert.deepStrictEqual(provisioned.provisioning, { home: `${LAUNCHER}.MainActivity`, assistant: null, autofill: null }))
     const provisioning = try readTree(provisioned.output)
-    assert.include(provisioning["provisioning/preferred-apps/launcher-home.xml"] ?? "", `<set name="${LAUNCHER}/${LAUNCHER}.MainActivity" />`)
-    assert.include(provisioning["product.mk"] ?? "", "PRODUCT_PACKAGE_OVERLAYS += $(launcher_provisioning_dir)/overlay\n")
-    assert.match(try pathStaged(stager, { ...home, output: path.join(s.checkout, "staged", "assistant"), provisioning: { assistant: true } }), /exactly one ACTION_ASSIST activity; found 0/)
-    assert.deepStrictEqual((try files.readDirectory(path.join(s.checkout, "staged"))).sort(), ["companion", "phone", "phone-development", "provisioned"], "first-boot defaults the APK cannot back stage nothing: the overlay is renamed into place whole")
+    try Effect.try(() => assert.include(provisioning["provisioning/preferred-apps/launcher-home.xml"] ?? "", `<set name="${LAUNCHER}/${LAUNCHER}.MainActivity" />`))
+    try Effect.try(() => assert.include(provisioning["product.mk"] ?? "", "PRODUCT_PACKAGE_OVERLAYS += $(launcher_provisioning_dir)/overlay\n"))
+    const tried44 = try pathStaged(stager, { ...home, output: path.join(s.checkout, "staged", "assistant"), provisioning: { assistant: true } })
+    try Effect.try(() => assert.match(tried44, /exactly one ACTION_ASSIST activity; found 0/))
+    const tried45 = try files.readDirectory(path.join(s.checkout, "staged"))
+    try Effect.try(() => assert.deepStrictEqual((tried45).sort(), ["companion", "phone", "phone-development", "provisioned"], "first-boot defaults the APK cannot back stage nothing: the overlay is renamed into place whole"))
   }
 }, 240_000)
 
@@ -730,21 +775,31 @@ it.effect.skipIf(skipped !== null)(`Refuse to stage over an existing output and 
     const existing = path.join(k.checkout, "existing")
     try files.makeDirectory(existing, { recursive: true })
     try files.writeFileString(path.join(existing, "keep.txt"), "mine\n")
-    assert.strictEqual(try outcome({ ...options, output: existing }), "OutputNotPublished")
-    assert.deepStrictEqual(try readTree(existing), { "keep.txt": "mine\n" })
-    assert.deepStrictEqual(try leftovers(k.checkout), [])
+    const tried46 = try outcome({ ...options, output: existing })
+    try Effect.try(() => assert.strictEqual(tried46, "OutputNotPublished"))
+    const tried47 = try readTree(existing)
+    try Effect.try(() => assert.deepStrictEqual(tried47, { "keep.txt": "mine\n" }))
+    const tried48 = try leftovers(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(tried48, []))
 
     const checked = path.join(k.checkout, "checked")
-    assert.strictEqual(try outcome({ ...options, output: checked, admissionOnly: true }), "AdmissionChecked")
-    assert.isFalse(try files.exists(checked))
-    assert.strictEqual(try outcome({ ...options, output: checked, admissionOnly: true, deferSoong: true, nativeAbi: "x86_64", nativeInstall: "soong" }), "StagingOptionsInvalid")
-    assert.strictEqual(try outcome({ ...options, apk: path.join(k.work, "missing.apk"), output: checked }), "StagingInputUnreadable")
-    assert.deepStrictEqual(try leftovers(k.checkout), [])
+    const tried49 = try outcome({ ...options, output: checked, admissionOnly: true })
+    try Effect.try(() => assert.strictEqual(tried49, "AdmissionChecked"))
+    const tried50 = try files.exists(checked)
+    try Effect.try(() => assert.isFalse(tried50))
+    const tried51 = try outcome({ ...options, output: checked, admissionOnly: true, deferSoong: true, nativeAbi: "x86_64", nativeInstall: "soong" })
+    try Effect.try(() => assert.strictEqual(tried51, "StagingOptionsInvalid"))
+    const tried52 = try outcome({ ...options, apk: path.join(k.work, "missing.apk"), output: checked })
+    try Effect.try(() => assert.strictEqual(tried52, "StagingInputUnreadable"))
+    const tried53 = try leftovers(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual(tried53, []))
 
     const published = try stageLauncher({ ...options, output: checked })
-    assert.strictEqual(published.evidence.tag, "OverlayStaged")
-    assert.strictEqual(try outcome({ ...options, output: checked }), "OutputNotPublished")
-    assert.deepStrictEqual((try files.readDirectory(k.checkout)).sort(), ["checked", "existing"])
+    try Effect.try(() => assert.strictEqual(published.evidence.tag, "OverlayStaged"))
+    const tried54 = try outcome({ ...options, output: checked })
+    try Effect.try(() => assert.strictEqual(tried54, "OutputNotPublished"))
+    const tried55 = try files.readDirectory(k.checkout)
+    try Effect.try(() => assert.deepStrictEqual((tried55).sort(), ["checked", "existing"]))
   }
 }, 240_000)
 
@@ -857,13 +912,16 @@ it.live('Prepare and recheck the reviewed SystemUI chip without changing the sup
       const before = try verifyListenerSystemui(source, "before", "chip")
       const staged = try prepareListenerSystemui(source, output, "chip")
       const after = try verifyListenerSystemui(output, "after", "chip")
-      assert.deepStrictEqual(after, staged)
-      assert.deepStrictEqual(try verifyListenerSystemui(source, "before", "chip"), before)
-      assert.strictEqual(after.indicatorHealthLeaseImplemented, true)
-      assert.strictEqual((try exit(prepareListenerSystemui(source, output, "chip")))._tag, "Failure")
-      const first = after.files[0]?.path ?? assert.fail("The prepared image has no reviewed files")
+      try Effect.try(() => assert.deepStrictEqual(after, staged))
+      const tried56 = try verifyListenerSystemui(source, "before", "chip")
+      try Effect.try(() => assert.deepStrictEqual(tried56, before))
+      try Effect.try(() => assert.strictEqual(after.indicatorHealthLeaseImplemented, true))
+      const tried57 = try exit(prepareListenerSystemui(source, output, "chip"))
+      try Effect.try(() => assert.strictEqual((tried57)._tag, "Failure"))
+      const first = after.files[0]?.path ?? (try orDie(Effect.try(() => assert.fail("The prepared image has no reviewed files"))))
       try files.writeFileString(path.join(output, "frameworks/base", first), "modified after staging")
-      assert.strictEqual((try exit(verifyListenerSystemui(output, "after", "chip")))._tag, "Failure")
+      const tried58 = try exit(verifyListenerSystemui(output, "after", "chip"))
+      try Effect.try(() => assert.strictEqual((tried58)._tag, "Failure"))
     })
   }
 }, 120_000)
@@ -887,16 +945,17 @@ it.effect.skipIf(skipped !== null)(`Read the listener's real APK grants and reje
     const rejected = try k.build("forbidden", manifest('<uses-permission android:name="android.permission.INTERNET" />'))
     const read = (apk: string) => effect {
       const dump = try captureCommand(k.aapt, ["dump", "permissions", apk], 60_000)
-      assert.strictEqual(dump.code, 0)
+      try Effect.try(() => assert.strictEqual(dump.code, 0))
       return try listenerPermissions(new TextDecoder().decode(dump.stdout), packageName)
     }
     const grants = try read(approved.apk)
-    assert.deepStrictEqual(grants, {
+    try Effect.try(() => assert.deepStrictEqual(grants, {
       packageName,
       requested: ["android.permission.CAPTURE_AUDIO_HOTWORD", "android.permission.FOREGROUND_SERVICE_MICROPHONE", "android.permission.RECORD_AUDIO", "android.permission.START_ACTIVITIES_FROM_BACKGROUND"],
       privileged: ["android.permission.CAPTURE_AUDIO_HOTWORD", "android.permission.START_ACTIVITIES_FROM_BACKGROUND"],
-    })
-    assert.strictEqual((try exit(read(rejected.apk)))._tag, "Failure")
+    }))
+    const tried59 = try exit(read(rejected.apk))
+    try Effect.try(() => assert.strictEqual((tried59)._tag, "Failure"))
   }
 }, 240_000)
 
@@ -948,9 +1007,9 @@ it.live('Check the exact booted image and report a change during readback (spec/
       const system = "com.android.launcher3"
       const camera = "com.android.camera2"
       const apkPath = "/product/app/Eliza/Eliza.apk"
-      const apkSha256 = "a".repeat(64)
+      const apkSha256 = (try orDie(Effect.try(() => "a".repeat(64))))
       const fingerprint = "elizaOS/eliza_cf/vsoc_x86_64_only:17/test:userdebug/test-keys"
-      const expected = { packageName, apkPath, apkSha256, certificateSha256: "b".repeat(64), fingerprint, defaultPermissions: ["android.permission.RECORD_AUDIO"] }
+      const expected = { packageName, apkPath, apkSha256, certificateSha256: (try orDie(Effect.try(() => "b".repeat(64)))), fingerprint, defaultPermissions: ["android.permission.RECORD_AUDIO"] }
       const home = "--user 0 -a android.intent.action.MAIN -c android.intent.category.HOME"
       const defaultCategory = "-c android.intent.category.DEFAULT"
       const query = "cmd package query-activities --brief --components --user 0 -a"

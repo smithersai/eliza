@@ -1,4 +1,5 @@
 // spec/os/android/noticeRoutes.md, "Story: Keep my notices to the account I am signed in to"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import type { DeviceCredential } from "../../gen/os__signIn__credential.ts"
 import { initial as signedOut } from "../../gen/os__signIn__credential.effect.vibe"
@@ -87,7 +88,7 @@ module android {
 }
 import { phone, plugin } from android
 
-const SCOPE = "a".repeat(64)
+const SCOPE = repeated("a", 64)
 
 function signedIn(userId: string, version: number): DeviceCredential {
   return { ...signedOut, generation: version, lastVersion: version, custody: { tag: "Active", version, credentialId: `c${version}`, account: { userId, organizationId: "org-1" }, keyExpiresAt: 100 } }
@@ -160,7 +161,7 @@ it.effect('A tap opens only its exact route, in the account it belongs to, and o
   const client = noticesClient({ plugin: plugin(device) })
   const owner = noticeOwnerOf({ userId: "u1", organizationId: "org-1" }, "agent-1")
   const route = routeFor(owner, "v1")
-  const tap: Partial<PendingNoticeTap> = { ...route, token: "t1", operationId: "op-1", bindingHash: "b".repeat(64), retained: true }
+  const tap: Partial<PendingNoticeTap> = { ...route, token: "t1", operationId: "op-1", bindingHash: (try orDie(Effect.try(() => "b".repeat(64)))), retained: true }
   let live = true
   const binding = { scope: SCOPE, origin: route.origin, ownerId: route.ownerId, agentId: route.agentId, current: () => live }
   const resolve = (bound: typeof binding | null) => promise(() => resolveNoticeTap({

@@ -16,8 +16,9 @@
     "@elizaos/core": "workspace:*",
     "@elizaos/core-node": "workspace:*",
     "@elizaos/plugin-files-client": "workspace:*",
+    "@elizaos/total": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/platform-node": "4.1.1",
@@ -25,7 +26,7 @@
     "@elizaos/os-bridges": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   },

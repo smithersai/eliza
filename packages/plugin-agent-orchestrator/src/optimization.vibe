@@ -1,4 +1,5 @@
 // spec/agentOrchestrator/lanesAndRouting.md, "Output truncation and shift-handoff compaction keep context within token budgets"
+import { jsonText } from "@elizaos/total"
 import {
   boundedOutputBytes,
   needsCompaction,
@@ -165,7 +166,7 @@ export function buildShiftHandoffDigest(args: {
   }
   return {
     ...body,
-    estimatedTokens: estimateTextTokens(JSON.stringify(body)),
+    estimatedTokens: estimateTextTokens(jsonText(body)),
   }
 }
 

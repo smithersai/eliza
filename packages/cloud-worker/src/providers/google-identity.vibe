@@ -111,7 +111,8 @@ export function authorizeUrl(google: GoogleProfile, request: { readonly state: s
 }
 
 export effect function exchangeGoogleCode(google: GoogleProfile, request: { readonly code: string; readonly verifier: string; readonly callback: string; readonly now: number }): CodeExchange!!(Deployment | HttpClient.HttpClient) {
-  const secret = try orDie((try Deployment).secret(google.clientSecretEnv))
+  const tried1 = try Deployment
+  const secret = try orDie((try orDie(Effect.try(() => (tried1).secret(google.clientSecretEnv)))))
   const form = new URLSearchParams({
     grant_type: "authorization_code",
     code: request.code,

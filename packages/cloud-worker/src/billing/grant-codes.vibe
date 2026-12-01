@@ -104,7 +104,7 @@ effect function insertCode(tx: Tx, key: string, state: Codes.Code, now: number, 
   const columns = columnsAt(now)(state)
   return (try tx.query(
     "INSERT INTO grant_codes (key, state, revision, family, plan_key, disabled, updated_at, sponsored_inference, recipient_digest) VALUES ($1, $2::jsonb, 1, $3, $4, $5, $6, $7, $8) ON CONFLICT (key) DO NOTHING RETURNING revision",
-    [key, JSON.stringify(state), columns.family, columns.plan_key, columns.disabled, columns.updated_at, sponsored, recipient]
+    [key, (try orDie(Effect.try(() => JSON.stringify(state)))), columns.family, columns.plan_key, columns.disabled, columns.updated_at, sponsored, recipient]
   )).length === 1
 }
 
@@ -316,7 +316,7 @@ effect function claimAssignment(tx: Tx, caller: RecipientAccount, key: string, n
 
 export effect function assignSponsoredGrant(tx: Tx, email: string, family: string, now: number): Assignment!{ readonly _tag: string }!Deployment {
   const intended = try recipientDigest(email)
-  const key = try keyedDigest(`subscription-grant-assignment:${JSON.stringify([family, intended])}`)
+  const key = try keyedDigest(`subscription-grant-assignment:${(try orDie(Effect.try(() => JSON.stringify([family, intended]))))}`)
   const row = (try tx.query("SELECT key, organization_id FROM accounts WHERE email = $1", [email]))[0]
   const userId = toText(row?.key)
   const organizationId = toText(row?.organization_id)

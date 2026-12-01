@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/operations.md, "A proposal is valid only when its shape, its need and its binding all hold"; spec/agent/deviceActions/operations.md, "A receipt is admitted only when its evidence agrees with what it reports"; spec/agent/deviceActions/operations.md, "A captured photo's library ID reaches the agent only when the request negotiated it"; spec/agent/deviceActions/operations.md, "A photo capture names the front or back lens only when the request negotiated it"; spec/agent/deviceActions/operations.md, "A Photos operation names no more items than its review takes"; spec/agent/deviceActions/operations.md, "Each operation has one capability need, which a clock-only device meets only for the Clock handoff"; spec/files/shownTargets.md, "Files operations need files.browser.v1, and a shown share, move or trash also needs files.shown-target.v1"
+import { jsonText } from "@elizaos/total"
 import {
   albumMostItems, albumNameUnits, libraryIdAdmitted, librarySearchMostItems, photosFilterUnits, photoTargets, reviewedMostItems, shareMostItems, type OperationType,
 } from "../../../gen/agent__deviceActions__operations.effect.vibe"
@@ -216,7 +217,7 @@ function selectedRemindersMatch(result: typeof RemindersResult.Type, operation: 
   const wall = Date.parse(operation.day)
   const start = firstOfLocalDay(wall, operation.timeZone), end = firstOfLocalDay(wall + day, operation.timeZone)
   return result.reminders.length <= operation.maximumItems &&
-    new Set(result.reminders.map(({ id, dueAt, status }) => JSON.stringify([id, dueAt, status]))).size === result.reminders.length &&
+    new Set(result.reminders.map(({ id, dueAt, status }) => jsonText([id, dueAt, status]))).size === result.reminders.length &&
     result.reminders.every((row) => {
       const completedAt = row.status === "completed" ? row.completedAt : null
       const within = completedAt === null ? Date.parse(row.dueAt) < end : Date.parse(completedAt) >= start && Date.parse(completedAt) < end
@@ -245,7 +246,7 @@ const workflowOperations = {
   ),
   read_calendar_range: workflowRead(CalendarRange, CalendarResult, "ReadCalendarRange", (result, operation) =>
     result.events.length <= operation.maximumEvents &&
-    new Set(result.events.map(({ calendarId, id, start }) => JSON.stringify([calendarId, id, start]))).size === result.events.length &&
+    new Set(result.events.map(({ calendarId, id, start }) => jsonText([calendarId, id, start]))).size === result.events.length &&
     result.events.every((row) => reviewedOccurrence(row, operation))
   ),
   read_selected_reminders: workflowRead(SelectedReminders, RemindersResult, "ReadSelectedReminders", selectedRemindersMatch),

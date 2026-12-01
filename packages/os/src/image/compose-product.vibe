@@ -725,7 +725,7 @@ export effect function composeProduct(request: ComposeRequest) {
     artifacts: [...planned].map(([relative, file]) => ({ path: relative, sha256: sha256Hex(file.bytes), descriptorSha256 })),
     claims,
   }
-  try mapError(files.writeFileString(path.join(request.output, "physical-product.json"), `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" }), (cause) => new ProductInputUnreadable({ place: request.output, message: cause.message }))
+  try mapError(files.writeFileString(path.join(request.output, "physical-product.json"), `${(try orDie(Effect.try(() => JSON.stringify(record, null, 2))))}\n`, { flag: "wx" }), (cause) => new ProductInputUnreadable({ place: request.output, message: cause.message }))
   return record
 }
 
@@ -810,6 +810,6 @@ export effect function enrollUpdater(request: EnrollmentRequest) {
   }
   try mapError(files.writeFile(makefilePlace, after), failed(makefilePlace))
   try mapError(files.makeDirectory(path.dirname(request.receipt), { recursive: true }), failed(request.receipt))
-  try mapError(files.writeFileString(request.receipt, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx", mode: 0o600 }), failed(request.receipt))
+  try mapError(files.writeFileString(request.receipt, `${(try orDie(Effect.try(() => JSON.stringify(record, null, 2))))}\n`, { flag: "wx", mode: 0o600 }), failed(request.receipt))
   return record
 }

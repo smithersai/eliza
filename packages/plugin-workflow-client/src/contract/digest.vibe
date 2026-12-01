@@ -1,4 +1,5 @@
 // spec/workflow/hostedDigest.md, "Source freshness and newer results determine whether a retry offer is visible"; spec/core/occurrenceWindow.md, "An occurrence more than thirty minutes past its scheduled instant is missed, and stays missed"
+import { jsonText } from "@elizaos/total"
 import { sourceFreshness } from "../../gen/workflow__hostedDigest.effect.vibe"
 import { missedOccurrence, missedWindowMs } from "../../gen/core__occurrenceWindow.effect.vibe"
 import { isPhoneWorkflowTimeZone, type PhoneWorkflowSpec } from "./phone.vibe"
@@ -153,7 +154,7 @@ export function digestPhoneSpec(spec: DigestSpec, source: DigestSourceRecord): P
       : spec.template === "morning"
         ? "Write a concise morning digest using only this explicitly shared snapshot. State its observation time and that it is a snapshot, not current phone data. Identify planned priorities and uncertainty. Do not invent appointments, inbox changes, or completed tasks."
         : "Write a concise evening task summary using only this explicitly shared snapshot. State its observation time and that it is a snapshot, not current phone data. Separate explicitly recorded completions from open items and unknown outcomes. Do not infer completion or fresh messages."
-  const text = native ? source.text : JSON.stringify({
+  const text = native ? source.text : jsonText({
     kind: source.kind, label: source.label, observedAt: source.observedAt, expiresAt: source.expiresAt, sourceType: digestSourceType(source), content: source.text,
   })
   return {

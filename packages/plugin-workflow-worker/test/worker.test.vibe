@@ -1,4 +1,5 @@
 // spec/workflow/worker.md, "Story: Run workflows from the reviewed source and signed device assets"; spec/workflow/worker.md, "Producer, package and installed tree must each prove their own identity"
+import { jsonText } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { verifyWorkerArtifact, workerArtifactClosure, workerProvenance, WorkerArtifactRefused } from "../src/index.vibe"
 
@@ -31,13 +32,13 @@ module node {
 import { childPath, readText, scratchDir, writeFiles } from node
 
 const baseWorkerFiles = (mainJs: string, guestJs = "export const g = 1\n"): Record<string, string> => ({
-  "package.json": JSON.stringify({ name: "fake-worker", type: "module" }),
+  "package.json": jsonText({ name: "fake-worker", type: "module" }),
   "dist/src/worker/main.js": mainJs,
   "dist/src/worker/protocol.js": 'import "./compiler.js"\nimport "./engine.js"\nexport const p = 1\n',
   "dist/src/worker/compiler.js": 'export const load = () => import("typescript")\n',
   "dist/src/worker/engine.js": 'import "./guest.js"\nexport const e = 1\n',
   "dist/src/worker/guest.js": guestJs,
-  "node_modules/typescript/package.json": JSON.stringify({ name: "typescript", version: "6.0.3", main: "./lib/typescript.js" }),
+  "node_modules/typescript/package.json": jsonText({ name: "typescript", version: "6.0.3", main: "./lib/typescript.js" }),
   "node_modules/typescript/lib/typescript.js": 'const host = { tryEnableSourceMapsForHost() { try { require("source-map-support").install() } catch {} } }\nmodule.exports = host\n',
   "node_modules/typescript/lib/lib.es2022.d.ts": "interface Array<T> {}\n",
 })
@@ -46,7 +47,7 @@ it.live('Build, verify, stage, and install a workflow worker artifact and reject
   const dir = try acquireRelease(promise(() => scratchDir()), (made) => promise(() => made.remove()))
   try promise(() => writeFiles(dir.path, baseWorkerFiles('import "./protocol.js"\n')))
   const closure = try workerArtifactClosure(dir.path)
-  const identity = { sourceStampSha256: "c".repeat(64), lockSha256: "d".repeat(64) }
+  const identity = { sourceStampSha256: (try orDie(Effect.try(() => "c".repeat(64)))), lockSha256: (try orDie(Effect.try(() => "d".repeat(64)))) }
   const provenance = try workerProvenance()
   const outDir = try Effect.try(() => childPath(dir.path, "out"))
   const stageDir = try Effect.try(() => childPath(dir.path, "stage"))
@@ -69,15 +70,15 @@ it.live('Closure traces CommonJS .js require graphs and specific exports pattern
       'import "./protocol.js"\nimport "cjs-dep"\nimport "exports-dep/internal/tool"\nimport "exports-dep/legacy.cjs"\n',
       'export const g = (neverCalled: boolean) => neverCalled ? require("esm-ignored-require") : 1\n',
     ),
-    "node_modules/cjs-dep/package.json": JSON.stringify({ name: "cjs-dep", version: "1.2.0", main: "./index.js" }),
+    "node_modules/cjs-dep/package.json": jsonText({ name: "cjs-dep", version: "1.2.0", main: "./index.js" }),
     "node_modules/cjs-dep/index.js": 'try { require("missing-optional-pkg") } catch {}\ntry { require("cjs-optional") } catch {}\nconst sub = require("./lib/helper")\nexport * from "./esm-bridge.mjs"\nmodule.exports = sub\n',
     "node_modules/cjs-dep/esm-bridge.mjs": 'export const mjsVal = (skip: boolean) => skip ? require("mjs-ignored-require") : 2\n',
     "node_modules/cjs-dep/lib/helper.js": 'module.exports = require("cjs-leaf")\n',
-    "node_modules/cjs-optional/package.json": JSON.stringify({ name: "cjs-optional", version: "0.1.0", main: "opt.js" }),
+    "node_modules/cjs-optional/package.json": jsonText({ name: "cjs-optional", version: "0.1.0", main: "opt.js" }),
     "node_modules/cjs-optional/opt.js": "module.exports = 7\n",
-    "node_modules/cjs-leaf/package.json": JSON.stringify({ name: "cjs-leaf", version: "0.4.0", main: "leaf.js" }),
+    "node_modules/cjs-leaf/package.json": jsonText({ name: "cjs-leaf", version: "0.4.0", main: "leaf.js" }),
     "node_modules/cjs-leaf/leaf.js": "module.exports = 42\n",
-    "node_modules/exports-dep/package.json": JSON.stringify({
+    "node_modules/exports-dep/package.json": jsonText({
       name: "exports-dep",
       version: "2.0.0",
       type: "module",
@@ -96,9 +97,9 @@ it.live('Closure traces CommonJS .js require graphs and specific exports pattern
   const paths = closure.entries.map((entry) => entry.path)
   const overlapDir = try acquireRelease(promise(() => scratchDir()), (made) => promise(() => made.remove()))
   try promise(() => writeFiles(overlapDir.path, {
-    "package.json": JSON.stringify({ name: "overlap-worker", type: "module" }),
+    "package.json": jsonText({ name: "overlap-worker", type: "module" }),
     "dist/src/worker/main.js": 'import "only-overlap/a"\n',
-    "node_modules/only-overlap/package.json": JSON.stringify({ name: "only-overlap", version: "1.0.0", type: "module", exports: { "./a*a": "./dist/*.js" } }),
+    "node_modules/only-overlap/package.json": jsonText({ name: "only-overlap", version: "1.0.0", type: "module", exports: { "./a*a": "./dist/*.js" } }),
     "node_modules/only-overlap/dist/.js": "export const x = 1\n",
   }))
   const overlapRefused = try Effect.flip(workerArtifactClosure(overlapDir.path))
@@ -111,13 +112,13 @@ it.live('Closure traces CommonJS .js require graphs and specific exports pattern
   ]) {
     const caseDir = try acquireRelease(promise(() => scratchDir()), (made) => promise(() => made.remove()))
     try promise(() => writeFiles(caseDir.path, {
-      "package.json": JSON.stringify({ name: "cjs-case-worker" }),
+      "package.json": jsonText({ name: "cjs-case-worker" }),
       "dist/src/worker/main.js": cjsSnippet,
     }))
     const outcome = try Effect.flip(workerArtifactClosure(caseDir.path))
     refusedCjsCases.push(outcome instanceof WorkerArtifactRefused)
   }
-  const identity = { sourceStampSha256: "a".repeat(64), lockSha256: "b".repeat(64) }
+  const identity = { sourceStampSha256: (try orDie(Effect.try(() => "a".repeat(64)))), lockSha256: (try orDie(Effect.try(() => "b".repeat(64)))) }
   const provenance = try workerProvenance()
   const outDir = try Effect.try(() => childPath(dir.path, "out"))
   const stageDir = try Effect.try(() => childPath(dir.path, "stage"))

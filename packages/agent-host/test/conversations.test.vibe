@@ -74,7 +74,7 @@ it.effect('Create, list, page history to the start, jump to a message and search
   const agent = try startInProcess()
   const plans = try open(agent, { title: "  Plans  " })
   const blank = try open(agent, {})
-  const tooLong = try ask(agent, { method: "POST", path: "/api/conversations", body: { title: "x".repeat(201) } })
+  const tooLong = try ask(agent, { method: "POST", path: "/api/conversations", body: { title: (try orDie(Effect.try(() => "x".repeat(201)))) } })
   const listed = try ask(agent, { method: "GET", path: "/api/conversations" })
 
   const base = 1_700_000_000_000

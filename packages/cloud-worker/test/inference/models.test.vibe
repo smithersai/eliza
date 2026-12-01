@@ -54,7 +54,7 @@ describe("WP5 Inference: models", () => {
     const { bearer: key } = try signedCaller(cloud, "owner")
     const models = (token?: string) => cloud.call("/api/v1/models", token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } })
     const anonymous = try models()
-    const unknownKey = try models(`eliza_mobile_${"0".repeat(64)}`)
+    const unknownKey = try models(`eliza_mobile_${(try orDie(Effect.try(() => "0".repeat(64))))}`)
     const unpriced = try models(key)
 
     const price = (modelId: string, inputPer1K: number, outputPer1K: number) => cloud.store.transaction((tx) => setModelPrice(tx, settings, { modelId, inputPer1K, outputPer1K }))

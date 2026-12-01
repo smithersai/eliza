@@ -1,4 +1,5 @@
 // spec/core/authorization.md, "Story: Change roles against fresh authority"; spec/core/authorization.md, "A role write captures the target and authority revision"; spec/core/authorization.md, "A concurrent revocation makes the captured role write stale"; spec/core/authorization.md, "A committed role change has fresh authorization and one matching audit row"; spec/core/authorization.md, "Trusted ownership and deliberate grants determine resolved roles"
+import { jsonText } from "@elizaos/total"
 import { isAdminRank, ROLE_RANK, type RoleName } from "./access-control/role-primitives.vibe"
 import {
   getConnectorIdentityMetadataMapping,
@@ -584,7 +585,7 @@ export function setConnectorAdminWhitelist(
     return
   }
 
-  runtime.setSetting(CONNECTOR_ADMINS_SETTING_KEY, JSON.stringify(normalized))
+  runtime.setSetting(CONNECTOR_ADMINS_SETTING_KEY, jsonText(normalized))
 }
 
 effect function getConnectorAdminWhitelist(

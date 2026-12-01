@@ -1,4 +1,5 @@
 // spec/workflow/index.md, "A saved request and an admitted execution preserve their separate identities"; spec/workflow/admission.md, "One owner, workflow, submission, version and input survive a retry"; spec/workflow/admission.md, "Activation commits against the exact reviewed version and names the version it produced"; spec/workflow/lifecycle.md, "A retained mutation has the same receipt after later definition changes"; spec/workflow/authoring.md, "A draft uses the advertised operation catalog and only earlier step outputs"; spec/workflow/authoring.md, "A save receipt identifies the reviewed bytes and compiler"; spec/workflow/execution.md, "A wakeup reserves the earliest due attempt for a persisted run"; spec/workflow/execution.md, "Retirement releases host reservations without rewriting the terminal result"; spec/workflow/execution.md, "One unreadable run or schedule does not stop the recovery of the others"; spec/workflow/execution.md, "A stored run keeps its newest 200 progress events and every timer and approval event, and counts the ones it dropped"; spec/workflow/approvals.md, "One caller at a time holds the execution lock, and only the canonical decision is reported"; spec/workflow/approvals.md, "Device steps require the exact reviewed scope and enrolled device"; spec/workflow/schedule.md, "A fresh occurrence uses the current reviewed version and exact cron instant"; spec/workflow/schedule.md, "An inactive schedule never queues an occurrence"; spec/workflow/runScope.md, "A relative range resolves from the run's own day and needs a device that understands it"; spec/workflow/execution.md, "A worker that overruns its run, its check or its line is stopped"; spec/workflow/earlierStore.md, "The earlier workflow store is imported once, in one commit, and never again"; spec/workflow/budget.md, "Every model call is admitted only within remaining run and step ceilings"; spec/workflow/budget.md, "Fast evaluations and short step drafts route to the fast model tier"
+import { jsonText } from "@elizaos/total"
 import * as A from "../../gen/workflow__admission.effect.vibe"
 import * as L from "../../gen/workflow__lifecycle.effect.vibe"
 import * as X from "../../gen/workflow__execution.effect.vibe"
@@ -144,10 +145,10 @@ effect function project(row: DefinitionRow): A.Workflow!! {
 function definitionView(row: DefinitionRow) {
   const generated = row.generated
   const metadata: Record<string, string> = row.origin === "digest" && row.hostedDigest !== undefined
-    ? { [HOSTED_DIGEST_METADATA_KEY]: JSON.stringify(row.hostedDigest) }
+    ? { [HOSTED_DIGEST_METADATA_KEY]: jsonText(row.hostedDigest) }
     : generated !== undefined
-      ? { [GENERATED_METADATA_KEY]: JSON.stringify({ sourceDigest: generated.sourceDigest, compilerRevision: generated.compilerRevision, reviewed: generated.reviewedDigest === generated.sourceDigest && generated.reviewedVersion === row.admission.version }) }
-      : { [WORKFLOW_PHONE_SPEC_METADATA_KEY]: JSON.stringify(row.spec) }
+      ? { [GENERATED_METADATA_KEY]: jsonText({ sourceDigest: generated.sourceDigest, compilerRevision: generated.compilerRevision, reviewed: generated.reviewedDigest === generated.sourceDigest && generated.reviewedVersion === row.admission.version }) }
+      : { [WORKFLOW_PHONE_SPEC_METADATA_KEY]: jsonText(row.spec) }
   return {
     id: row.id, name: row.name, description: row.description, active: row.admission.active, removed: row.lifecycleState.removed,
     triggerCleanup: row.lifecycleState.removed && !row.lifecycleState.cleaned ? "pending" : "complete", versionId: versionId(row.admission.version),
@@ -334,7 +335,7 @@ function workflowDrafts(host: WorkflowHost) {
     const device = p.device === undefined ? existing?.device : (try normalized({
       version: 1, name: "Target", description: "", trigger: { kind: "manual" }, steps: [{ id: "input", kind: "Read", operation: "supplied_text", text: "" }], device: p.device,
     })).device
-    if (existing?.device !== undefined && JSON.stringify(existing.device) !== JSON.stringify(device)) return try refuse(409, "Draft enrollment changed")
+    if (existing?.device !== undefined && (try orDie(Effect.try(() => JSON.stringify(existing.device)))) !== (try orDie(Effect.try(() => JSON.stringify(device))))) return try refuse(409, "Draft enrollment changed")
     const spec = try draftSpec({ prompt: p.prompt, operations: operations as string[], ...(existing === undefined ? {} : { existing }), ...(device === undefined ? {} : { device }) })
     return { spec, specDigest: try workflowSha(spec), catalogRevision: PHONE_CATALOG_REVISION, compilerRevision: PHONE_COMPILER_REVISION, active: false }
   }
@@ -343,7 +344,7 @@ function workflowDrafts(host: WorkflowHost) {
     const draft = host.draft
     if (draft === undefined) return try refuse(409, "Typed generation is unavailable on this agent")
     const { device: _device, trigger: _trigger, ...existing } = input.existing ?? {}
-    const prompt = `${TYPED_DRAFT_STATIC_PREFIX}\n---INPUT---\n${JSON.stringify({ allowedOperations: input.operations, deviceAvailable: input.device !== undefined, existing: input.existing === undefined ? null : existing, request: input.prompt })}`
+    const prompt = `${TYPED_DRAFT_STATIC_PREFIX}\n---INPUT---\n${(try orDie(Effect.try(() => JSON.stringify({ allowedOperations: input.operations, deviceAvailable: input.device !== undefined, existing: input.existing === undefined ? null : existing, request: input.prompt }))))}`
     const response = try mapError(draft(prompt, { modelClass: "TEXT_LARGE", purpose: "code_synthesis" }), () => new WorkflowRefused({ status: 502, message: "The agent could not generate a valid draft" }))
     if (phoneWorkflowBytes(response) > 65536) return try refuse(502, "Generated workflow exceeds the response limit")
     const start = response.indexOf("{")
@@ -357,11 +358,11 @@ function workflowDrafts(host: WorkflowHost) {
       return try refuse(422, "Workflow needs clarification: " + unsupported)
     }
     if ("device" in generated) return try refuse(502, "Generated workflow supplied an enrollment identity")
-    if ("trigger" in generated && JSON.stringify(generated.trigger) !== JSON.stringify({ kind: "manual" })) return try refuse(502, "Generated workflow supplied a schedule")
+    if ("trigger" in generated && (try orDie(Effect.try(() => JSON.stringify(generated.trigger)))) !== (try orDie(Effect.try(() => JSON.stringify({ kind: "manual" }))))) return try refuse(502, "Generated workflow supplied a schedule")
     const spec = try mapError(validatePhoneWorkflowSpec({ ...generated, trigger: input.existing?.trigger ?? { kind: "manual" }, ...(input.device === undefined ? {} : { device: input.device }) }),
       () => new WorkflowRefused({ status: 502, message: "Generated workflow failed typed validation" }))
     if (spec.steps.some((step) => !input.operations.includes(step.operation))) return try refuse(502, "Generated workflow used an unavailable operation")
-    const scopeOf = (step: PhoneStep) => JSON.stringify(step.operation === "selected_notes" ? step.notes : step.operation === "selected_reminders" ? step.scope : step.operation === "calendar_range" ? step.range : null)
+    const scopeOf = (step: PhoneStep) => jsonText(step.operation === "selected_notes" ? step.notes : step.operation === "selected_reminders" ? step.scope : step.operation === "calendar_range" ? step.range : null)
     for (const step of spec.steps) {
       if (step.operation !== "selected_notes" && step.operation !== "selected_reminders" && step.operation !== "calendar_range") continue
       if (!(input.existing?.steps.some((prior) => prior.operation === step.operation && scopeOf(prior) === scopeOf(step)) ?? false)) {
@@ -495,7 +496,7 @@ function workflowRows(
       scheduledAt: row.hostedDigest?.scheduledAt, source: row.hostedDigest?.source, status: settled ?? row.status, startedAt: row.startedAt,
       completedAt: row.stoppedAt ?? row.startedAt, output: row.output ?? null, error: row.error ?? null,
     }
-    const serialized = JSON.stringify(result)
+    const serialized = (try orDie(Effect.try(() => JSON.stringify(result))))
     const bounded = serialized.length <= 180000 && phoneWorkflowBytes(result) <= 240000 ? result : {
       ...result, output: { status: "retained_in_workflow_history", message: "This output exceeds mobile delivery limits. Open the referenced workflow run for its complete result." },
       error: typeof result.error === "string" ? result.error.slice(0, 2000) : null,
@@ -596,7 +597,7 @@ function workflowWorkerTurns(
       return try executed({ ...row, error: "The worker asked for a device operation outside the reviewed step" }, { type: "finishWork", succeeded: false })
     }
     const iteration = row.approvals.filter((approval) => approval.nodeId === stepId).length
-    const requestDigest = try workflowSha([row.id, versionId(row.version), stepId, iteration, JSON.stringify(operation)])
+    const requestDigest = try workflowSha([row.id, versionId(row.version), stepId, iteration, (try orDie(Effect.try(() => JSON.stringify(operation))))])
     const shown = presentation(step, operation, row)
     const supported = try deviceScopeAdmitted(row, step)
     const machine = supported ? P.initial : P.markUnsupported(P.initial)
@@ -693,7 +694,7 @@ function workflowWorkerTurns(
       const request = wait.request
       const supported = [request.title, request.summary, request.operation, request.target, request.account].every((field) => field.trim() !== "")
       const approval: ApprovalRow = {
-        nodeId: call, iteration: 0, requestDigest: try workflowSha([row.id, versionId(row.version), call, 0, JSON.stringify(request)]), ...request,
+        nodeId: call, iteration: 0, requestDigest: try workflowSha([row.id, versionId(row.version), call, 0, (try orDie(Effect.try(() => JSON.stringify(request))))]), ...request,
         request: { type: "speak_text", text: request.summary.slice(0, 5000) || call }, expiresAt: at + APPROVAL_LIFETIME_MS, machine: supported ? P.initial : P.markUnsupported(P.initial),
       }
       const waiting = try executed({ ...clocked, approvals: [...clocked.approvals, approval], events: [...clocked.events, try event("ApprovalRequested", call)] },
@@ -785,7 +786,7 @@ function workflowWorkerTurns(
         return { stepId: approval.nodeId, outcome: "approved", value: "" } satisfies WorkerResume
       }
       const result = try mapError(validateWorkflowReadResult(request, raw), (error) => error.message)
-      return { stepId: approval.nodeId, outcome: "approved", value: JSON.stringify(result) } satisfies WorkerResume
+      return { stepId: approval.nodeId, outcome: "approved", value: (try orDie(Effect.try(() => JSON.stringify(result)))) } satisfies WorkerResume
     } catch (message) => ({ stepId: approval.nodeId, outcome: "failed", message: typeof message === "string" ? message : "The phone step failed" }) satisfies WorkerResume)
   }
 
@@ -976,7 +977,7 @@ function workflowRuns(
   launch: LaunchWorkflow,
 ) {
   effect function submit(definitionId: string, submissionId: string, expected: number, input: Bag, extra: { readonly occurrence?: RunRow["occurrence"]; readonly hostedDigest?: Bag } = {}) {
-    const inputKey = JSON.stringify(input)
+    const inputKey = (try orDie(Effect.try(() => JSON.stringify(input))))
     return try lock(effect {
       const current = try definitionOf(definitionId)
       if (current.row.lifecycleState.removed) return try refuse(409, "Removed workflows do not run", { code: "WORKFLOW_VERSION_NOT_ADMITTED", workflowId: definitionId, submissionId, expectedVersionId: versionId(expected) })

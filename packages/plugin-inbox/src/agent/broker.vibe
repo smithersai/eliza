@@ -62,7 +62,7 @@ export function brokerTransport(endpoint: string, bearer: string, http: Layer.La
     effect request(path, options) {
       if (options.body !== undefined) throw new MailProtocolFailed({ code: "http", status: 403, reason: "changes_off" })
       const exchange = effect {
-        const request = HttpClientRequest.setHeader(HttpClientRequest.get(endpoint + path), "authorization", Redacted.value(authorization))
+        const request = HttpClientRequest.setHeader(HttpClientRequest.get(endpoint + path), "authorization", (try orDie(Effect.try(() => Redacted.value(authorization)))))
         const response = Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" })
           catch effect (cause) => { throw new MailUnreachable({ cause }) }
         const decoded = decodeJson(try boundedText(response))

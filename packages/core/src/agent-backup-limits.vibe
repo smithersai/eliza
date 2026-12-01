@@ -11,7 +11,7 @@ effect function resolveRetainableAgentBackupBytes(rawOverride: string | undefine
   const parsed = Number(trimmed)
   if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(parsed) || parsed <= 0) {
     throw new InvalidSnapshotRetainBudget({
-      message: `Invalid snapshot retain budget ${JSON.stringify(rawOverride)}: expected a positive integer count of bytes`,
+      message: `Invalid snapshot retain budget ${(try orDie(Effect.try(() => JSON.stringify(rawOverride))))}: expected a positive integer count of bytes`,
     })
   }
   return Math.min(parsed, MAX_RESTORABLE_AGENT_BACKUP_BYTES)

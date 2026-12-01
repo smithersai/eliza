@@ -1,4 +1,5 @@
 // spec/files/sourceReferences.md, "Story: Keep a source link and reopen the exact document I reviewed"; spec/files/scan/event.md, "Story: Turn a scanned poster into a Calendar draft I review"; spec/files/scan/links.md, "Story: Review links in my scanned text and open the one I choose"; spec/files/archive.md, "Story: Download exactly the files I selected"; spec/files/pdfInterpretation.md, "Story: Interpret the complete attachment only while it is still authorized"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import {
@@ -14,7 +15,7 @@ const check = (assertion: () => void) => Effect.try(assertion)
 
 it.effect('Keep a source link and reopen the exact document I reviewed (spec/files/sourceReferences.md, "Story: Keep a source link and reopen the exact document I reviewed")', effect () => {
   const reviewed = try reviewMailAttachment({ name: "lease.pdf", mimeType: "application/pdf", dataBase64: base64(pdfBytes) })
-  const reference = `a1:${"c".repeat(64)}`
+  const reference = `a1:${(try orDie(Effect.try(() => "c".repeat(64))))}`
   const link = documentSourceOf({ version: 1, name: reviewed.name, mimeType: reviewed.mimeType, sha256: reviewed.sha256, size: reviewed.size, reference, extra: true })
   const live = { link: link!, mimeType: "application/pdf", bytes: Uint8Array.from(pdfBytes), accessible: true, approved: true, currentGeneration: true, focused: true }
   const changed = Uint8Array.from(pdfBytes)
@@ -27,7 +28,7 @@ it.effect('Keep a source link and reopen the exact document I reviewed (spec/fil
     assert.equal(documentSourceOf({ ...link, size: 5 * 1024 * 1024 + 1 }), undefined)
     assert.equal(documentSourceOf({ ...link, name: "a/b.pdf" }), undefined)
     assert.deepEqual(text, { name: "empty.txt", mimeType: "text/plain", size: 0, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", text: "" })
-    assert.deepEqual(retainedSourceReferences([{ documentSource: link }, { documentSource: link }, { documentSource: { ...link, reference: `b1:${"0".repeat(36)}` } }]), [reference])
+    assert.deepEqual(retainedSourceReferences([{ documentSource: link }, { documentSource: link }, { documentSource: { ...link, reference: `b1:${repeated("0", 36)}` } }]), [reference])
     assert.match(revision, /^[a-f0-9]{64}$/)
     assert.deepEqual(recordingSourceOf({ kind: "recording", version: 1, name: "Call", noteId: "n1", revision }), { kind: "recording", version: 1, name: "Call", noteId: "n1", revision })
     assert.equal(webSourceOf({ kind: "web-page", version: 1, name: "Bank", url: "https://user:pw@bank.example/" }), undefined)
@@ -36,13 +37,20 @@ it.effect('Keep a source link and reopen the exact document I reviewed (spec/fil
     assert.equal(page !== undefined && sourceProvesPast(page), false)
     assert.equal(sourceProvesPast(link!), true)
   })
-  assert.deepEqual(try admitSourceReopen(live), link)
-  assert.equal(try reason(admitSourceReopen({ ...live, bytes: changed })), "changed")
-  assert.equal(try reason(admitSourceReopen({ ...live, currentGeneration: false })), "not-current")
-  assert.equal(try reason(reviewMailAttachment({ name: "lease.png", mimeType: "image/png", dataBase64: base64(pdfBytes) })), "content-mismatch")
-  assert.equal(try reason(reviewMailAttachment({ name: "lease.pdf", mimeType: "application/pdf", dataBase64: "not base64!" })), "invalid-attachment")
-  assert.deepEqual(try sourceKeepSet([reference, reference]), [reference])
-  assert.equal(try reason(sourceKeepSet([reference, "b1:" + "0".repeat(36)])), "invalid-keep-set")
+  const tried1 = try admitSourceReopen(live)
+  try Effect.try(() => assert.deepEqual(tried1, link))
+  const tried2 = try reason(admitSourceReopen({ ...live, bytes: changed }))
+  try Effect.try(() => assert.equal(tried2, "changed"))
+  const tried3 = try reason(admitSourceReopen({ ...live, currentGeneration: false }))
+  try Effect.try(() => assert.equal(tried3, "not-current"))
+  const tried4 = try reason(reviewMailAttachment({ name: "lease.png", mimeType: "image/png", dataBase64: base64(pdfBytes) }))
+  try Effect.try(() => assert.equal(tried4, "content-mismatch"))
+  const tried5 = try reason(reviewMailAttachment({ name: "lease.pdf", mimeType: "application/pdf", dataBase64: "not base64!" }))
+  try Effect.try(() => assert.equal(tried5, "invalid-attachment"))
+  const tried6 = try sourceKeepSet([reference, reference])
+  try Effect.try(() => assert.deepEqual(tried6, [reference]))
+  const tried7 = try reason(sourceKeepSet([reference, "b1:" + (try orDie(Effect.try(() => "0".repeat(36))))]))
+  try Effect.try(() => assert.equal(tried7, "invalid-keep-set"))
 })
 
 it.effect('Review links in my scanned text and open the one I choose (spec/files/scan/links.md, "Story: Review links in my scanned text and open the one I choose")', effect () => {
@@ -52,11 +60,11 @@ it.effect('Review links in my scanned text and open the one I choose (spec/files
     opened.push(url)
     return true
   }, () => active)
-  const shown = try review.update("Visit www.Example.com/menu, (https://a.example/x) and https://a.example/x again; http:///bad https://u:p@x.example")
+  const shown = try (try orDie(Effect.try(() => review.update("Visit www.Example.com/menu, (https://a.example/x) and https://a.example/x again; http:///bad https://u:p@x.example"))))
   try check(() => {
     assert.deepEqual(shown.urls, ["https://www.example.com/menu", "https://a.example/x"])
     assert.deepEqual(scannedLinks(Array.from({ length: 12 }, (_, n) => `https://s${n}.example`).join(" ")).length, 10)
-    assert.deepEqual(scannedLinks("x".repeat(100_001)), [])
+    assert.deepEqual(scannedLinks(repeated("x", 100_001)), [])
     assert.deepEqual([
       "(https://tickets.example/menu.)",
       "https://tickets.example/menu.).",
@@ -74,26 +82,37 @@ it.effect('Review links in my scanned text and open the one I choose (spec/files
     handed.push(url)
     return true
   }, () => true)
-  const parenthetical = try flyer.update("RSVP (https://tickets.example/menu.).")
-  assert.deepEqual(parenthetical.urls, ["https://tickets.example/menu"])
-  assert.equal((try flyer.open("https://tickets.example/menu.")).status, "NoLinkStatus")
-  assert.equal((try flyer.open("https://tickets.example/menu")).status, "LinkOpened")
-  assert.deepEqual(handed, ["https://tickets.example/menu"])
-  assert.equal((try review.open("https://elsewhere.example/")).status, "NoLinkStatus")
-  assert.equal((try review.open("https://a.example/x")).status, "LinkOpened")
+  const parenthetical = try (try orDie(Effect.try(() => flyer.update("RSVP (https://tickets.example/menu.)."))))
+  try Effect.try(() => assert.deepEqual(parenthetical.urls, ["https://tickets.example/menu"]))
+  const tried8 = try flyer.open("https://tickets.example/menu.")
+  try Effect.try(() => assert.equal((tried8).status, "NoLinkStatus"))
+  const tried9 = try flyer.open("https://tickets.example/menu")
+  try Effect.try(() => assert.equal((tried9).status, "LinkOpened"))
+  try Effect.try(() => assert.deepEqual(handed, ["https://tickets.example/menu"]))
+  const tried10 = try review.open("https://elsewhere.example/")
+  try Effect.try(() => assert.equal((tried10).status, "NoLinkStatus"))
+  const tried11 = try review.open("https://a.example/x")
+  try Effect.try(() => assert.equal((tried11).status, "LinkOpened"))
   active = false
-  assert.equal((try review.open("https://a.example/x")).status, "LinkOpened")
-  assert.deepEqual(opened, ["https://a.example/x"])
-  assert.equal((try review.update("no links")).status, "NoLinkStatus")
+  const tried12 = try review.open("https://a.example/x")
+  try Effect.try(() => assert.equal((tried12).status, "LinkOpened"))
+  try Effect.try(() => assert.deepEqual(opened, ["https://a.example/x"]))
+  const tried13 = try review.update("no links")
+  try Effect.try(() => assert.equal((tried13).status, "NoLinkStatus"))
 })
 
 it.effect('Save the reviewed text beside the image of its own page (spec/files/scan/searchablePdf.md, "Story: Save the reviewed text beside the image of its own page")', effect () => {
   const line = { text: "Total\t12", x: 0.1, y: 0.2, width: 0.5, height: 0.05, confidence: 91 }
-  assert.deepEqual(try scanTextLayer([line]), [{ text: "Total\t12", x: 0.1, y: 0.2, width: 0.5, height: 0.05 }])
-  assert.equal(try reason(scanTextLayer([{ ...line, x: 0.6 }])), "invalid-line")
-  assert.equal(try reason(scanTextLayer([{ ...line, text: "a\nb" }])), "invalid-line")
-  assert.equal(try reason(copyScanTextLayers([[line]], 2)), "page-mismatch")
-  assert.deepEqual(try copyScanTextLayers([null, []], 2), [null, []])
+  const tried14 = try scanTextLayer([line])
+  try Effect.try(() => assert.deepEqual(tried14, [{ text: "Total\t12", x: 0.1, y: 0.2, width: 0.5, height: 0.05 }]))
+  const tried15 = try reason(scanTextLayer([{ ...line, x: 0.6 }]))
+  try Effect.try(() => assert.equal(tried15, "invalid-line"))
+  const tried16 = try reason(scanTextLayer([{ ...line, text: "a\nb" }]))
+  try Effect.try(() => assert.equal(tried16, "invalid-line"))
+  const tried17 = try reason(copyScanTextLayers([[line]], 2))
+  try Effect.try(() => assert.equal(tried17, "page-mismatch"))
+  const tried18 = try copyScanTextLayers([null, []], 2)
+  try Effect.try(() => assert.deepEqual(tried18, [null, []]))
 })
 
 effect function zipNames(file: Blob) {
@@ -121,19 +140,27 @@ it.effect('Download exactly the files I selected (spec/files/archive.md, "Story:
     visible: () => controls.visible,
     deliver: effect (file, name) => { controls.delivered.push({ name, type: file.type }) },
   })
-  assert.deepEqual(try downloads.download(["video", "photo"]), { kind: "requested", name: "Download.zip" })
-  assert.deepEqual(try downloads.download(["photo"]), { kind: "requested", name: "photo.jpg" })
+  const tried19 = try downloads.download(["video", "photo"])
+  try Effect.try(() => assert.deepEqual(tried19, { kind: "requested", name: "Download.zip" }))
+  const tried20 = try downloads.download(["photo"])
+  try Effect.try(() => assert.deepEqual(tried20, { kind: "requested", name: "photo.jpg" }))
   controls.matches = false
-  assert.deepEqual(try downloads.download(["video"]), { kind: "refused" })
+  const tried21 = try downloads.download(["video"])
+  try Effect.try(() => assert.deepEqual(tried21, { kind: "refused" }))
   controls.matches = true
   controls.visible = false
-  assert.deepEqual(try downloads.download(["video"]), { kind: "refused" })
-  assert.deepEqual(try downloads.download(["video", "video"]), { kind: "refused" })
-  assert.deepEqual(controls.delivered, [{ name: "Download.zip", type: "application/zip" }, { name: "photo.jpg", type: "image/jpeg" }])
+  const tried22 = try downloads.download(["video"])
+  try Effect.try(() => assert.deepEqual(tried22, { kind: "refused" }))
+  const tried23 = try downloads.download(["video", "video"])
+  try Effect.try(() => assert.deepEqual(tried23, { kind: "refused" }))
+  try Effect.try(() => assert.deepEqual(controls.delivered, [{ name: "Download.zip", type: "application/zip" }, { name: "photo.jpg", type: "image/jpeg" }]))
   const archive = try fileArchive([{ path: "Docs/", bytes: new Uint8Array() }, { path: "Docs/ü.txt", bytes: Uint8Array.from([9]) }])
-  assert.deepEqual(try zipNames(archive), ["Docs/", "Docs/ü.txt"])
-  assert.equal(try reason(fileArchive([{ path: "../x", bytes: new Uint8Array() }])), "unsafe-path")
-  assert.deepEqual(try zipNames(blobOf([], "application/zip")), [])
+  const tried24 = try zipNames(archive)
+  try Effect.try(() => assert.deepEqual(tried24, ["Docs/", "Docs/ü.txt"]))
+  const tried25 = try reason(fileArchive([{ path: "../x", bytes: new Uint8Array() }]))
+  try Effect.try(() => assert.equal(tried25, "unsafe-path"))
+  const tried26 = try zipNames(blobOf([], "application/zip"))
+  try Effect.try(() => assert.deepEqual(tried26, []))
 })
 
 const held = { ownerCurrent: true, notAborted: true, outboundAllowed: true, exactAuthority: true, ambientAttribution: false }
@@ -158,32 +185,39 @@ function pdfPorts(pages: readonly Partial<ParsedPage>[], vision: readonly (strin
 it.effect('Interpret the complete attachment only while it is still authorized (spec/files/pdfInterpretation.md, "Story: Interpret the complete attachment only while it is still authorized"; spec/files/pdfInterpretation.md, "Story: Load only the reviewed document runtime")', effect () => {
   const two = try interpretPdf("application/pdf", pdfBytes, pdfPorts([{ nativeText: "Lease  \n" }, { operatorCount: 0 }], ["Lease terms", "[BLANK PAGE]"]), 7,
     effect (document) => document.pages.map((page) => [page.pageNumber, page.method, page.text]))
-  assert.deepEqual(two, [[1, "native+vision", "Lease\n\n[Rendered-page transcription and visual context]\nLease terms"],
-    [2, "blank", "[Rendered-page transcription and visual context]\n[BLANK PAGE]"]])
+  try Effect.try(() => assert.deepEqual(two, [[1, "native+vision", "Lease\n\n[Rendered-page transcription and visual context]\nLease terms"],
+    [2, "blank", "[Rendered-page transcription and visual context]\n[BLANK PAGE]"]]))
   const refusal = <A>(plan: A!PdfInterpretationFailed) => map(Effect.flip(plan), ({ reason, pageNumber }) => [reason, pageNumber])
   const mapper = effect () => "mapped"
-  assert.deepEqual(try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{ nativeText: "x" }], ["[BLANK PAGE]"]), 1, mapper)), ["page-failed", 1])
-  assert.deepEqual(try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{}, {}], ["ok", undefined]), 1, mapper)), ["transcription-unavailable", 2])
-  assert.deepEqual(try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{}], ["ok"], () => ({ ...held, ownerCurrent: false })), 1, mapper)), ["owner-lost", undefined])
-  assert.deepEqual(try refusal(interpretPdf("text/plain", pdfBytes, pdfPorts([{}], ["ok"]), 1, mapper)), ["unsupported", undefined])
-  assert.deepEqual(try refusal(interpretPdf("application/pdf", new TextEncoder().encode("hello"), pdfPorts([{}], ["ok"]), 1, mapper)), ["invalid-pdf", undefined])
+  const tried27 = try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{ nativeText: "x" }], ["[BLANK PAGE]"]), 1, mapper))
+  try Effect.try(() => assert.deepEqual(tried27, ["page-failed", 1]))
+  const tried28 = try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{}, {}], ["ok", undefined]), 1, mapper))
+  try Effect.try(() => assert.deepEqual(tried28, ["transcription-unavailable", 2]))
+  const tried29 = try refusal(interpretPdf("application/pdf", pdfBytes, pdfPorts([{}], ["ok"], () => ({ ...held, ownerCurrent: false })), 1, mapper))
+  try Effect.try(() => assert.deepEqual(tried29, ["owner-lost", undefined]))
+  const tried30 = try refusal(interpretPdf("text/plain", pdfBytes, pdfPorts([{}], ["ok"]), 1, mapper))
+  try Effect.try(() => assert.deepEqual(tried30, ["unsupported", undefined]))
+  const tried31 = try refusal(interpretPdf("application/pdf", new TextEncoder().encode("hello"), pdfPorts([{}], ["ok"]), 1, mapper))
+  try Effect.try(() => assert.deepEqual(tried31, ["invalid-pdf", undefined]))
   provide NodeServices.layer {
     const files = try FileSystem.FileSystem
     const path = try Path.Path
-    const commit = "a".repeat(40)
+    const commit = (try orDie(Effect.try(() => "a".repeat(40))))
     try scoped(effect {
       const root = try files.makeTempDirectoryScoped({ prefix: "document-runtime-" })
       const artifact = path.join(root, "runtime.mjs")
       const source = ["pdfService", "imageDescription", "resolveAuthority", "nativeSlot", "callerAttribution"].map((name) => `export function ${name}() {}`).join("\n")
       try files.writeFileString(artifact, source)
       const { sha256 } = try reviewMailAttachment({ name: "runtime.txt", mimeType: "text/plain", dataBase64: base64(new TextEncoder().encode(source)) })
-      try files.writeFileString(`${artifact}.json`, JSON.stringify({ schema: 1, commit, canvas: "0.1.80", sha256 }))
+      try files.writeFileString(`${artifact}.json`, (try orDie(Effect.try(() => JSON.stringify({ schema: 1, commit, canvas: "0.1.80", sha256 })))))
       const runtime = try loadDocumentRuntime({ path: artifact, expectedCommit: commit, expectedCanvas: "0.1.80" })
-      assert.deepEqual(Object.keys(runtime).sort(), ["callerAttribution", "imageDescription", "nativeSlot", "pdfService", "resolveAuthority"])
-      const wrong = map(Effect.flip(loadDocumentRuntime({ path: artifact, expectedCommit: "b".repeat(40), expectedCanvas: "0.1.80" })), (error) => "reason" in error ? error.reason : "io")
-      assert.equal(try wrong, "artifact-refused")
+      try Effect.try(() => assert.deepEqual(Object.keys(runtime).sort(), ["callerAttribution", "imageDescription", "nativeSlot", "pdfService", "resolveAuthority"]))
+      const wrong = map(Effect.flip(loadDocumentRuntime({ path: artifact, expectedCommit: (try orDie(Effect.try(() => "b".repeat(40)))), expectedCanvas: "0.1.80" })), (error) => "reason" in error ? error.reason : "io")
+      const tried32 = try wrong
+      try Effect.try(() => assert.equal(tried32, "artifact-refused"))
       try files.writeFileString(artifact, source + "\n")
-      assert.equal(try map(Effect.flip(loadDocumentRuntime({ path: artifact, expectedCommit: commit, expectedCanvas: "0.1.80" })), (error) => "reason" in error ? error.reason : "io"), "artifact-refused")
+      const tried33 = try map(Effect.flip(loadDocumentRuntime({ path: artifact, expectedCommit: commit, expectedCanvas: "0.1.80" })), (error) => "reason" in error ? error.reason : "io")
+      try Effect.try(() => assert.equal(tried33, "artifact-refused"))
     })
   }
 })
@@ -198,7 +232,7 @@ it.effect(`Turn a scanned poster into a Calendar draft I review (spec/files/scan
     { ...valid, title: "" }, { ...valid, date: "2026-02-30" }, { ...valid, date: "1969-12-31" }, { ...valid, date: "" }, { ...valid, time: "24:00" },
     { ...valid, minutes: 15.5 }, { ...valid, minutes: 1441 }, { ...valid, allDay: true },
   ].map((fields) => map(Effect.flip(reviewScanEvent(fields, "text")), (refused) => refused.answer)))
-  const longNotes = try map(Effect.flip(reviewScanEvent(valid, "x".repeat(16_001))), (refused) => refused.answer)
+  const longNotes = try map(Effect.flip(reviewScanEvent(valid, (try orDie(Effect.try(() => "x".repeat(16_001)))))), (refused) => refused.answer)
   const converted = details("Launch\nOctober 10, 2026\n18:30\nTime zone: Europe/London")
   const rangeText = "Launch\nOctober 10, 2026\n6–8 PM UTC+02:00"
   const range = details(rangeText)

@@ -514,12 +514,12 @@ it.effect('A shared device read answers the original request once, in its conver
   }, { credential: { version: 1, value: deviceKey } })
   const observed = try host("read completion journey", () => completeOriginalRead(running, socket, frame.token, cloud))
   const { recovery, ...ordinary } = try host("read the agenda from an ordinary owner turn", () => agendaFromOrdinaryTurn(running, socket, frame.token, cloud, state.file("device-journal")))
-  assert.deepStrictEqual(ordinary, {
+  try Effect.try(() => assert.deepStrictEqual(ordinary, {
     offered: "pending", owned: true, sourceCorrect: true, scopeCorrect: true, executing: "executing", executingHasOrigin: false,
     clientRecovery: { firstSync: false, wrongClaim: { kind: "history" }, afterRestart: { sent: 1, unsent: 0 }, secondReplay: { sent: 0, unsent: 0 }, calls: 1, exactAttempt: true },
     recovered: "done", sameEvidence: true, sameAttempt: true, replyToOwner: true, reply: "You have the dentist at 9.",
     retired: "expired", retiredHasOrigin: false, leaked: false,
-  })
+  }))
   const reply = {
     messageId: observed.expected.messageId, requestId: "request-1", conversationId: observed.expected.conversationId,
     inReplyTo: observed.expected.inReplyTo, text: "You have the dentist at 9 tomorrow. The reference was sk-not…7890.",
@@ -538,16 +538,18 @@ it.effect('A shared device read answers the original request once, in its conver
   }))
   try host("retire the first agent process", () => running.stop())
   const restarted = try agentOnSocket(parsed, state, "retire the restarted agent")
-  assert.deepStrictEqual(try host("recover Agenda state after restart", () => agendaAfterRestart(restarted, socket, frame.token, recovery)), {
+  const tried1 = try host("recover Agenda state after restart", () => agendaAfterRestart(restarted, socket, frame.token, recovery))
+  try Effect.try(() => assert.deepStrictEqual(tried1, {
     orphaned: "expired", orphanHasOrigin: false, completed: "done", keptAttempt: true, keptEvidence: true,
-  })
+  }))
 }, 180_000)
 
 it.effect('A workflow step is offered to the enrolled device, settles only by its receipt or confirmed review, and a declined step is refused (spec/agent/deviceActions/index.md, "An offer goes only to the enrolled device, for a capability it declared"; spec/agent/deviceActions/index.md, "A receipt from the claimed attempt settles a dispatched request once"; spec/agent/deviceActions/index.md, "Only a confirmed review settles an uncertain request"; spec/workflow/approvals.md, "Device steps require the exact reviewed scope and enrolled device"; spec/agent/deviceActions/capabilities.md, "A workflow step negotiates what its device declared at registration")', effect () => {
   const state = try scratch("workflow-offer")
   const cloud = try cloudFake(deviceKey)
   const { socket, frame, running } = try launchOnSocket(state, { callerRole: "owner", backend: { kind: "cloud", origin: cloud.origin }, persistMemory: true }, { credential: { version: 1, value: deviceKey } })
-  assert.deepStrictEqual(try host("offer workflow steps to the device", () => workflowStepsOffered(running, socket, frame.token)), {
+  const tried2 = try host("offer workflow steps to the device", () => workflowStepsOffered(running, socket, frame.token))
+  try Effect.try(() => assert.deepStrictEqual(tried2, {
     device: { installationId: true, protocol: 1 },
     agenda: { listed: 0, status: 404, matchesMissing: true, phase: "Offered" },
     offered: { state: "pending", operation: { type: "speak_text", text: "The reviewed notice" }, installation: true, enrollment: true },
@@ -558,5 +560,5 @@ it.effect('A workflow step is offered to the enrolled device, settles only by it
       kept: true, keptAfterRepeat: true,
     },
     result: null, declined: ["rejected", "DEVICE_STEP_DECLINED"], retargeted: "DEVICE_TARGET_CHANGED",
-  })
+  }))
 }, 120_000)

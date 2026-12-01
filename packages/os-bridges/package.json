@@ -34,15 +34,16 @@
   },
   "dependencies": {
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@capacitor/core": "8.5.2",
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
   },

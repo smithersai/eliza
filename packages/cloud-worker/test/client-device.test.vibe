@@ -1,4 +1,5 @@
 // spec/cloud/client.md, "Story: Use the cloud from the device as configured"
+import { repeated } from "@elizaos/total"
 import { assert, describe, it } from "@effect/vitest"
 import { addCredits } from "../src/billing/funds.vibe"
 import { Store } from "../src/store/store.vibe"
@@ -18,14 +19,14 @@ effect function entitledDevice(cloud: TestCloud, name: string, now: number, expi
   const account = try cloud.store.transaction((tx) => landAccount(tx, { method: "EmailSignIn", subject: email }, email, now))
   const state = legacyGrant({ phase: "OldActive", client: { tag: "UnrecordedClient" }, codeExpiresAt: now - 1_000, credentialTtl: 0, credentialId, keyExpiresAt: expiresAt, epoch: 0, now })
   try sql(cloud, "INSERT INTO device_grants (key, state, revision, user_id, client_id, phase, credential_id, secret_digest, code_expires_at, key_expires_at, issued_at, updated_at) VALUES ($1,$2::jsonb,1,$3,'test-client','active',$4,$5,$6,$7,$6,$6)", [
-    `grant-${name}`, JSON.stringify(state), account.userId, credentialId, tokenDigest(bearer), now - 1_000, expiresAt
+    `grant-${name}`, (try orDie(Effect.try(() => JSON.stringify(state)))), account.userId, credentialId, tokenDigest(bearer), now - 1_000, expiresAt
   ])
   return { ...account, bearer }
 }
 function clientOf(baseUrl: string, credential: () => string): CloudClient {
   return createCloudClient({ baseUrl, credential })
 }
-const unknownKey = `eliza_mobile_${"0".repeat(64)}`
+const unknownKey = `eliza_mobile_${repeated("0", 64)}`
 
 describe("Cloud device client", () => {
   it.live('A signed device reads through its current credential (spec/cloud/client.md, "Story: Tell an account that needs attention from a failing service")', () => scoped(effect {

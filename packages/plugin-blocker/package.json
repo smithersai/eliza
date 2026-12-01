@@ -14,12 +14,12 @@
     "@elizaos/capacitor-appblocker": "workspace:*",
     "@elizaos/capacitor-websiteblocker": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
+    "vibelang": "0.0.15",
     "@effect/vitest": "4.1.1",
     "vibestack": "workspace:*",
     "vitest": "catalog:"

@@ -213,12 +213,12 @@ export class CalendarSyncController {
   effect enable(review: CalendarSyncReview): void!SyncFailure {
     try this.#work(effect {
       const { context, check, store } = try this.#context()
-      if (context.reviewIdentity !== review.reviewIdentity || store.scope !== review.scope || JSON.stringify(context.binding) !== JSON.stringify(review.binding)) {
+      if (context.reviewIdentity !== review.reviewIdentity || store.scope !== review.scope || (try orDie(Effect.try(() => JSON.stringify(context.binding)))) !== (try orDie(Effect.try(() => JSON.stringify(review.binding))))) {
         throw refuse("The selected account or calendar changed. Review sync again.")
       }
       const events = try this.#events(context)
       try check()
-      if (JSON.stringify(events) !== JSON.stringify(review.events)) throw refuse("The event list changed. Review sync again.")
+      if ((try orDie(Effect.try(() => JSON.stringify(events)))) !== (try orDie(Effect.try(() => JSON.stringify(review.events))))) throw refuse("The event list changed. Review sync again.")
       try this.#unchanged(context, events, check, "An event changed. Review sync again.")
       try this.#port(context.client, context)
       try check()

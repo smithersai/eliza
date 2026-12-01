@@ -250,11 +250,11 @@ export function managedGmailClient(transport: ManagedGmailTransport) {
     },
 
     effect gmailDispatchOperation(grantId: string, requestId: string, reviewDigest: string, proposal: Readonly<Record<string, unknown>>): GmailInboxReceipt!MailFailure {
-      return (try operation(`${inbox}/operations/${encodeURIComponent(requestId)}/dispatch`, requestId, { grantId, reviewDigest, proposal }, dispatchTimeoutMs)).receipt
+      return (try operation(`${inbox}/operations/${(try orDie(Effect.try(() => encodeURIComponent(requestId))))}/dispatch`, requestId, { grantId, reviewDigest, proposal }, dispatchTimeoutMs)).receipt
     },
 
     effect gmailOperation(grantId: string, requestId: string): GmailInboxReceipt!MailFailure {
-      return (try operation(`${inbox}/operations/${encodeURIComponent(requestId)}?${query({ grantId })}`, requestId)).receipt
+      return (try operation(`${inbox}/operations/${(try orDie(Effect.try(() => encodeURIComponent(requestId))))}?${query({ grantId })}`, requestId)).receipt
     },
   }
 }

@@ -72,7 +72,7 @@ export effect function saveReviewedPlanQuote(tx: Tx, owner: ReviewOwner, kind: R
     "INSERT INTO quotes (id,organization_id,command_kind,target_plan_key,proration_date,due_now_cents,recurring_cents,adjustment_micros,expires_at,reviewer_user_id,reviewed_command,stripe_plan_binding,stripe_schedule_binding) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
     [terms.quoteId, owner.organizationId, wireKind[kind], wirePlanKey(terms.targetPlanKey),
       Math.floor(terms.effectiveAt / 1000), terms.dueNowCents, terms.recurringCents, terms.adjustment, terms.expiresAt, owner.userId,
-      JSON.stringify(quote.command), JSON.stringify(quote.binding), quote.schedule === undefined ? null : JSON.stringify(quote.schedule)]
+      (try orDie(Effect.try(() => JSON.stringify(quote.command)))), (try orDie(Effect.try(() => JSON.stringify(quote.binding)))), quote.schedule === undefined ? null : (try orDie(Effect.try(() => JSON.stringify(quote.schedule))))]
   )
 }
 

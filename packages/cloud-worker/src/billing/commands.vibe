@@ -1,4 +1,5 @@
 // spec/cloud/billing/subscriptionCommands.md, "Story: Change or cancel my plan without paying twice"; spec/cloud/billing/subscriptionCommands.md, "Story: See my commands"; spec/cloud/billing/subscriptions.md, "Story: Change my plan one command at a time"; spec/cloud/shared/dispatchOnce.md, "Story: Send a change once and recover its outcome without sending it again"
+import { uriComponent } from "@elizaos/total"
 import { Rejected, apply, connectorOf, decodeState, elapse, initial, receiptStatus, staleAt, type Event, type LookupResult, type ProviderReply as Reply, type Receipt, type ReceiptStatus, type RefusalCause } from "../../gen/cloud__shared__dispatchOnce.effect.vibe"
 import { apply as applyReview, commandLifetime, commandStaleAfter, canConfirm as canConfirmReview, canFinish as canFinishReview, canReceiveReply as canReceiveReviewReply,
   alwaysCommandIsWellFormed, alwaysOutcomeFollowsTheReceipt, alwaysQuoteIsTheReviewedEstimate, alwaysReceiptIsSound, isStarted,
@@ -544,7 +545,7 @@ effect function stripe(call: { readonly method: "GET" | "POST"; readonly path: s
   const deployment = try Deployment
   const billing = deployment.settings.billing
   if (billing === undefined) return { kind: "refused", code: "OtherRefusal" }
-  const key = deployment.secret(billing.secretKeyEnv) catch () => undefined
+  const key = (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv)))) catch () => undefined
   if (key === undefined) return { kind: "unknown", cause: "the provider key is missing" }
   const client = try HttpClient.HttpClient
   const now = try Clock.currentTimeMillis
@@ -578,13 +579,13 @@ function cancellation(kind: "CancelCommand" | "UndoCommand"): CommandSpec {
     staleAfter: commandStaleAfter,
     send: (subscription, idempotencyKey, deadline) => stripe({
       method: "POST",
-      path: `/v1/subscriptions/${encodeURIComponent(subscription.subscriptionId)}`,
+      path: `/v1/subscriptions/${uriComponent(subscription.subscriptionId)}`,
       params: [["cancel_at_period_end", String(target)]],
       idempotencyKey,
       deadline
     }),
     lookup: (subscriptionId, deadline) => effect {
-      const reply = try stripe({ method: "GET", path: `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, deadline })
+      const reply = try stripe({ method: "GET", path: `/v1/subscriptions/${(try orDie(Effect.try(() => encodeURIComponent(subscriptionId))))}`, deadline })
       if (reply.kind !== "applied") return reply.kind === "refused" && reply.code === "NotFoundAtProvider" ? { kind: "applied", value: { tag: "RefusalSeen", cause: "NotFoundAtProvider" } } : { kind: "unknown", cause: reply.kind === "unknown" ? reply.cause : reply.code }
       const seen = Schema.decodeUnknownOption(ProviderSubscription)(reply.value)
       if (Option.isNone(seen) || seen.value.id !== subscriptionId) return { kind: "unknown", cause: "the provider subscription could not be read" }

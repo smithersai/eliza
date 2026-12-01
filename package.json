@@ -167,7 +167,7 @@
     "lemmascript": "^0.6.8",
     "playwright": "catalog:",
     "typescript": "^6.0.3",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:",
@@ -195,8 +195,8 @@
     "stylelint-config-standard": "catalog:",
     "turbo": "catalog:",
     "typescript-eslint": "catalog:",
-    "vibelang": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "vibelang": "0.0.15",
+    "vibelang-vite": "0.0.15",
     "vite": "8.3.5",
     "vitest": "5.1.0",
     "yaml": "2.9.1"
@@ -204,7 +204,7 @@
   "peerDependencies": {
     "@effect/vitest": "4.1.1",
     "@vitest/browser-playwright": "5.1.0",
-    "vibelang-vite": "0.0.13",
+    "vibelang-vite": "0.0.15",
     "vite": "8.3.5",
     "vitest": "5.1.0"
   },

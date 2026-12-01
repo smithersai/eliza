@@ -75,11 +75,11 @@ it.live('Keep Cloud Maps on the account that requested it: coverage installs the
     installs.push(config.status)
     holder.provider = installed
   })
-  try maps.initialize()
-  const signedOut = maps.diagnostics()
+  try (try orDie(Effect.try(() => maps.initialize())))
+  const signedOut = (try orDie(Effect.try(() => maps.diagnostics())))
   const signedOutCalls = cloud.calls.length
-  try maps.bind({ session: "s1", credential: "k1", client: cloud.client })
-  try maps.initialize(true)
+  try (try orDie(Effect.try(() => maps.bind({ session: "s1", credential: "k1", client: cloud.client }))))
+  try (try orDie(Effect.try(() => maps.initialize(true))))
   const installed = holder.provider
   if (installed === undefined) return try Effect.die(new Error("Cloud Maps installed no provider"))
   const found = try installed.search("ferry building")
@@ -87,11 +87,11 @@ it.live('Keep Cloud Maps on the account that requested it: coverage installs the
   cloud.gates.search = gate
   const inFlight = fork installed.search("coit tower")
   try Deferred.await(gate.started)
-  try maps.bind({ session: "s2", credential: "k2", client: cloud.client })
+  try (try orDie(Effect.try(() => maps.bind({ session: "s2", credential: "k2", client: cloud.client }))))
   try Deferred.succeed(gate.finish, undefined)
   const fenced = try Fiber.await(inFlight)
   cloud.gates.search = undefined
-  try maps.initialize()
+  try (try orDie(Effect.try(() => maps.initialize())))
   const second = holder.provider
   if (second === undefined) return try Effect.die(new Error("Cloud Maps installed no provider for the new account"))
   cloud.gates.refuseSearch = new CloudError({ failure: { tag: "CloudRateLimited", retryAt: Date.now() + 60_000 }, cause: "" })
@@ -129,27 +129,27 @@ it.live('Show the right copyright for the map I am looking at: a view inside the
   }
   const attribution = try viewportAttribution(basemap)
   const city = { zoom: 12, north: 38, south: 37, east: -122, west: -123 }
-  const first = fork attribution.show(city)
+  const first = fork (try orDie(Effect.try(() => attribution.show(city))))
   const firstReply = try Queue.take(replies)
   try Deferred.succeed(firstReply, "Map data ©2026 Google")
   const shown = try join first
-  try attribution.move({ ...city, north: 37.9, south: 37.1 })
-  const within = try attribution.current()
+  try (try orDie(Effect.try(() => attribution.move({ ...city, north: 37.9, south: 37.1 }))))
+  const within = try (try orDie(Effect.try(() => attribution.current())))
   const elsewhere = { zoom: 12, north: 41, south: 40, east: -73, west: -74 }
-  try attribution.move(elsewhere)
-  const hidden = try attribution.current()
-  const stale = fork attribution.show(elsewhere)
+  try (try orDie(Effect.try(() => attribution.move(elsewhere))))
+  const hidden = try (try orDie(Effect.try(() => attribution.current())))
+  const stale = fork (try orDie(Effect.try(() => attribution.show(elsewhere))))
   const staleReply = try Queue.take(replies)
   const further = { ...elsewhere, north: 42, south: 41 }
-  try attribution.move(further)
-  const moved = fork attribution.show(further)
+  try (try orDie(Effect.try(() => attribution.move(further))))
+  const moved = fork (try orDie(Effect.try(() => attribution.show(further))))
   const currentReply = try Queue.take(replies)
   try Deferred.succeed(staleReply, "Stale copyright")
   const late = try join stale
   try Deferred.succeed(currentReply, "Map data ©2026 Google, INEGI")
   const current = try join moved
-  try attribution.dispose()
-  const disposed = try attribution.current()
+  try (try orDie(Effect.try(() => attribution.dispose())))
+  const disposed = try (try orDie(Effect.try(() => attribution.current())))
   try Effect.try(() => assert.deepStrictEqual({ shown, within, hidden, asked, late, current, disposed },
     { shown: "Map data ©2026 Google", within: "Map data ©2026 Google", hidden: "", asked: [38, 41, 42], late: "", current: "Map data ©2026 Google, INEGI", disposed: "" }))
 })
@@ -202,33 +202,33 @@ const towerRef = { provider: "eliza-cloud", providerPlaceId: "tower", name: "Coi
 it.live('Plan directions and keep me in control of guidance: an agent request waits for permitted location, refuses a stale fix and a changed sheet, reaches confirmation only for the exact destination, and only my Start turns guidance on (spec/maps/navigation.md, "Story: Plan directions and keep me in control of guidance"; spec/maps/sessionReroute.md, "Story: Reroute the navigation I started, whoever planned the route")', effect () => {
   const { surface, state } = screenFake()
   const phone = try deviceMapsNavigation(surface, { providerId: "google", attribution: "Google", current: () => true }, "200 millis")
-  const withoutPermission = try phone.start({ destination: towerRef, travelMode: "walk" })
+  const withoutPermission = try (try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" }))))
   state.granted = true
   const now = try Clock.currentTimeMillis
   state.fix = { coordinate: here, accuracyMeters: 12, timestamp: now - 45_000, precision: "precise" }
-  const stale = try phone.start({ destination: towerRef, travelMode: "walk" })
+  const stale = try (try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" }))))
   state.fix = { coordinate: here, accuracyMeters: 12, timestamp: now, precision: "approximate" }
-  const approximate = try phone.start({ destination: towerRef, travelMode: "walk" })
+  const approximate = try (try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" }))))
   state.fix = { coordinate: here, accuracyMeters: 12, timestamp: now, precision: "precise" }
   state.changeWhileLocating = true
-  const changed = try Effect.flip(phone.start({ destination: towerRef, travelMode: "walk" }))
+  const changed = try Effect.flip((try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" })))))
   state.changeWhileLocating = false
-  const ready = try phone.start({ destination: towerRef, travelMode: "walk" })
-  const beforeStart = (try phone.directions()).active
-  const started = try phone.confirmed()
+  const ready = try (try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" }))))
+  const beforeStart = (try (try orDie(Effect.try(() => phone.directions())))).active
+  const started = try (try orDie(Effect.try(() => phone.confirmed())))
   const agentPlanned: ActiveGuidance = { session: 1, routeId: "planned", placeName: "Coit Tower", travelMode: "walk", fix: state.fix, rerouting: false, arrived: false }
   state.guidance = agentPlanned
-  try phone.guidanceStarted(agentPlanned)
-  const another = try Effect.flip(phone.start({ destination: towerRef, travelMode: "walk" }))
-  const rerouted = try phone.reroute()
-  const stopped = try phone.stop()
+  try (try orDie(Effect.try(() => phone.guidanceStarted(agentPlanned))))
+  const another = try Effect.flip((try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "walk" })))))
+  const rerouted = try (try orDie(Effect.try(() => phone.reroute())))
+  const stopped = try (try orDie(Effect.try(() => phone.stop())))
   const ownerPlanned: ActiveGuidance = { session: 2, routeId: "own", placeName: "Ferry Building", travelMode: "drive", fix: { coordinate: here, accuracyMeters: 10, timestamp: try Clock.currentTimeMillis, precision: "precise" }, rerouting: false, arrived: false }
   state.guidance = ownerPlanned
-  const adopted = try phone.guidanceStarted(ownerPlanned)
-  const ownReroute = try phone.reroute()
+  const adopted = try (try orDie(Effect.try(() => phone.guidanceStarted(ownerPlanned))))
+  const ownReroute = try (try orDie(Effect.try(() => phone.reroute())))
   state.guidance = null
-  try phone.guidanceEnded()
-  const unsupported = try Effect.flip(phone.start({ destination: towerRef, travelMode: "transit" }))
+  try (try orDie(Effect.try(() => phone.guidanceEnded())))
+  const unsupported = try Effect.flip((try orDie(Effect.try(() => phone.start({ destination: towerRef, travelMode: "transit" })))))
   try Effect.try(() => assert.deepStrictEqual({
     withoutPermission: withoutPermission.state, stale: stale.state, approximate: approximate.state, changed: changed.code,
     ready: [ready.state, ready.placeName, ready.route?.durationSeconds], beforeStart, started, another: another.code,
@@ -359,20 +359,20 @@ it.live('Hear the newest turn instruction when my current route can speak: one k
       try onInterrupt(sleep("200 millis"), () => sync(() => { interrupted.push(text) }))
     },
   }, () => { muted++ })
-  try voice.offer("route:1:step:1:500", "In 500 m, turn right", true)
-  try voice.offer("route:1:step:1:500", "In 500 m, turn right onto Main", true)
+  try (try orDie(Effect.try(() => voice.offer("route:1:step:1:500", "In 500 m, turn right", true))))
+  try (try orDie(Effect.try(() => voice.offer("route:1:step:1:500", "In 500 m, turn right onto Main", true))))
   try sleep("10 millis")
-  try voice.offer("route:1:step:1:100", "In 100 m, turn right", true)
+  try (try orDie(Effect.try(() => voice.offer("route:1:step:1:100", "In 100 m, turn right", true))))
   try sleep("10 millis")
-  try voice.hide()
-  try voice.offer("route:1:step:2:500", "In 500 m, turn left", true)
-  const hidden = try voice.state()
-  try voice.show(true)
+  try (try orDie(Effect.try(() => voice.hide())))
+  try (try orDie(Effect.try(() => voice.offer("route:1:step:2:500", "In 500 m, turn left", true))))
+  const hidden = try (try orDie(Effect.try(() => voice.state())))
+  try (try orDie(Effect.try(() => voice.show(true))))
   try sleep("10 millis")
   failNext = true
-  try voice.offer("route:1:step:3:500", "In 500 m, arrive", true)
+  try (try orDie(Effect.try(() => voice.offer("route:1:step:3:500", "In 500 m, arrive", true))))
   try sleep("20 millis")
-  const after = try voice.state()
+  const after = try (try orDie(Effect.try(() => voice.state())))
   try Effect.try(() => assert.deepStrictEqual({ spoken, interrupted, owed: hidden.owedInstruction > 0, muted, voiceOn: after.voiceOn },
     { spoken: ["In 500 m, turn right", "In 100 m, turn right", "In 500 m, turn left", "In 500 m, arrive"], interrupted: ["In 500 m, turn right", "In 100 m, turn right", "In 500 m, turn left"], owed: true, muted: 1, voiceOn: false }))
 })
@@ -397,18 +397,18 @@ it.live('Keep guiding with the screen off when the exact native session can cont
       return { stopped: true }
     }),
   }, (reason) => { ended.push(reason) })
-  const confirmed = try screenOff.start("route-1", "500 m · Turn right", "12 min · 4.8 km remaining")
-  const hidden = try screenOff.hide()
-  try screenOff.update("100 m · Turn right", "11 min · 4.4 km remaining")
+  const confirmed = try (try orDie(Effect.try(() => screenOff.start("route-1", "500 m · Turn right", "12 min · 4.8 km remaining"))))
+  const hidden = try (try orDie(Effect.try(() => screenOff.hide())))
+  try (try orDie(Effect.try(() => screenOff.update("100 m · Turn right", "11 min · 4.4 km remaining"))))
   try sleep("10 millis")
   const [session] = native.started
   listeners.get(session ?? "")?.("notification")
   try sleep("10 millis")
-  const afterStop = try screenOff.state()
-  try screenOff.show()
+  const afterStop = try (try orDie(Effect.try(() => screenOff.state())))
+  try (try orDie(Effect.try(() => screenOff.show())))
   native.background = false
-  const fallback = try screenOff.start("route-2", "500 m · Turn left", "9 min")
-  const visible = try screenOff.state()
+  const fallback = try (try orDie(Effect.try(() => screenOff.start("route-2", "500 m · Turn left", "9 min"))))
+  const visible = try (try orDie(Effect.try(() => screenOff.state())))
   try Effect.try(() => assert.deepStrictEqual({
     confirmed, hidden: [hidden.visible, hidden.background], updates: native.updates, ended, afterStop: afterStop.phase,
     stoppedTwice: native.stopped.filter((id) => id === session).length, fallback, visible: [visible.phase, visible.fallback, visible.watchOwned],
@@ -421,17 +421,17 @@ it.live('Keep guiding with the screen off when the exact native session can cont
 it.effect('Let the agent see only what the Maps screen shows now (spec/maps/observation.md, "Story: Let the agent see only what the Maps screen shows now")', effect () => {
   const observation = try mapsObservation()
   const source = { query: "coffee", area: "mission", results: ["a", "b"], provider: "google", ready: true }
-  try observation.publish(source)
-  const seen = try observation.observe()
+  try (try orDie(Effect.try(() => observation.publish(source))))
+  const seen = try (try orDie(Effect.try(() => observation.observe())))
   if (seen === undefined) return try Effect.die(new Error("No observation was captured"))
-  const current = try observation.validate(seen)
-  try observation.publish(source)
-  const republished = try observation.validate(seen)
-  try observation.publish({ ...source, results: ["c"] })
-  const changed = try observation.validate(seen)
-  try observation.renew({ ...source, results: ["c"] })
-  const renewed = try observation.observe()
-  const retired = try observation.validate(seen)
+  const current = try (try orDie(Effect.try(() => observation.validate(seen))))
+  try (try orDie(Effect.try(() => observation.publish(source))))
+  const republished = try (try orDie(Effect.try(() => observation.validate(seen))))
+  try (try orDie(Effect.try(() => observation.publish({ ...source, results: ["c"] }))))
+  const changed = try (try orDie(Effect.try(() => observation.validate(seen))))
+  try (try orDie(Effect.try(() => observation.renew({ ...source, results: ["c"] }))))
+  const renewed = try (try orDie(Effect.try(() => observation.observe())))
+  const retired = try (try orDie(Effect.try(() => observation.validate(seen))))
   try Effect.try(() => assert.deepStrictEqual({ current, republished, changed, retired, fresh: renewed?.id !== seen.id },
     { current: true, republished: true, changed: false, retired: false, fresh: true }))
 })
@@ -451,8 +451,8 @@ layer(mapsChatFixture, { excludeTestServices: true, timeout: "3 minutes" })("Map
   it.effect('Recover directions from a phone Maps selection without asking for the named place again (spec/maps/routing.md, "A Maps screen selection asks the planner to name the place"; spec/agent/conversation/planning.md, "A coaching response stays in the planner transcript")', effect () => {
     const { chat, bodies } = try MapsChatFixture
     const observed = try mapsObservation()
-    try observed.publish({ query: "Coit Tower", area: "San Francisco", results: ["Coit Tower"], provider: "google", ready: true })
-    const selectedObject = try observed.observe()
+    try (try orDie(Effect.try(() => observed.publish({ query: "Coit Tower", area: "San Francisco", results: ["Coit Tower"], provider: "google", ready: true }))))
+    const selectedObject = try (try orDie(Effect.try(() => observed.observe())))
     if (selectedObject === undefined) return try die("The Maps screen has no selection handle")
     try Effect.try(() => chat.script(mapsToolCall("MAPS_PLACE", { query: "Coit Tower", placeId: selectedObject.id }), { content: "Here is Coit Tower." }))
     const opened = try tryPromise(() => chat.post("/api/conversations", {}))
@@ -507,13 +507,13 @@ it.effect('Keep my saved places safe on this phone: saving the same place again 
   provide KeyValueStore.layerMemory {
     try TestClock.adjust("1000 seconds")
     const saved = try savedPlaces("maps.saved.v1")
-    const first = try saved.save({ label: "Ferry", coordinate: ferry, providerId: "google", providerPlaceId: "ferry" })
-    const again = try saved.save({ label: "Ferry Building", coordinate: ferry, providerId: "google", providerPlaceId: "ferry" })
-    try saved.save({ label: "Pin", coordinate: tower })
-    const listed = try saved.host.list()
+    const first = try (try orDie(Effect.try(() => saved.save({ label: "Ferry", coordinate: ferry, providerId: "google", providerPlaceId: "ferry" }))))
+    const again = try (try orDie(Effect.try(() => saved.save({ label: "Ferry Building", coordinate: ferry, providerId: "google", providerPlaceId: "ferry" }))))
+    try (try orDie(Effect.try(() => saved.save({ label: "Pin", coordinate: tower }))))
+    const listed = try (try orDie(Effect.try(() => saved.host.list())))
     const store = try KeyValueStore.KeyValueStore
     try store.set("maps.saved.v1", "{\"version\":2}")
-    const refused = try Effect.flip(saved.save({ label: "Another", coordinate: here }))
+    const refused = try Effect.flip((try orDie(Effect.try(() => saved.save({ label: "Another", coordinate: here })))))
     const kept = try store.get("maps.saved.v1")
     try Effect.try(() => assert.deepStrictEqual({ sameId: first.id === again.id, labels: listed.map((item) => item.label), refused: refused.code, kept },
       { sameId: true, labels: ["Ferry Building", "Pin"], refused: "storage", kept: "{\"version\":2}" }))
@@ -840,7 +840,7 @@ it.live('Keep one location watch and clean up stale callbacks and handles: liste
   })
   const fixes: number[] = []
   const errors: string[] = []
-  const starting = fork location.start(false, (position) => { fixes.push(position.accuracyMeters) }, (error) => { errors.push(error.code) })
+  const starting = fork (try orDie(Effect.try(() => location.start(false, (position) => { fixes.push(position.accuracyMeters) }, (error) => { errors.push(error.code) }))))
   try Deferred.await(waitingForVisibility)
   const waiting = [...order]
   hidden = false

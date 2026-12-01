@@ -1,4 +1,5 @@
 // spec/core/integrationTelemetry.md, "Finalization claims the latch before invoking dependencies"; spec/core/integrationTelemetry.md, "Expected fallback paths use information severity under the default policy"
+import { jsonText } from "@elizaos/total"
 import { logger } from "./logger.vibe"
 
 export type IntegrationBoundary =
@@ -146,7 +147,7 @@ export function createIntegrationTelemetrySpan(
       const failure = args as IntegrationSpanFailureArgs | undefined
       event.errorKind = sanitizeToken(failure?.errorKind) ?? inferErrorKind(failure?.error)
     }
-    const line = `${EVENT_PREFIX} ${JSON.stringify(event)}`
+    const line = `${EVENT_PREFIX} ${jsonText(event)}`
     sink[severityForEvent(event)](line)
   }
 

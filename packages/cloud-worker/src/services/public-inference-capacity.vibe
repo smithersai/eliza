@@ -1,4 +1,5 @@
 // spec/cloud/shared/metering.md, "Public provider work consumes one locally held permit from a bounded shared reservation"
+import { jsonText } from "@elizaos/total"
 import { providerCapacityRemaining } from "../../gen/cloud__shared__metering.effect.vibe"
 import { planRpm } from "../billing/plans.vibe"
 import { deviceKeyPerMinute } from "../http/request-auth.vibe"
@@ -160,7 +161,7 @@ export function publicInferenceCapacity(env: ScopeConfig, deployment: string, ru
       if (owner.kind === "deviceKey") dimensions.push({ end, scope: "device/" + keyId, ceiling: deviceKeyPerMinute, units: 1, financial: false })
       if (!grant.complimentaryCompute && rpm > 0) dimensions.push({ end, scope: rateClass + "/" + owner.organizationId, ceiling: rpm, units: 1, financial: false })
     }
-    const key = JSON.stringify([keyId, owner.userId, owner.organizationId, operation.provider, operation.operation, cost, grant.planKey, grant.complimentaryCompute === true])
+    const key = jsonText([keyId, owner.userId, owner.organizationId, operation.provider, operation.operation, cost, grant.planKey, grant.complimentaryCompute === true])
     const retire = (entry: LocalPermits) => {
       const unused = entry.available.splice(0)
       if (unused.length) defer(() => run(returnUnusedCapacity(unused)))

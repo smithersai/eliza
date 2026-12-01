@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/index.md, "Story: Enroll my device and revoke it"; spec/agent/deviceActions/index.md, "A revoked enrollment retires every open offer, and nothing offered under it is served again"; spec/agent/deviceActions/capabilities.md, "The enabled-view profile changes only against the revision the device read"; spec/agent/storage/database.md, "Migrations run in number order, one transaction each, and a destructive or newer schema is refused"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import type { IDatabaseAdapter } from "@elizaos/core"
 import { apply } from "../gen/agent__deviceActions.effect.vibe"
@@ -50,7 +51,7 @@ const workflowTerms: RequestTerms = {
   operation: { type: "speak_text", text: "The reviewed notice" },
   binding: {
     kind: "WorkflowBinding", workflowId: "workflow-1", versionId: "version-1",
-    runId: "run-1", stepId: "step-1", specDigest: "a".repeat(64),
+    runId: "run-1", stepId: "step-1", specDigest: repeated("a", 64),
   },
   boundProfile: { tag: "NoRevisionRead" }, need: { required: [], oneOf: ["CalendarCreateV1"] },
 }
@@ -86,18 +87,20 @@ it.live('Keep accepted device receipts across a restart, and serve nothing offer
   const before = try Clock.currentTimeMillis
   const first = try open(state.file("state"), true)
   const enrolled = try changeEnrollment(first.adapter, register, owner)
-  assert.strictEqual(enrolled.enrollment.tag, "Enrolled")
-  assert.isAtLeast(enrolled.session.now, before)
+  try Effect.try(() => assert.strictEqual(enrolled.enrollment.tag, "Enrolled"))
+  try Effect.try(() => assert.isAtLeast(enrolled.session.now, before))
   const otherKey = try failure(changeEnrollment(first.adapter, { ...register, keyHash: "key-hash-2" }, owner))
-  assert.strictEqual(otherKey?._tag, "Rejected")
+  try Effect.try(() => assert.strictEqual(otherKey?._tag, "Rejected"))
   for (const id of ["p1", "p2", "p3", "p-without-result"]) try offerRequest(first.adapter, offerOf(id, try Clock.currentTimeMillis), owner, id === "p3" ? workflowTerms : terms)
   const taken = try failure(offerRequest(first.adapter, offerOf("p1", try Clock.currentTimeMillis), owner, terms))
-  assert.strictEqual(taken?._tag, "ProposalIdTaken")
-  assert.strictEqual((try recordRequestDecision(first.adapter, { proposalId: "p1", digest: "digest-p1", by: owner, approved: true })).kind, "decided")
+  try Effect.try(() => assert.strictEqual(taken?._tag, "ProposalIdTaken"))
+  const tried1 = try recordRequestDecision(first.adapter, { proposalId: "p1", digest: "digest-p1", by: owner, approved: true })
+  try Effect.try(() => assert.strictEqual((tried1).kind, "decided"))
   const claimRequest = { proposalId: "p1", digest: "digest-p1", by: owner }
   const claimed = try recordRequestClaim(first.adapter, claimRequest)
   if (claimed.kind !== "claimed") return try die(new Error("The device claim was refused"))
-  assert.strictEqual((try recordRequestClaim(first.adapter, claimRequest)).kind, "refused")
+  const tried2 = try recordRequestClaim(first.adapter, claimRequest)
+  try Effect.try(() => assert.strictEqual((tried2).kind, "refused"))
   const receipt: AdmittedRequestReceipt = {
     proposalId: "p1", by: owner, result,
     event: { type: "receipt", digest: "digest-p1", attemptId: claimed.binding.modelAttemptId, reportedOutcome: "ReportedApplied" },
@@ -107,28 +110,33 @@ it.live('Keep accepted device receipts across a restart, and serve nothing offer
     recordRequestReceipt(first.adapter, receipt),
     recordRequestReceipt(first.adapter, { ...receipt, result: competingResult }),
   ], { concurrency: "unbounded" })
-  assert.deepStrictEqual([firstResult.kind, secondResult.kind].sort(), ["recorded", "refused"])
+  try Effect.try(() => assert.deepStrictEqual([firstResult.kind, secondResult.kind].sort(), ["recorded", "refused"]))
   const keptResult = firstResult.kind === "recorded" ? result : competingResult
   const refusedResult = firstResult.kind === "recorded" ? competingResult : result
   const noResult: AdmittedRequestReceipt = {
     proposalId: "p-without-result", by: owner, result: undefined,
     event: { type: "receipt", digest: "digest-p-without-result", attemptId: 1, reportedOutcome: "ReportedNothingRan" },
   }
-  assert.strictEqual((try recordRequestDecision(first.adapter, {
+  const tried3 = try recordRequestDecision(first.adapter, {
     proposalId: noResult.proposalId, digest: noResult.event.digest, by: owner, approved: true,
-  })).kind, "decided")
-  assert.strictEqual((try recordRequestClaim(first.adapter, {
+  })
+  try Effect.try(() => assert.strictEqual((tried3).kind, "decided"))
+  const tried4 = try recordRequestClaim(first.adapter, {
     proposalId: noResult.proposalId, digest: noResult.event.digest, by: owner,
-  })).kind, "claimed")
-  assert.strictEqual((try recordRequestReceipt(first.adapter, noResult)).kind, "recorded")
-  assert.strictEqual((try recordRequestDecision(first.adapter, { proposalId: "p2", digest: "digest-p2", by: owner, approved: false })).kind, "decided")
+  })
+  try Effect.try(() => assert.strictEqual((tried4).kind, "claimed"))
+  const tried5 = try recordRequestReceipt(first.adapter, noResult)
+  try Effect.try(() => assert.strictEqual((tried5).kind, "recorded"))
+  const tried6 = try recordRequestDecision(first.adapter, { proposalId: "p2", digest: "digest-p2", by: owner, approved: false })
+  try Effect.try(() => assert.strictEqual((tried6).kind, "decided"))
   try closed(first.adapter)
 
   const second = try open(state.file("state"), true)
-  assert.deepStrictEqual(try listed(second.adapter), {
+  const tried7 = try listed(second.adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried7, {
     open: [["p3", "Offered", "Enrolled"]],
     settled: [["p1", "Receipted", "Enrolled"], ["p2", "Declined", "Enrolled"], ["p-without-result", "Receipted", "Enrolled"]],
-  })
+  }))
   const same = try recordRequestReceipt(second.adapter, { ...receipt, result: { eventId: keptResult.eventId, kind: keptResult.kind } })
   const changed = try recordRequestReceipt(second.adapter, { ...receipt, result: refusedResult })
   const wrongAttempt = try recordRequestReceipt(second.adapter, { ...receipt, result: keptResult, event: { ...receipt.event, attemptId: 2 } })
@@ -137,35 +145,40 @@ it.live('Keep accepted device receipts across a restart, and serve nothing offer
   })
   const sameAbsent = try recordRequestReceipt(second.adapter, noResult)
   const changedToNull = try recordRequestReceipt(second.adapter, { ...noResult, result: null })
-  assert.deepStrictEqual([same.kind, changed.kind, wrongAttempt.kind, changedOutcome.kind, sameAbsent.kind, changedToNull.kind], [
+  try Effect.try(() => assert.deepStrictEqual([same.kind, changed.kind, wrongAttempt.kind, changedOutcome.kind, sameAbsent.kind, changedToNull.kind], [
     "recorded", "refused", "refused", "refused", "recorded", "refused",
-  ])
+  ]))
   const applied = try openRequest(second.adapter, "p1")
-  assert.deepStrictEqual({ result: applied?.result, terms: applied?.terms, claim: applied?.claim, providerReceipt: applied?.providerReceipt }, {
+  try Effect.try(() => assert.deepStrictEqual({ result: applied?.result, terms: applied?.terms, claim: applied?.claim, providerReceipt: applied?.providerReceipt }, {
     result: keptResult, terms, claim: claimed.binding, providerReceipt: undefined,
-  })
-  assert.deepStrictEqual((try openRequest(second.adapter, "p3"))?.terms, workflowTerms)
-  assert.isUndefined(try openRequest(second.adapter, "missing"))
+  }))
+  const tried8 = try openRequest(second.adapter, "p3")
+  try Effect.try(() => assert.deepStrictEqual((tried8)?.terms, workflowTerms))
+  const tried9 = try openRequest(second.adapter, "missing")
+  try Effect.try(() => assert.isUndefined(tried9))
 
   const revoked = try changeEnrollment(second.adapter, { type: "revokeEnrollment" }, owner)
-  assert.strictEqual(revoked.enrollment.tag, "Revoked")
-  assert.deepStrictEqual(try listed(second.adapter), {
+  try Effect.try(() => assert.strictEqual(revoked.enrollment.tag, "Revoked"))
+  const tried10 = try listed(second.adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried10, {
     open: [],
     settled: [["p1", "Receipted", "Revoked"], ["p2", "Declined", "Revoked"], ["p3", "Retired", "Revoked"], ["p-without-result", "Receipted", "Revoked"]],
-  })
+  }))
   const lateOffer = try failure(offerRequest(second.adapter, offerOf("p4", try Clock.currentTimeMillis), owner, terms))
-  assert.strictEqual(lateOffer?._tag, "Rejected")
-  assert.strictEqual((try enrollment(second.adapter)).enrollment.tag, "Revoked")
+  try Effect.try(() => assert.strictEqual(lateOffer?._tag, "Rejected"))
+  const tried11 = try enrollment(second.adapter)
+  try Effect.try(() => assert.strictEqual((tried11).enrollment.tag, "Revoked"))
 
   const enrolledAgain = try changeEnrollment(second.adapter, { ...register, keyHash: "key-hash-2" }, owner)
-  assert.strictEqual(enrolledAgain.enrollment.tag, "Enrolled")
+  try Effect.try(() => assert.strictEqual(enrolledAgain.enrollment.tag, "Enrolled"))
   try offerRequest(second.adapter, offerOf("p4", try Clock.currentTimeMillis), owner, terms)
   const revokedReceipt = try recordRequestReceipt(second.adapter, { ...receipt, result: { eventId: keptResult.eventId, kind: keptResult.kind } })
-  assert.strictEqual(revokedReceipt.kind, "refused")
-  assert.deepStrictEqual(try listed(second.adapter), {
+  try Effect.try(() => assert.strictEqual(revokedReceipt.kind, "refused"))
+  const tried12 = try listed(second.adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried12, {
     open: [["p4", "Offered", "Enrolled"]],
     settled: [["p1", "Receipted", "Revoked"], ["p2", "Declined", "Revoked"], ["p3", "Retired", "Revoked"], ["p-without-result", "Receipted", "Revoked"]],
-  })
+  }))
   try closed(second.adapter)
 })
 
@@ -177,33 +190,39 @@ it.live(`A failed enrollment replacement keeps my previous key and requests, and
   const replace = { ...register, type: "replaceEnrollment" as const, keyHash: "key-hash-2" }
   try host("refuse the retirement write", () => refuseRequestRetirement(adapter, true))
   const failed = try exit(changeEnrollment(adapter, replace, owner))
-  assert.isTrue(Exit.isFailure(failed))
-  assert.deepStrictEqual((try enrollment(adapter)).enrollment, old.enrollment)
-  assert.deepStrictEqual(try listed(adapter), { open: [["p1", "Offered", "Enrolled"]], settled: [] })
+  try Effect.try(() => assert.isTrue(Exit.isFailure(failed)))
+  const tried13 = try enrollment(adapter)
+  try Effect.try(() => assert.deepStrictEqual((tried13).enrollment, old.enrollment))
+  const tried14 = try listed(adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried14, { open: [["p1", "Offered", "Enrolled"]], settled: [] }))
 
   try host("allow the retirement write", () => refuseRequestRetirement(adapter, false))
   const current = try changeEnrollment(adapter, replace, owner)
   const stale = try failure(changeEnrollment(adapter, { type: "revokeEnrolledKey", keyHash: "key-hash-1" }, owner))
-  assert.strictEqual(stale?._tag, "EnrollmentKeyChanged")
-  assert.deepStrictEqual((try enrollment(adapter)).enrollment, current.enrollment)
-  assert.deepStrictEqual(try listed(adapter), { open: [], settled: [["p1", "Retired", "Revoked"]] })
+  try Effect.try(() => assert.strictEqual(stale?._tag, "EnrollmentKeyChanged"))
+  const tried15 = try enrollment(adapter)
+  try Effect.try(() => assert.deepStrictEqual((tried15).enrollment, current.enrollment))
+  const tried16 = try listed(adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried16, { open: [], settled: [["p1", "Retired", "Revoked"]] }))
   try closed(adapter)
 })
 
 it.effect('The view profile changes only against the revision the device read (spec/agent/deviceActions/capabilities.md, "The enabled-view profile changes only against the revision the device read")', effect () => {
   const state = try scratch("device-store-profile")
   const { adapter } = try open(state.file("memory"), false)
-  assert.deepStrictEqual(try viewProfile(adapter), { tag: "NoProfile" })
+  const tried17 = try viewProfile(adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried17, { tag: "NoProfile" }))
   const made = try changeViewProfile(adapter, { tag: "NoRevisionRead" }, ["HomeView", "NotesView"])
   if (made.profile.tag !== "Profile") return try die(new Error("The first profile was not kept"))
   const read = { tag: "ReadAt" as const, revision: made.profile.revision }
   const stale = try changeViewProfile(adapter, { tag: "NoRevisionRead" }, ["HomeView"])
   const same = try changeViewProfile(adapter, read, ["NotesView", "HomeView"])
   const changed = try changeViewProfile(adapter, read, ["HomeView"])
-  assert.deepStrictEqual([made.kind, stale.kind, stale.profile, same.kind, same.profile], ["set", "stale", made.profile, "set", made.profile])
-  assert.strictEqual(changed.kind, "set")
-  assert.notStrictEqual(changed.profile.tag === "Profile" ? changed.profile.revision : "", made.profile.revision)
-  assert.deepStrictEqual(try viewProfile(adapter), changed.profile)
+  try Effect.try(() => assert.deepStrictEqual([made.kind, stale.kind, stale.profile, same.kind, same.profile], ["set", "stale", made.profile, "set", made.profile]))
+  try Effect.try(() => assert.strictEqual(changed.kind, "set"))
+  try Effect.try(() => assert.notStrictEqual(changed.profile.tag === "Profile" ? changed.profile.revision : "", made.profile.revision))
+  const tried18 = try viewProfile(adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried18, changed.profile))
   try closed(adapter)
 })
 
@@ -217,10 +236,13 @@ it.effect('A version 2 store gains the device request tables, and a closed store
   try host("persist the prior workflow row", () => seedLegacyWorkflow(beforeAuthority.adapter, legacy, workflowTerms))
   try closed(beforeAuthority.adapter)
   const upgraded = try open(state.file("state"), true)
-  assert.deepStrictEqual((try listRequests(upgraded.adapter, "open")).map(({ proposalId }) => proposalId), ["legacy-workflow"])
-  assert.deepStrictEqual((try openRequest(upgraded.adapter, "legacy-workflow"))?.terms, { ...workflowTerms, binding: "WorkflowBinding" })
-  assert.deepStrictEqual(try viewProfile(upgraded.adapter), { tag: "NoProfile" })
+  const tried19 = try listRequests(upgraded.adapter, "open")
+  try Effect.try(() => assert.deepStrictEqual((tried19).map(({ proposalId }) => proposalId), ["legacy-workflow"]))
+  const tried20 = try openRequest(upgraded.adapter, "legacy-workflow")
+  try Effect.try(() => assert.deepStrictEqual((tried20)?.terms, { ...workflowTerms, binding: "WorkflowBinding" }))
+  const tried21 = try viewProfile(upgraded.adapter)
+  try Effect.try(() => assert.deepStrictEqual(tried21, { tag: "NoProfile" }))
   try closed(upgraded.adapter)
   const fault = try failure(enrollment(upgraded.adapter))
-  assert.strictEqual(fault?._tag, "DeviceStoreUnavailable")
+  try Effect.try(() => assert.strictEqual(fault?._tag, "DeviceStoreUnavailable"))
 })

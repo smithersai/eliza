@@ -93,8 +93,8 @@ export effect function connectIMessageAccount(runtime: IAgentRuntime, config: IM
     let id: string
     if (blooio !== undefined) {
       const chat = to.startsWith("chat_id:") ? to.slice(8) : ""
-      const url = chat === "" ? "https://api.blooio.com/v4/messages" : `https://api.blooio.com/v4/chats/${encodeURIComponent(chat)}/messages`
-      const request = HttpClientRequest.post(url).pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${Redacted.value(blooio.apiKey)}`, "Idempotency-Key": idempotencyKey ?? `imessage-${effectId}` }), HttpClientRequest.bodyText(JSON.stringify(chat === "" ? { to, from: blooio.from, text } : { text }), "application/json"))
+      const url = chat === "" ? "https://api.blooio.com/v4/messages" : `https://api.blooio.com/v4/chats/${(try orDie(Effect.try(() => encodeURIComponent(chat))))}/messages`
+      const request = HttpClientRequest.post(url).pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${(try orDie(Effect.try(() => Redacted.value(blooio.apiKey))))}`, "Idempotency-Key": idempotencyKey ?? `imessage-${effectId}` }), HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify(chat === "" ? { to, from: blooio.from, text } : { text })))), "application/json"))
       const response = timeout(Effect.provide(Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" }), FetchHttpClient.layer), "30 seconds") catch effect () => { throw new IMessageUnavailable({ stage: "delivery-unknown" }) }
       if (response.status < 200 || response.status >= 300) throw new IMessageUnavailable({ stage: "rejected" })
       const receiptBody = response.json catch effect () => { throw new IMessageUnavailable({ stage: "delivery-unknown" }) }

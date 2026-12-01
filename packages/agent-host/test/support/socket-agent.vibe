@@ -16,7 +16,7 @@ export effect function agentOnSocket(parsed: ParsedLaunch, state: Scratch, retir
 export effect function launchOnSocket(state: Scratch, options: LaunchOptions, frameOptions: FrameOptions) {
   const frame = launchFrame(frameOptions)
   const document = try Effect.try(() => launchDocument(options))
-  const parsed = try parseLaunch(JSON.stringify(document), JSON.stringify(frame))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   const running = try agentOnSocket(parsed, state)
   return { socket: state.file("agent.sock"), frame, parsed, running }
 }

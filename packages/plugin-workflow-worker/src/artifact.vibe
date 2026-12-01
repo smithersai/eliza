@@ -456,11 +456,12 @@ export effect function workerProvenance(start: Worker = initial) {
         if (program === undefined) throw new WorkerArtifactRefused({ reason: "The built worker program is missing" })
         const compiler = try checked(() => compilerFiles(found.entries, found.dependencies))
         const generated = {
-          "compiler/compiler.json": JSON.stringify(compiler.descriptor, null, 2) + "\n",
+          "compiler/compiler.json": (try orDie(Effect.try(() => JSON.stringify(compiler.descriptor, null, 2)))) + "\n",
           "compiler/eliza-workflow.d.ts": GENERATED_ENGINE_DECLARATION,
-          "package.json": JSON.stringify({ name: "workflow-worker", private: true, type: "module", dependencies: found.dependencies }, null, 2) + "\n",
-          "dependencies.json": JSON.stringify(found.dependencies, null, 2) + "\n",
-          "workflow-worker.json": JSON.stringify({ executable: WORKER_EXECUTABLE, sha256: try promise(() => sha256Of(program.from)) }) + "\n",
+          "package.json": (try orDie(Effect.try(() => JSON.stringify({ name: "workflow-worker", private: true, type: "module", dependencies: found.dependencies }, null, 2)))) + "\n",
+          "dependencies.json": (try orDie(Effect.try(() => JSON.stringify(found.dependencies, null, 2)))) + "\n",
+          const tried1 = try promise(() => sha256Of(program.from))
+          "workflow-worker.json": (try orDie(Effect.try(() => JSON.stringify({ executable: WORKER_EXECUTABLE, sha256: tried1 })))) + "\n",
         }
         const entries = [...found.entries, ...compiler.entries.filter((extra) => !found.entries.some((entry) => entry.path === extra.path))]
         return try checked(() => build({ outputDir: input.outputDir, identity: input.identity, entries: entries.filter((entry) => !(entry.path in generated)), generated, compiler: compiler.descriptor }))

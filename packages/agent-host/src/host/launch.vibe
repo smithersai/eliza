@@ -86,7 +86,7 @@ export effect function parseLaunch(document: string, frame: string) {
   const launch = try decodeLaunchDocument(document)
   const authority = try decodeLaunchFrame(frame)
   if (launch.model.backend !== "none" && authority.credential === undefined) throw new LaunchCredentialMissing({ oversized: false })
-  if (launch.model.backend === "own-key" && authority.credential !== undefined && Redacted.value(authority.credential.value).length > ownKeyMaxUnits)
+  if (launch.model.backend === "own-key" && authority.credential !== undefined && (try orDie(Effect.try(() => Redacted.value(authority.credential.value)))).length > ownKeyMaxUnits)
     throw new LaunchCredentialMissing({ oversized: true })
   return { launch, authority }
 }

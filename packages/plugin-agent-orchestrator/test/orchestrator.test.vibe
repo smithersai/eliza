@@ -527,7 +527,7 @@ it.effect('Backend routing, Pi credential isolation, multi-lane waves, real git 
   const routed = resolveCodingBackend({
     explicit: "claude",
     plannerGuess: "pi-agent",
-    env: { ELIZA_BACKEND_ROUTING: JSON.stringify({ allow: ["pi-agent", "elizaos"], default: "pi-agent" }) },
+    env: { ELIZA_BACKEND_ROUTING: (try orDie(Effect.try(() => JSON.stringify({ allow: ["pi-agent", "elizaos"], default: "pi-agent" })))) },
   })
   const piPrep = preparePiProviderRoute("cerebras-fast", {
     CEREBRAS_API_KEY: "cb-live",
@@ -554,7 +554,7 @@ it.effect('Backend routing, Pi credential isolation, multi-lane waves, real git 
   writeTempFile(ws.path, "feature.ts", "export const answer = 42\n")
   const changeSet = try captureWorkspaceChangeSet(ws.path, baseline)
   const committed = try wsService.commitEffect(ws.id, "feat: add answer")
-  writeTempFile(ws.path, "creds.ts", `export const key = "sk-${"a".repeat(32)}"\n`)
+  writeTempFile(ws.path, "creds.ts", `export const key = "sk-${(try orDie(Effect.try(() => "a".repeat(32))))}"\n`)
   const secretInNewFile = try Effect.flip(wsService.commitEffect(ws.id, "feat: add creds"))
   const wt = try wsService.provisionWorkspaceEffect({ repo: "local/demo", baseBranch: "main", branchName: "feat/wt", useWorktree: true, parentWorkspaceId: ws.id })
   try wsService.removeWorkspaceEffect(wt.id)
@@ -644,7 +644,7 @@ it.effect('Backend routing, Pi credential isolation, multi-lane waves, real git 
   const pActive = try tryPromise(() => activeSubAgentsProvider.get(runtime, makeMessage("code"), {} as State))
   const pWs = try tryPromise(() => activeWorkspaceContextProvider.get(runtime, makeMessage("code"), {} as State))
   const pEx = try tryPromise(() => codingAgentExamplesProvider.get(runtime, makeMessage("code"), {} as State))
-  const longDiff = `${changeSet.diff}\n${Array.from({ length: 400 }, (_, i) => `+const filler${i} = "${"y".repeat(40)}"`).join("\n")}\n+export const lastLine = true`
+  const longDiff = `${changeSet.diff}\n${(try orDie(Effect.try(() => Array.from({ length: 400 }, (_, i) => `+const filler${i} = "${"y".repeat(40)}"`)))).join("\n")}\n+export const lastLine = true`
   acp.updateSessionMetadata(spawnedId, { lastChangeSet: { ...changeSet, diff: longDiff, capturedAt: Date.now() } })
   const pChanges = try tryPromise(() => codingSessionChangesProvider.get(runtime, makeMessage("what changed"), {} as State))
   const wavesAfterCreates = waves.getWaveStatuses().filter((w) => w.waveId !== "wave-1")
@@ -670,23 +670,23 @@ it.effect('Backend routing, Pi credential isolation, multi-lane waves, real git 
   try tryPromise(() => Promise.resolve(agentOrchestratorPlugin.init?.({}, lifecycleRuntime)))
   try tryPromise(() => Promise.resolve(agentOrchestratorPlugin.dispose?.(lifecycleRuntime)))
 
-  const bigLog = Array.from({ length: 400 }, (_, i) => `line-${i + 1}: payload-${"x".repeat(40)}`).join("\n")
+  const bigLog = (try orDie(Effect.try(() => Array.from({ length: 400 }, (_, i) => `line-${i + 1}: payload-${"x".repeat(40)}`)))).join("\n")
   const headTrunc = truncateHead(bigLog, 50, 2_048)
   const tailTrunc = truncateTail(bigLog, 50, 2_048)
   const recovered = headTrunc.artifactRef ? readOutputArtifactSlice(headTrunc.artifactRef, 50, 10) : undefined
   const compacted = compactContextWindow({
-    turns: Array.from({ length: 20 }, (_, i) => `Turn ${i + 1}: ${"detail ".repeat(120)}`),
+    turns: (try orDie(Effect.try(() => Array.from({ length: 20 }, (_, i) => `Turn ${i + 1}: ${"detail ".repeat(120)}`)))),
     windowTokens: 1_000,
     retainTailTurns: 2,
     taskGoal: "Optimize orchestrator",
   })
   const batchNums = try dispatchParallelBatch([1, 2, 3, 4], 2, (n) => effect { return n * 10 })
-  const schemaChars = JSON.stringify({
+  const schemaChars = (try orDie(Effect.try(() => JSON.stringify({
     name: tasksAction.name,
     description: tasksAction.description,
     descriptionCompressed: tasksAction.descriptionCompressed,
     parameters: tasksAction.parameters,
-  }).length
+  })))).length
   const promoted = buildPromotedTaskActions()
   const promotedUmbrella = promoted.find((a) => a.name === "TASKS")
   const promotedVirtuals = promoted.filter((a) => a.name.startsWith("TASKS_"))

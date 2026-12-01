@@ -163,7 +163,8 @@ export effect function heldGoogle(tx: Tx, organizationId: string, userId: string
 }
 
 effect function legacySecret(name: string) {
-  return (try Deployment).secret(name) catch () => undefined
+  const tried1 = try Deployment
+  return (try orDie(Effect.try(() => (tried1).secret(name)))) catch () => undefined
 }
 
 effect function openWorkerRefresh(custody: LegacyGoogleCustody) {

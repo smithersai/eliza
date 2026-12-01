@@ -1,4 +1,5 @@
 // spec/agent/host/launch.md, "The launch document is accepted whole or refused whole"; spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error"; spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key"; spec/agent/host/launch.md, "Local embeddings boot only when the device serves them: no operator endpoint or chosen hosted service takes precedence, and the local inference plugin is listed"; spec/agent/host/launch.md, "Plugin settings never set a reserved key, and log retention bounds are positive"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { AGENT_EXIT_CODES, exitClass, exitCode, parseLaunch } from "../src/host/launch.vibe"
 import { startAgent } from "../src/host/process.vibe"
@@ -10,15 +11,15 @@ const ownKeyBackend = { kind: "ownKey" as const, baseUrl: "https://own.example/v
 const keyed = { credential: { version: 1, value: "credential-value-1" } }
 
 effect function refusal(document: Record<string, unknown>, frame: unknown = launchFrame(keyed)) {
-  const failed = try Effect.flip(parseLaunch(JSON.stringify(document), JSON.stringify(frame)))
+  const failed = try Effect.flip(parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(frame))))))
   return failed._tag
 }
 
 const mutate = (options: LaunchOptions, change: (document: Record<string, unknown>) => Record<string, unknown>) => change(launchDocument(options))
 
 it.effect('A whole document is admitted and secrets stay Redacted (spec/agent/host/launch.md, "The launch document is accepted whole or refused whole")', effect () => {
-  const frame = { ...launchFrame(keyed), nativeWalletKey: "A".repeat(43) }
-  const parsed = try parseLaunch(JSON.stringify(launchDocument({ backend: cloudBackend, callerRole: "owner", productPlugin: "@product/plugin", load: ["a", "b"], hostContextRevision: 3 })), JSON.stringify(frame))
+  const frame = { ...launchFrame(keyed), nativeWalletKey: (try orDie(Effect.try(() => "A".repeat(43)))) }
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({ backend: cloudBackend, callerRole: "owner", productPlugin: "@product/plugin", load: ["a", "b"], hostContextRevision: 3 }))))), (try orDie(Effect.try(() => JSON.stringify(frame)))))
   try Effect.try(() => assert.deepStrictEqual(
     [parsed.launch.callerRole, parsed.launch.policy.plugins.product, parsed.launch.hostContextRevision, String(parsed.authority.credential?.value), String(parsed.authority.nativeWalletKey)],
     ["owner", "@product/plugin", 3, "<redacted>", "<redacted>"]))
@@ -28,7 +29,7 @@ it.effect('A document with any bad part is refused whole (spec/agent/host/launch
   const refused = try Effect.forEach([
     mutate({}, (d) => ({ ...d, character: { name: " Eliza", system: "s" } })),
     mutate({}, (d) => ({ ...d, character: { name: "", system: "s" } })),
-    mutate({}, (d) => ({ ...d, character: { name: "x".repeat(51), system: "s" } })),
+    mutate({}, (d) => ({ ...d, character: { name: repeated("x", 51), system: "s" } })),
     mutate({}, (d) => ({ ...d, character: { name: "Eliza", system: "  " } })),
     launchDocument({ allowed: [] }),
     launchDocument({ load: ["a", "a"] }),
@@ -58,20 +59,20 @@ it.effect('A document with any bad part is refused whole (spec/agent/host/launch
 })
 
 it.effect('Admitted documents include a path-less cloud origin, own key and local embeddings with dimensions (spec/agent/host/launch.md, "The launch document is accepted whole or refused whole")', effect () => {
-  const frame = JSON.stringify(launchFrame(keyed))
+  const frame = (try orDie(Effect.try(() => JSON.stringify(launchFrame(keyed)))))
   const accepted = try Effect.forEach([
     launchDocument({ backend: cloudBackend }),
     launchDocument({ backend: ownKeyBackend }),
     launchDocument({ backend: { ...ownKeyBackend, sampling: { small: "takes-temperature", large: "default-temperature-only" } } }),
     mutate({}, (d) => ({ ...d, embeddings: "local", embeddingDimensions: 384 })),
     launchDocument({ retention: { days: 0.25, maxRowsPerRoom: 200, intervalMinutes: 30 } }),
-  ], (document) => parseLaunch(JSON.stringify(document), frame))
+  ], (document) => parseLaunch(jsonText(document), frame))
   try Effect.try(() => assert.strictEqual(accepted.length, 5))
 })
 
 it.effect('A retention under a thousandth of a day still has a positive age and boots (spec/agent/host/launch.md, "Plugin settings never set a reserved key, and log retention bounds are positive")', effect () => {
   const state = try scratch("launch-short-retention")
-  const parsed = try parseLaunch(JSON.stringify(launchDocument({ retention: { days: 0.0004, maxRowsPerRoom: 10, intervalMinutes: 5 } })), JSON.stringify(launchFrame()))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({ retention: { days: 0.0004, maxRowsPerRoom: 10, intervalMinutes: 5 } }))))), (try orDie(Effect.try(() => JSON.stringify(launchFrame())))))
   const running = try acquireRelease(
     startAgent({ ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: state.file("agent.sock") } }),
     (agent) => orDie(host("retire agent", () => agent.stop())),
@@ -80,38 +81,38 @@ it.effect('A retention under a thousandth of a day still has a positive age and 
 }, 120_000)
 
 it.effect('View declarations are exactly {id, label, path, aliases?} within their limits (spec/agent/views.md, "Views are declared once at boot with distinct ids, paths and names, and never change after")', effect () => {
-  const frame = JSON.stringify(launchFrame(keyed))
+  const frame = (try orDie(Effect.try(() => JSON.stringify(launchFrame(keyed)))))
   const view = { id: "notes", label: "Notes", path: "/apps/notes", aliases: ["memo", "jot pad"] }
   const withViews = (views: unknown) => mutate({}, (d) => ({ ...d, views }))
-  const accepted = try parseLaunch(JSON.stringify(withViews([view, { id: "chat", label: "Chat", path: "/chat" }])), frame)
+  const accepted = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(withViews([view, { id: "chat", label: "Chat", path: "/chat" }]))))), frame)
   const refused = try Effect.forEach([
     [{ ...view, id: "Notes" }], [{ ...view, id: "1notes" }], [{ ...view, label: " Notes" }], [{ ...view, label: "" }],
-    [{ ...view, label: "x".repeat(81) }], [{ ...view, label: "No\u0007tes" }], [{ ...view, path: "notes" }], [{ ...view, path: "/notes/" }],
-    [{ ...view, path: `/${"p".repeat(256)}` }], [{ ...view, aliases: [] }], [{ ...view, aliases: ["a", "b", "c", "d", "e"] }],
+    [{ ...view, label: (try orDie(Effect.try(() => "x".repeat(81)))) }], [{ ...view, label: "No\u0007tes" }], [{ ...view, path: "notes" }], [{ ...view, path: "/notes/" }],
+    [{ ...view, path: `/${(try orDie(Effect.try(() => "p".repeat(256))))}` }], [{ ...view, aliases: [] }], [{ ...view, aliases: ["a", "b", "c", "d", "e"] }],
     [{ ...view, aliases: ["Memo"] }], [{ ...view, aliases: ["memo "] }], [{ ...view, viewType: "gui" }],
     Array.from({ length: 33 }, (_, at) => ({ id: `v${at}`, label: `V${at}`, path: `/v${at}` })),
-    Array.from({ length: 32 }, (_, at) => ({ id: `v${at}`.padEnd(64, "v"), label: `${at}${"語".repeat(78)}`, path: `/${"p".repeat(255)}`, aliases: ["a", "b", "c", "d"] })),
+    (try orDie(Effect.try(() => Array.from({ length: 32 }, (_, at) => ({ id: `v${at}`.padEnd(64, "v"), label: `${at}${"語".repeat(78)}`, path: `/${"p".repeat(255)}`, aliases: ["a", "b", "c", "d"] }))))),
   ].map(withViews), (document) => refusal(document))
   try Effect.try(() => assert.deepStrictEqual([accepted.launch.views?.map((declared) => declared.id), refused],
     [["notes", "chat"], refused.map(() => "LaunchDocumentRejected")]))
 })
 
 it.effect('A malformed frame, version 2 or epoch 0 is a Config refusal whatever the document (spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error"; spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key")', effect () => {
-  const document = JSON.stringify(launchDocument({ backend: cloudBackend }))
-  const frames = ["not json", JSON.stringify({ ...launchFrame(keyed), version: 2 }), JSON.stringify({ ...launchFrame(keyed), epoch: 0 }),
-    JSON.stringify({ ...launchFrame(keyed), token: "" }), JSON.stringify({ ...launchFrame(), credential: { version: 0, value: "k" } }),
-    JSON.stringify({ ...launchFrame(keyed), extra: 1 }),
-    JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: "A".repeat(42) }),
-    JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: `${"A".repeat(42)}B` })]
+  const document = (try orDie(Effect.try(() => JSON.stringify(launchDocument({ backend: cloudBackend })))))
+  const frames = ["not json", (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), version: 2 })))), (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), epoch: 0 })))),
+    (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), token: "" })))), (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(), credential: { version: 0, value: "k" } })))),
+    (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), extra: 1 })))),
+    (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: (try orDie(Effect.try(() => "A".repeat(42)))) })))),
+    (try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(keyed), nativeWalletKey: `${(try orDie(Effect.try(() => "A".repeat(42))))}B` }))))]
   const refused = try Effect.forEach(frames, (frame) => Effect.map(Effect.flip(parseLaunch(document, frame)), (failed) => failed._tag))
   try Effect.try(() => assert.deepStrictEqual(refused, frames.map(() => "LaunchFrameRejected")))
 })
 
 it.effect('A cloud or own-key launch without a credential is Credential and a no-backend launch needs none (spec/agent/host/launch.md, "A refused document is a configuration error, and a cloud or own-key launch without a credential is a credential error")', effect () => {
-  const keyless = JSON.stringify(launchFrame())
-  const cloud = try Effect.flip(parseLaunch(JSON.stringify(launchDocument({ backend: cloudBackend })), keyless))
-  const ownKey = try Effect.flip(parseLaunch(JSON.stringify(launchDocument({ backend: ownKeyBackend })), keyless))
-  const none = try parseLaunch(JSON.stringify(launchDocument()), keyless)
+  const keyless = (try orDie(Effect.try(() => JSON.stringify(launchFrame()))))
+  const cloud = try Effect.flip(parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({ backend: cloudBackend }))))), keyless))
+  const ownKey = try Effect.flip(parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({ backend: ownKeyBackend }))))), keyless))
+  const none = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument())))), keyless)
   try Effect.try(() => assert.deepStrictEqual([cloud._tag, ownKey._tag, none.launch.model.backend, account.userId],
     ["LaunchCredentialMissing", "LaunchCredentialMissing", "none", "owner-user"]))
 })
@@ -126,15 +127,15 @@ it.effect('A refused document exits 78 and a keyless cloud or own-key launch, or
   const refusedDocument = try boot({ launch: { allowed: [] } })
   const keylessCloud = try boot({ launch: { backend: cloudBackend } })
   const keylessOwn = try boot({ launch: { backend: ownKeyBackend } })
-  const oversizedOwn = try boot({ launch: { backend: ownKeyBackend }, frame: { credential: { version: 1, value: "k".repeat(1025) } } })
+  const oversizedOwn = try boot({ launch: { backend: ownKeyBackend }, frame: { credential: { version: 1, value: (try orDie(Effect.try(() => "k".repeat(1025)))) } } })
   const codes = try Effect.forEach([refusedDocument, keylessCloud, keylessOwn, oversizedOwn], (booted) => host("agent exit", () => booted.child.exited).pipe(Effect.map((exited) => exited.code)))
   try Effect.try(() => assert.deepStrictEqual(codes, [78, 77, 77, 77]))
 }, 180_000)
 
 it.effect('A bad frame shape exits 78: two lines, no newline, version 2, epoch 0 or over 16 KiB (spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key")', effect () => {
-  const good = JSON.stringify(launchFrame())
-  const frames = [`${good}\n${good}\n`, good, `${JSON.stringify({ ...launchFrame(), version: 2 })}\n`, `${JSON.stringify({ ...launchFrame(), epoch: 0 })}\n`,
-    `${JSON.stringify({ ...launchFrame(), storageKey: "k".repeat(17 * 1024) })}\n`]
+  const good = (try orDie(Effect.try(() => JSON.stringify(launchFrame()))))
+  const frames = [`${good}\n${good}\n`, good, `${(try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(), version: 2 }))))}\n`, `${(try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(), epoch: 0 }))))}\n`,
+    `${(try orDie(Effect.try(() => JSON.stringify({ ...launchFrame(), storageKey: (try orDie(Effect.try(() => "k".repeat(17 * 1024)))) }))))}\n`]
   const codes = try Effect.forEach(frames, (frame) => Effect.scoped(effect {
     const state = try scratch("launch-frame")
     const launchFile = try host("launch file", () => writeLaunch(state, launchDocument()))
@@ -157,7 +158,7 @@ it.effect('A launch with a declared view serves health without leaking the token
   const health = try ready(booted)
   const status = try host("status", () => booted.child.health())
   const secrets = [booted.frame.token, "storage-key-material-1"]
-  const surfaces = [JSON.stringify(health), JSON.stringify(status), booted.child.output().stdout, booted.child.output().stderr]
+  const surfaces = [(try orDie(Effect.try(() => JSON.stringify(health)))), (try orDie(Effect.try(() => JSON.stringify(status)))), booted.child.output().stdout, booted.child.output().stderr]
   const exited = try host("stop", () => booted.child.stop())
   try Effect.try(() => assert.deepStrictEqual(
     [surfaces.concat([exited.stdout, exited.stderr]).some((text) => secrets.some((secret) => text.includes(secret))), health.status],
@@ -195,11 +196,11 @@ it.effect(`Local embeddings without the local inference plugin, with an operator
     local({ ELIZAOS_CLOUD_USE_EMBEDDINGS: "true" }, [plugin], cloudBackend),
   ]
   const phases = try Effect.forEach(documents, (document) => effect {
-    const parsed = try parseLaunch(JSON.stringify(document), JSON.stringify(launchFrame(keyed)))
+    const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(document)))), (try orDie(Effect.try(() => JSON.stringify(launchFrame(keyed))))))
     const failed = try Effect.flip(startAgent({ ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: `${state.path}/agent.sock` } }))
     return failed.phase
   })
-  const parsed = try parseLaunch(JSON.stringify(launchDocument({})), JSON.stringify(launchFrame({})))
+  const parsed = try parseLaunch((try orDie(Effect.try(() => JSON.stringify(launchDocument({}))))), (try orDie(Effect.try(() => JSON.stringify(launchFrame({}))))))
   const unbundled = try Effect.flip(startAgent({
     ...parsed, stateDirectory: state.path, binding: { kind: "socket", path: `${state.path}/agent.sock` },
     hostModules: new Map([[plugin, () => Effect.die("never built")]]),

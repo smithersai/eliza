@@ -1,4 +1,5 @@
 // spec/inbox/grants.md, "Read is asked for first, changes are one consent, and a reconnect keeps what the account holds"; spec/inbox/grants.md, "An approved change is prepared only under the capability it needs, and otherwise offers the upgrade"; spec/inbox/grants.md, "Cached mail and unsent reviews belong to the grant that read or prepared them"
+import { jsonText } from "@elizaos/total"
 import {
   accountReadable, actionGrant, capabilityWithdrawn, consentCapabilities, grantTier, modifyCapabilities, readCacheDropped, readKeyed,
   requestedCapabilities, requiredCapability, serverAllows,
@@ -99,7 +100,7 @@ function identityOf(sessionId: string | null | undefined, account: GmailAccount 
 
 export function gmailReadCacheKey(sessionId: string | null | undefined, account: GmailAccount | null | undefined): string | null {
   const identity = identityOf(sessionId, account)
-  return readKeyed(identity) ? JSON.stringify([identity.session, identity.connection, GMAIL_READ_CAPABILITY]) : null
+  return readKeyed(identity) ? jsonText([identity.session, identity.connection, GMAIL_READ_CAPABILITY]) : null
 }
 
 export interface GmailGrantView {

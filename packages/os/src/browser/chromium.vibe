@@ -1,4 +1,5 @@
 // spec/os/browser/chromium.md, "Story: Use the owned browser only with its expected identity"; spec/os/browser/chromium.md, "An owned browser app enters an image only with its pinned digest, signer and provenance"; spec/os/browser/chromium.md, "Story: Replace the image's WebView provider only with the pinned one"; spec/os/browser/chromium.md, "A staged overlay holds exactly the verified APK copies, and appears only through atomic publication"; spec/os/browser/chromium.md, "The framework lists only the pinned provider, another package that overrides the stock WebView and carries its libraries"
+import { jsonText } from "@elizaos/total"
 import {
   admitApp,
   factsOf,
@@ -251,7 +252,7 @@ function browserOverlayModules(descriptor: BrowserOverlayDescriptor): BrowserOve
 export function renderBrowserOverlay(descriptor: BrowserOverlayDescriptor): Readonly<Record<string, string>> {
   const overlay = renderOverlay(descriptorOf(descriptor).spec)
   const location = overlay.partition === "SystemPartition" ? "" : "    product_specific: true,\n"
-  const list = (values: readonly string[]) => `[${values.map((value) => JSON.stringify(value)).join(", ")}]`
+  const list = (values: readonly string[]) => `[${values.map((value) => jsonText(value)).join(", ")}]`
   const imports = overlay.modules.map((module) =>
     `// ${module.packageName}, APK SHA-256 ${module.sha256}, signer SHA-256 ${module.signer}\nandroid_app_import {\n    name: "${moduleName(descriptor.modulePrefix, module.role)}",\n    apk: "${MODULE_FILE[module.role].apk}",\n    presigned: true,\n    preprocessed: true,\n${location}    dex_preopt: { enabled: false },\n${module.overrides.length ? `    overrides: ${list(module.overrides)},\n` : ""}${module.requires.length ? `    required: ${list(module.requires)},\n` : ""}}\n`)
   const packages = overlay.modules.map((module) => moduleName(descriptor.modulePrefix, module.role))
@@ -441,7 +442,7 @@ effect function verifyOwnedProvenance(root: string, pin: BrowserAppPin & { reado
   try require(overlay.chromiumRevision === component.chromiumRevision && overlay.extensionId === EXTENSION_ID && overlay.platform === "android" && overlay.unrestrictedAllowlistBypass === false,
     "Owned component overlay policy mismatch")
   try require(sha256Hex(try readReference(root, document.patch, architecture)) === overlay.patchSha256, "Owned component patch provenance mismatch")
-  try require(JSON.stringify(overlay.nativeHost) === nativeHostOf(component.launcherSignerSha256, component.launcherApplication), "Owned component overlay launcher identity mismatch")
+  try require((try orDie(Effect.try(() => JSON.stringify(overlay.nativeHost)))) === nativeHostOf(component.launcherSignerSha256, component.launcherApplication), "Owned component overlay launcher identity mismatch")
   const documentResources = isRecord(document.resources) ? document.resources : {}
   const overlayResources = isRecord(overlay.resources) ? overlay.resources : {}
   const names = [...resourceNames(documentResources)].sort()
@@ -458,7 +459,7 @@ effect function verifyOwnedProvenance(root: string, pin: BrowserAppPin & { reado
   const args = new TextDecoder().decode(try readReference(root, document.gnArgs, architecture))
   try require(gnAssignment(args, "target_os") === '"android"' && gnAssignment(args, "target_cpu") === GN_CPU[architecture] && gnAssignment(args, "is_desktop_android") === "true",
     "Owned Chromium Desktop Android GN arguments mismatch")
-  try require(gnAssignment(args, "chrome_public_manifest_package") === JSON.stringify(OWNED_BROWSER_PACKAGE), "Owned Chromium GN package does not match the reviewed APK identity")
+  try require(gnAssignment(args, "chrome_public_manifest_package") === (try orDie(Effect.try(() => JSON.stringify(OWNED_BROWSER_PACKAGE)))), "Owned Chromium GN package does not match the reviewed APK identity")
 }
 
 effect function provenanceOf(root: string, pin: BrowserAppPin, architecture: Architecture) {
@@ -481,7 +482,7 @@ effect function readPins(vendorDir: string, arch: Architecture) {
   }
   const { browser, vault } = pins
   if (browser === undefined || vault === undefined) throw new BrowserPinsInvalid({ reason: "The browser and the vault app are pinned together" })
-  return { raw: JSON.stringify(raw), browser, vault }
+  return { raw: (try orDie(Effect.try(() => JSON.stringify(raw)))), browser, vault }
 }
 
 effect function stagingDestination(vendorDir: string, app: BrowserApp, arch: Architecture) {

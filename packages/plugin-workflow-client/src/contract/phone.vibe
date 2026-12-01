@@ -1,4 +1,5 @@
 // spec/workflow/authoring.md, "A draft uses the advertised operation catalog and only earlier step outputs"; spec/workflow/authoring.md, "A save receipt identifies the reviewed bytes and compiler"; spec/workflow/runScope.md, "A relative range resolves from the run's own day and needs a device that understands it"; spec/workflow/schedule.md, "A fresh occurrence uses the current reviewed version and exact cron instant"
+import { jsonText } from "@elizaos/total"
 import { acceptsDraft, admitsSaveReceipt, type DeviceOperation, type StepKind, type StepShape } from "../../gen/workflow__authoring.effect.vibe"
 import { relativeRangeProtocol } from "../../gen/workflow__runScope.effect.vibe"
 import { missedWindowMs } from "../../gen/core__occurrenceWindow.effect.vibe"
@@ -84,7 +85,7 @@ const operationOf: Readonly<Record<string, DeviceOperation>> = {
 const kindOf: Readonly<Record<string, StepKind>> = { Read: "ReadStep", If: "IfStep", Write: "WriteStep", Notify: "NotifyStep", Speak: "SpeakStep" }
 
 export function phoneWorkflowBytes(value: unknown): number {
-  return encoder.encode(JSON.stringify(value) ?? "").byteLength
+  return encoder.encode(jsonText(value) ?? "").byteLength
 }
 
 export function isPhoneWorkflowTimeZone(value: unknown): value is string {

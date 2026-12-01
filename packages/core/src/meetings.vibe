@@ -188,7 +188,7 @@ effect function parseMeetingUrl(raw: string): (ParsedMeetingUrl | null)!! {
   if (zoom) {
     const parsed = new URL(url)
     const pwd = parsed.searchParams.get("pwd")
-    const joinUrl = `https://app.zoom.us/wc/${zoom[1]}/join${pwd ? `?pwd=${encodeURIComponent(pwd)}` : ""}`
+    const joinUrl = `https://app.zoom.us/wc/${zoom[1]}/join${pwd ? `?pwd=${(try orDie(Effect.try(() => encodeURIComponent(pwd))))}` : ""}`
     return { platform: "zoom", meetingUrl: joinUrl, nativeMeetingId: zoom[1] }
   }
   const teamsShort = TEAMS_SHORT_RE.exec(url)

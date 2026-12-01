@@ -35,7 +35,7 @@ effect function listDevices(tx: Tx, flags: OperatorFlags, now: number) {
   for (const row of rows) {
     const key = inspectKey(row, now) catch () => undefined
     if (key?.reason === "NoReason") {
-      listed.push(JSON.stringify({ deviceName: toText(row.device_name) ?? "", createdAt: toInt(row.issued_at), expiresAt: key.expiresAt } satisfies DeviceRow))
+      listed.push((try orDie(Effect.try(() => JSON.stringify({ deviceName: toText(row.device_name) ?? "", createdAt: toInt(row.issued_at), expiresAt: key.expiresAt } satisfies DeviceRow)))))
     }
   }
   return listed

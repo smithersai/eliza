@@ -1,4 +1,5 @@
 // spec/os/build/androidHost.md, "Story: Generate my app's Android host from data"; spec/os/agentService/config.md, "Story: Start my agent with my character, policy and model"
+import { jsonText } from "@elizaos/total"
 import { mergedNodes } from "../../gen/os__build__androidHost.effect.vibe"
 import { admitHostProfile, type AndroidHostProfile, type ConfigField, type HostOsModule, type HostSource, type SourceKind } from "./android-host-profile.vibe"
 import { admitAgentBytes } from "./agent-config.vibe"
@@ -125,7 +126,7 @@ function manifestNodes(text: string, namespace: string | undefined): ManifestNod
 }
 
 function gradleField(field: ConfigField) {
-  return { type: field.kind, name: field.name, value: JSON.stringify(field.value) }
+  return { type: field.kind, name: field.name, value: jsonText(field.value) }
 }
 
 function hostManifest(profile: AndroidHostProfile, service: string | undefined, removals: Removals): string | undefined {
@@ -315,7 +316,7 @@ effect function writeHost(consumer: string, output: string, appId: string, files
   const fileSystem = try FileSystem.FileSystem
   const path = try Path.Path
   const { markerPath, owned, previous } = try claimOutput(consumer, output, appId, files)
-  const marker = (listed: readonly string[]) => `${JSON.stringify({ schema: 2, output: owned, appId, files: listed }, null, 2)}\n`
+  const marker = (listed: readonly string[]) => `${jsonText({ schema: 2, output: owned, appId, files: listed }, null, 2)}\n`
   try fileSystem.makeDirectory(output, { recursive: true })
   try fileSystem.writeFileString(markerPath, marker([...new Set([...previous, ...files.keys()])]))
   for (const [relative, file] of files) {
@@ -472,7 +473,7 @@ export effect function generateAndroidHost(options: GenerateAndroidHost) {
     modules,
     runtimeMain: runtimeMain ?? null,
   }
-  try add(PROFILE_DOCUMENT, `${JSON.stringify(document, null, 2)}\n`)
+  try add(PROFILE_DOCUMENT, `${(try orDie(Effect.try(() => JSON.stringify(document, null, 2))))}\n`)
   for (const name of ["build.gradle", "settings.gradle"]) try add(name, try fileSystem.readFileString(path.join(templates, name)))
   const appGradle = try fileSystem.readFileString(path.join(templates, "app.gradle"))
   try add("app/build.gradle", runtimeMain === undefined ? appGradle : preserveRuntimeBytes(appGradle))

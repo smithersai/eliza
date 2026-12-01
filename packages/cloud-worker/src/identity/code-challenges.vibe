@@ -142,7 +142,7 @@ effect function deliverCode(destination: string, code: string, due: ChallengeEff
 effect function sendCode(request: SendRequest) {
   const deployment = try Deployment
   const { smsCountries, smsHourlyBudget } = deployment.settings.signIn
-  const countryAllowed = smsCountries.some((prefix) => request.destination.startsWith(prefix))
+  const countryAllowed = (try orDie(Effect.try(() => smsCountries.some((prefix) => request.destination.startsWith(prefix)))))
   if (!sendAllowed(request.method, request.purpose, countryAllowed)) throw refused("InvalidRequest")
   const digest = try keyedDigest(request.destination)
   try admitAll(sendChecks(request, digest))

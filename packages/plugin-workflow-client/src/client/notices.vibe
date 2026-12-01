@@ -1,4 +1,5 @@
 // spec/workflow/notices.md, "A notice opens only its own run, at its own version, of a workflow still present"; spec/workflow/notices.md, "A pending approval is offered again only while its run is unchanged and unsettled"; spec/workflow/notices.md, "A finished result is offered only for its own run, while its owner is current, under one identity per scope, run and version"; spec/workflow/approvals.md, "Device steps require the exact reviewed scope and enrolled device"
+import { uriComponent } from "@elizaos/total"
 import { openNotice, resultDecision, resultIdentity, resumesApprovalNotice } from "../../gen/workflow__notices.effect.vibe"
 import { workflowSha } from "../contract/phone.vibe"
 import type { WorkflowPhoneReview } from "../contract/device.vibe"
@@ -79,7 +80,7 @@ export effect function workflowNoticeOffers(request: WorkflowRequest): WorkflowN
   let page = first
   while (!page.complete) {
     const after = page.nextSequence
-    page = try noticePage(request, `${NATIVE_NOTICE_PAGE}&nativeEpoch=${encodeURIComponent(first.nativeEpoch)}&afterSequence=${after}&throughSequence=${first.throughSequence}`)
+    page = try noticePage(request, `${NATIVE_NOTICE_PAGE}&nativeEpoch=${(try orDie(Effect.try(() => encodeURIComponent(first.nativeEpoch))))}&afterSequence=${after}&throughSequence=${first.throughSequence}`)
     if (page.nativeEpoch !== first.nativeEpoch || page.throughSequence !== first.throughSequence || (!page.complete && page.nextSequence <= after)) throw noticeInboxInvalid()
     collect(page)
   }
@@ -142,7 +143,7 @@ export function workflowNoticeReads(client: WorkflowClient): WorkflowNoticeReads
 }
 
 export function workflowRunDeepLink(route: Pick<WorkflowNoticeRoute, "workflowId" | "runId" | "versionId">): string {
-  return `eliza://workflows/runs/${encodeURIComponent(route.runId)}?workflowId=${encodeURIComponent(route.workflowId)}&versionId=${encodeURIComponent(route.versionId)}`
+  return `eliza://workflows/runs/${uriComponent(route.runId)}?workflowId=${uriComponent(route.workflowId)}&versionId=${uriComponent(route.versionId)}`
 }
 
 export function parseWorkflowRunDeepLink(link: string): Pick<WorkflowNoticeRoute, "workflowId" | "runId" | "versionId"> | undefined {

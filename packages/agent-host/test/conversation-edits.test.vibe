@@ -151,7 +151,7 @@ it.effect('Fork at my own message: the copy is whole before it is listed, a retr
   const published = try history(agent, pendingId)
   const finally_ = try listed(agent)
   const notes = try open(agent, "Notes")
-  const long = "a".repeat(70_000)
+  const long = (try orDie(Effect.try(() => "a".repeat(70_000))))
   const [longId, next] = try host("seed stored content", () => seedStoredContent(runtime, notes.roomId, long, base))
   const noted = try forkAt(agent, notes.id, { messageId: next, requestId: "n1", expectedText: "next" })
   const stored = try host("stored copies", () => storedCopies(runtime, noted.conversation?.roomId ?? notes.roomId))
@@ -197,16 +197,16 @@ it.effect('Redact a secret: the message, its exact copies and the model-call log
     { text: secret, agent: false }, { text: secret, agent: true }, { text: "ok, noted", agent: false },
   ], base)
   const [elsewhere] = try seed(agent, other.roomId, [{ text: secret, agent: false }], base + 10)
-  const longSecret = `${secret} `.repeat(5_000)
+  const longSecret = (try orDie(Effect.try(() => `${secret} `.repeat(5_000))))
   const longSaid = try host("seed long secret", () => seedLong(runtime, private_.roomId, longSecret, base + 3))
   const longSegments = try host("long secret segments", () => textSegmentsOf(runtime, longSaid))
   const beforeHistory = try history(agent, private_.id)
   const beforeSearch = try ask(agent, { method: "GET", path: "/api/conversations/messages/search?q=4321" })
   const beforeHits = (beforeSearch.body as { results: readonly { messageId: string; text: string }[] }).results
-  assert.deepStrictEqual({
+  try Effect.try(() => assert.deepStrictEqual({
     history: [beforeHistory.status, beforeHistory.messages.some(({ id, text }) => id === longSaid && text === longSecret)],
     search: [beforeSearch.status, beforeHits.some(({ messageId, text }) => messageId === longSaid && text === longSecret)],
-  }, { history: [200, true], search: [200, true] })
+  }, { history: [200, true], search: [200, true] }))
   try host("model-call logs", () => seedLogs(runtime, [
     { roomId: private_.roomId, type: "useModel:TEXT_LARGE", prompt: `The owner said: ${secret}` },
     { roomId: private_.roomId, type: "useModel:TEXT_SMALL", prompt: "unrelated" },

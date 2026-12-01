@@ -74,12 +74,13 @@
   "dependencies": {
     "@effect/platform-node": "4.1.1",
     "@effect/platform-node-shared": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "effect": "4.1.1",
     "esbuild": "catalog:",
     "jsonc-parser": "3.3.1",
     "punycode": "catalog:",
     "tldts": "catalog:",
-    "vibelang-runtime": "0.0.13",
+    "vibelang-runtime": "0.0.15",
     "yauzl": "3.4.0"
   },
   "devDependencies": {
@@ -91,8 +92,8 @@
     "@types/yauzl": "3.4.0",
     "playwright": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "vibelang": "0.0.15",
+    "vibelang-vite": "0.0.15",
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"

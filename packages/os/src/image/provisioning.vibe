@@ -461,7 +461,7 @@ export effect function writeSecureCameraOverlay(output: string, source: CameraSo
         {
           "secure-camera/overlay/frameworks/base/core/res/res/values/config.xml": `<?xml version="1.0" encoding="utf-8"?>\n<resources><bool name="config_cameraDoubleTapPowerGestureEnabled">true</bool></resources>\n`,
           "secure-camera/overlay/frameworks/base/packages/SystemUI/res/values/config.xml": `<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="config_cameraGesturePackage" translatable="false">${staged.gesturePackage}</string></resources>\n`,
-          "secure-camera/source-evidence.json": `${JSON.stringify({ gesturePackage: staged.gesturePackage, contractSha256: contract, sourceVerified: true, imageVerified: false, lockedCaptureVerified: false }, null, 2)}\n`,
+          "secure-camera/source-evidence.json": `${(try orDie(Effect.try(() => JSON.stringify({ gesturePackage: staged.gesturePackage, contractSha256: contract, sourceVerified: true, imageVerified: false, lockedCaptureVerified: false }, null, 2))))}\n`,
         },
         `\n${directoryLine("secure_camera_dir", "secure-camera")}\nPRODUCT_PACKAGES += Camera2\nPRODUCT_PACKAGE_OVERLAYS += $(secure_camera_dir)/overlay\n`,
       )
@@ -508,7 +508,7 @@ effect function changedPaths(porcelain: string, module: string) {
   for (let index = 0; index < entries.length; index += 1) {
     const row = entries[index] ?? ""
     if (row === "") continue
-    if (row.length < 4 || row[2] !== " ") throw new SecureCameraSourceRefused({ module, message: `Unexpected git status entry ${JSON.stringify(row)}` })
+    if (row.length < 4 || row[2] !== " ") throw new SecureCameraSourceRefused({ module, message: `Unexpected git status entry ${(try orDie(Effect.try(() => JSON.stringify(row))))}` })
     paths.push(row.slice(3))
     if (/[RC]/.test(row.slice(0, 2))) {
       index += 1

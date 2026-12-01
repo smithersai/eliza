@@ -1,4 +1,5 @@
 // spec/cloud/identity/federatedSignIn.md, "Story: Sign in with Google in the browser"; spec/cloud/identity/federatedSignIn.md, "Story: Sign in with the device's Google account"; spec/cloud/identity/federatedSignIn.md, "A callback returns a one-minute code only after Google's verified identity and the code are stored, and otherwise one error of the closed list"
+import { repeated } from "@elizaos/total"
 import { assert, describe, it } from "@effect/vitest"
 import { decodeRegistration, registerClient } from "../../src/native-clients/registry.vibe"
 import type { Tx } from "../../src/store/connection.vibe"
@@ -15,7 +16,7 @@ const app = {
   certFingerprints: ["E3:DC:37:EF:3F:94:F0:CB:F5:06:F2:6E:CD:F7:99:99:29:C2:B2:D0:53:D1:63:83:56:91:F7:C9:67:F6:7E:A5"],
   signInReturn, billingReturn: `${web}/apps/one/billing`, credentialTtlMs: 30 * 86_400_000, nativeGoogle: true, enabled: true
 }
-const verifier = "v".repeat(43)
+const verifier = repeated("v", 43)
 
 function refusal(answer: Answer): string {
   const body = answer.body as { readonly error?: string; readonly reason?: string }
@@ -58,7 +59,7 @@ describe("WP1 Identity: Google sign-in", () => {
     const returned = try tryPromise(() => visit(`${cloud.url}${callbackPath}`))
     const back = fragment(returned.location)
     const code = back.get("code") ?? ""
-    const wrongVerifier = try exchange(cloud, code, { codeVerifier: "w".repeat(43) })
+    const wrongVerifier = try exchange(cloud, code, { codeVerifier: (try orDie(Effect.try(() => "w".repeat(43)))) })
     const wrongReturn = try exchange(cloud, code, { redirectUri: `${web}/apps/one/billing` })
     const signed = try exchange(cloud, code)
     const replayed = try exchange(cloud, code)

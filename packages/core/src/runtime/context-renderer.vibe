@@ -1,4 +1,5 @@
 // spec/core/execution.md, "Story: Settle an action before publishing its callback"; spec/core/context.md, "A message's stamp is its local date and minute, with the year only when it is not the newest year and an offset only when the minute alone names no one instant"
+import { jsonText } from "@elizaos/total"
 import { stampNamesYear, stampOffset } from "../../gen/core__context.ts"
 import type { ChatMessage, ChatMessageRole, PromptSegment } from "../types/model.vibe"
 import { isPlainObject } from "../utils/type-guards.vibe"
@@ -196,7 +197,7 @@ function textFromUnknown(value: unknown): string {
   if (typeof value === "string") {
     return value
   }
-  return JSON.stringify(value)
+  return jsonText(value)
 }
 
 const DIALOGUE_CONTENT_FIELDS = new Set([
@@ -362,13 +363,13 @@ function renderMessageContent(event: ContextMessageEvent): string {
     }
   }
   if ("attachments" in content && Array.isArray(content.attachments)) {
-    lines.push(`attachments: ${JSON.stringify(content.attachments)}`)
+    lines.push(`attachments: ${jsonText(content.attachments)}`)
   }
   return lines.join("\n\n")
 }
 
 function renderEvidenceValue(value: unknown): string {
-  return value === undefined ? "undefined" : JSON.stringify(value)
+  return value === undefined ? "undefined" : jsonText(value)
 }
 
 function toChatRole(role: string | undefined): ChatMessageRole {

@@ -1,4 +1,5 @@
 // spec/agentOrchestrator/sessionAdmission.md, "Story: Admit coding agent sessions within concurrency and disk limits"; spec/agentOrchestrator/sessionAdmission.md, "A turn completes only when the agent itself ends it"; spec/agentOrchestrator/index.md, "Only the owner directs coding agents, and a message without a session id reaches only its own room's subagents"; spec/agentOrchestrator/index.md, "Story: Direct an authorized task to the intended subagent and evaluate its result"
+import { ranSync } from "@elizaos/total"
 module node {
   import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
   import { randomUUID } from "node:crypto"
@@ -507,7 +508,7 @@ export class AcpService extends Service {
   }
 
   setDiskBackpressure(blocked: boolean): AdmissionPool {
-    return runSync(effect { return this.admissionStep({ type: "setDiskBackpressure", blocked }) catch () => this.poolState })
+    return ranSync(effect { return this.admissionStep({ type: "setDiskBackpressure", blocked }) catch () => this.poolState })
   }
 
   getCapacity(): AcpCapacity {

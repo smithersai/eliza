@@ -12,7 +12,7 @@ const created = Schema.decodeUnknownOption(Created)
 export effect function conversation(agent: InProcess) {
   const answer = try call(agent, { method: "POST", path: "/api/conversations", body: {} })
   const decoded = "json" in answer ? created(answer.json) : Option.none()
-  if (decoded._tag !== "Some") return try Effect.die(new Error(`The conversation was not created: ${JSON.stringify(answer)}`))
+  if (decoded._tag !== "Some") return try Effect.die(new Error(`The conversation was not created: ${(try orDie(Effect.try(() => JSON.stringify(answer))))}`))
   return decoded.value.conversation
 }
 

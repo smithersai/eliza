@@ -1,4 +1,5 @@
 // spec/agent/host/launch.md, "Story: Start the agent from one launch document"; spec/agent/views.md, "Views are declared once at boot with distinct ids, paths and names, and never change after"; spec/agent/host/launch.md, "The launch frame is one stdin line with the token, the epoch, and the optional credential and storage key"; spec/agent/models/binding.md, "A key is held only in the slot of the backend it was given for, and only as a bearer credential that slot accepts"
+import { jsonText } from "@elizaos/total"
 const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50), Schema.isTrimmed())
 const Nonblank = Schema.String.check(Schema.isPattern(/\S/))
 const PositiveInteger = Schema.Int.check(Schema.isGreaterThan(0))
@@ -21,7 +22,7 @@ const View = Schema.Struct({
   path: Schema.String.check(Schema.isMaxLength(256), Schema.isPattern(/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+$/)),
   aliases: Schema.optionalKey(Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z](?:[a-z0-9 _-]{0,30}[a-z0-9])?$/))).check(Schema.isMinLength(1), Schema.isMaxLength(4))),
 })
-const Views = Schema.Array(View).check(Schema.isMaxLength(32), Schema.makeFilter((views) => new TextEncoder().encode(JSON.stringify(views)).byteLength <= 16384))
+const Views = Schema.Array(View).check(Schema.isMaxLength(32), Schema.makeFilter((views) => new TextEncoder().encode(jsonText(views)).byteLength <= 16384))
 
 const Examples = Schema.Array(Schema.Struct({
   name: Nonblank,

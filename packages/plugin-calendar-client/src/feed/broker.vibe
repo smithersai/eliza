@@ -1,4 +1,5 @@
 // spec/calendar/managedFeed.md, "Story: Read the connected Calendar and keep its source information intact"; spec/calendar/managedFeed.md, "The resident accepts only a whole Cloud answer for the exact selected calendar"; spec/calendar/actions.md, "The managed Google calendar is read and changed as one of the active account's calendars"
+import { uriComponent } from "@elizaos/total"
 import type { CloudLinkReply, CloudLinkRequest, CloudLinkService } from "@elizaos/agent"
 import { managedCalendarAnswerAccepted, managedCatalogAccepted, type ManagedCalendarAnswer, type ManagedCalendarCall } from "../../gen/calendar__managedFeed.effect.vibe"
 import { sourceKeyId, type CalendarEvent, type CalendarEventFields, type CalendarFeed, type CalendarSourceKey, type CalendarSummary } from "../model.vibe"
@@ -50,14 +51,14 @@ export type CloudCalendarLink = Pick<CloudLinkService, "request">
 const google = "/api/v1/eliza/google"
 const calendarRead = "google.calendar.read"
 const query = (values: Readonly<Record<string, string>>) => new URLSearchParams(values).toString()
-const eventPath = (externalId: string) => `${google}/calendar/events/${encodeURIComponent(externalId)}`
+const eventPath = (externalId: string) => `${google}/calendar/events/${uriComponent(externalId)}`
 
 export function managedEventId(grantId: string, calendarId: string, externalId: string): string {
-  return `${grantId}:${encodeURIComponent(calendarId)}:${externalId}`
+  return `${grantId}:${uriComponent(calendarId)}:${externalId}`
 }
 
 export function managedExternalId(source: CalendarSourceKey, eventId: string): string | undefined {
-  const prefix = `${source.grantId}:${encodeURIComponent(source.calendarId)}:`
+  const prefix = `${source.grantId}:${uriComponent(source.calendarId)}:`
   return eventId.startsWith(prefix) && eventId.length > prefix.length ? eventId.slice(prefix.length) : undefined
 }
 

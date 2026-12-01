@@ -1,4 +1,5 @@
 // spec/os/build/runtimePayload.md, "Story: Ship the agent with a pinned Node runtime"; spec/os/build/runtimePayload.md, "Story: Ship only the files my build listed"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { FetchHttpClient } from "effect/http"
@@ -89,7 +90,7 @@ const VERSION = "26.13.1"
 const NDK = "29.0.14206865"
 const ARM_ASSET = "/android-node/node-android-arm64-v8a.zip"
 const X86_ASSET = "/android-node/node-android-x86_64.zip"
-const BUILD_COMMIT = "c".repeat(40)
+const BUILD_COMMIT = repeated("c", 40)
 const NOTICE_PATH = "assets/agent/notices/node/LICENSE"
 const NOTICE_TEXT = "Node.js fixture license\n"
 
@@ -106,7 +107,7 @@ effect function lockFile(root: string, entries: typeof NodeLockFile.Type.entries
   const path = try Path.Path
   const file = path.join(root, "node.lock.json")
   try writeTree(root, {
-    "node.lock.json": JSON.stringify({ version: VERSION, ndk: NDK, apiLevel: 29, sourceSha256: "e".repeat(64), buildCommit: BUILD_COMMIT, entries }),
+    "node.lock.json": (try orDie(Effect.try(() => JSON.stringify({ version: VERSION, ndk: NDK, apiLevel: 29, sourceSha256: (try orDie(Effect.try(() => "e".repeat(64)))), buildCommit: BUILD_COMMIT, entries })))),
   })
   return file
 }
@@ -121,7 +122,7 @@ effect function refusal(options: StageRuntimePayload) {
 effect function pinnedBundle(root: string, agent: string, manifest: Readonly<Record<string, unknown>>, pin: string) {
   const path = try Path.Path
   const dir = path.join(root, `bundle-${pin}`)
-  try writeTree(dir, { "agent.mjs": agent, "manifest.json": JSON.stringify({ ...manifest, workflowWorkerSha256: pin }) })
+  try writeTree(dir, { "agent.mjs": agent, "manifest.json": (try orDie(Effect.try(() => JSON.stringify({ ...manifest, workflowWorkerSha256: pin })))) })
   return dir
 }
 
@@ -151,7 +152,7 @@ it.effect("Ship the agent with a pinned Node runtime and only the files my build
     const inventoryText = try files.readFileString(path.join(main, INVENTORY_ASSET))
     const agentText = try files.readFileString(path.join(bundleDir, "agent.mjs"))
     const manifestText = try files.readFileString(path.join(bundleDir, "manifest.json"))
-    assert.deepStrictEqual(try Effect.try(() => JSON.parse(inventoryText)), {
+    try Effect.try(() => assert.deepStrictEqual(JSON.parse(inventoryText), {
       schema: 1,
       files: [
         { path: "assets/agent/agent.mjs", sha256: sha256(agentText), size: agentText.length },
@@ -159,76 +160,96 @@ it.effect("Ship the agent with a pinned Node runtime and only the files my build
         { path: NOTICE_PATH, sha256: sha256(NOTICE_TEXT), size: NOTICE_TEXT.length },
         { path: "lib/arm64-v8a/libeliza_node.so", sha256: sha256(elf), size: elf.length },
       ],
-    })
-    assert.strictEqual(try files.readFileString(path.join(main, NOTICE_PATH)), NOTICE_TEXT)
-    assert.strictEqual((try files.stat(path.join(main, "jniLibs", "arm64-v8a", "libeliza_node.so"))).mode & 0o777, 0o755)
-    assert.strictEqual(staged.workflowWorker, undefined)
-    assert.strictEqual(try refusal({ ...base, output: out("admitted") }), "PayloadOutputExists")
+    }))
+    const tried1 = try files.readFileString(path.join(main, NOTICE_PATH))
+    try Effect.try(() => assert.strictEqual(tried1, NOTICE_TEXT))
+    const tried2 = try files.stat(path.join(main, "jniLibs", "arm64-v8a", "libeliza_node.so"))
+    try Effect.try(() => assert.strictEqual((tried2).mode & 0o777, 0o755))
+    try Effect.try(() => assert.strictEqual(staged.workflowWorker, undefined))
+    const tried3 = try refusal({ ...base, output: out("admitted") })
+    try Effect.try(() => assert.strictEqual(tried3, "PayloadOutputExists"))
 
     const abis = ["arm64-v8a", "x86_64"] as const
     const bothAbis = try stageRuntimePayload({ ...base, abi: abis, output: out("both-abis") })
-    assert.deepStrictEqual(bothAbis.inventory.filter((row) => row.path === NOTICE_PATH), [{ path: NOTICE_PATH, sha256: sha256(NOTICE_TEXT), size: NOTICE_TEXT.length }])
+    try Effect.try(() => assert.deepStrictEqual(bothAbis.inventory.filter((row) => row.path === NOTICE_PATH), [{ path: NOTICE_PATH, sha256: sha256(NOTICE_TEXT), size: NOTICE_TEXT.length }]))
 
-    const wrongDigest = try lockFile(path.join(root, "wrong-digest"), [{ ...armEntry, sha256: "0".repeat(64) }])
-    assert.strictEqual(try refusal({ ...base, lock: wrongDigest, output: out("digest") }), "RuntimeNotPinned arm64-v8a")
-    assert.strictEqual(try refusal({ ...base, runtimes: [{ kind: "fetched", abi: "arm64-v8a", url: `${served.base}/elsewhere/node.zip` }], output: out("url") }), "RuntimeNotPinned arm64-v8a")
+    const wrongDigest = try lockFile(path.join(root, "wrong-digest"), [{ ...armEntry, sha256: (try orDie(Effect.try(() => "0".repeat(64)))) }])
+    const tried4 = try refusal({ ...base, lock: wrongDigest, output: out("digest") })
+    try Effect.try(() => assert.strictEqual(tried4, "RuntimeNotPinned arm64-v8a"))
+    const tried5 = try refusal({ ...base, runtimes: [{ kind: "fetched", abi: "arm64-v8a", url: `${served.base}/elsewhere/node.zip` }], output: out("url") })
+    try Effect.try(() => assert.strictEqual(tried5, "RuntimeNotPinned arm64-v8a"))
     const missingArchive = try lockFile(path.join(root, "missing-archive"), [{ ...armEntry, url: `${served.base}/missing.zip` }])
-    assert.strictEqual(try refusal({ ...base, lock: missingArchive, runtimes: [], output: out("missing") }), "RuntimeFetchFailed")
+    const tried6 = try refusal({ ...base, lock: missingArchive, runtimes: [], output: out("missing") })
+    try Effect.try(() => assert.strictEqual(tried6, "RuntimeFetchFailed"))
     const changedArchive = try lockFile(path.join(root, "changed-archive"), [{ ...armEntry, url: `${served.base}/no-notice.zip` }])
-    assert.strictEqual(try refusal({ ...base, lock: changedArchive, runtimes: [], output: out("archive-digest") }), "RuntimeNotPinned arm64-v8a")
+    const tried7 = try refusal({ ...base, lock: changedArchive, runtimes: [], output: out("archive-digest") })
+    try Effect.try(() => assert.strictEqual(tried7, "RuntimeNotPinned arm64-v8a"))
     const noNotice = try lockFile(path.join(root, "no-notice"), [{ ...armEntry, url: `${served.base}/no-notice.zip`, archiveSha256: sha256(noNoticeZip) }])
-    assert.strictEqual(try refusal({ ...base, lock: noNotice, runtimes: [], output: out("no-notice") }), "RuntimeFetchFailed")
+    const tried8 = try refusal({ ...base, lock: noNotice, runtimes: [], output: out("no-notice") })
+    try Effect.try(() => assert.strictEqual(tried8, "RuntimeFetchFailed"))
     const differingNotice = try lockFile(path.join(root, "different-notice"), [armEntry, { ...x86Entry, url: `${served.base}/different-notice.zip`, archiveSha256: sha256(differentNoticeZip) }])
-    assert.strictEqual(try refusal({ ...base, abi: abis, lock: differingNotice, output: out("different-notice") }), "PayloadInputInvalid")
+    const tried9 = try refusal({ ...base, abi: abis, lock: differingNotice, output: out("different-notice") })
+    try Effect.try(() => assert.strictEqual(tried9, "PayloadInputInvalid"))
 
     const built = path.join(root, "built")
     try writeTree(built, {
       "libeliza_node.so": elf,
-      "node-runtime.json": JSON.stringify({ schema: 1, abi: "arm64-v8a", version: VERSION, ndk: NDK, apiLevel: 29, sha256: sha256(elf) }),
+      "node-runtime.json": (try orDie(Effect.try(() => JSON.stringify({ schema: 1, abi: "arm64-v8a", version: VERSION, ndk: NDK, apiLevel: 29, sha256: sha256(elf) })))),
     })
-    assert.strictEqual(try refusal({ ...base, runtimes: [...base.runtimes, { kind: "built", dir: built }], output: out("second") }), "RuntimeLayoutInvalid arm64-v8a")
-    assert.strictEqual(try refusal({ ...base, nativeLibraries: [{ abi: "arm64-v8a", file: path.join(built, "libeliza_node.so"), sha256: sha256(elf) }], output: out("library") }), "RuntimeLayoutInvalid arm64-v8a")
+    const tried10 = try refusal({ ...base, runtimes: [...base.runtimes, { kind: "built", dir: built }], output: out("second") })
+    try Effect.try(() => assert.strictEqual(tried10, "RuntimeLayoutInvalid arm64-v8a"))
+    const tried11 = try refusal({ ...base, nativeLibraries: [{ abi: "arm64-v8a", file: path.join(built, "libeliza_node.so"), sha256: sha256(elf) }], output: out("library") })
+    try Effect.try(() => assert.strictEqual(tried11, "RuntimeLayoutInvalid arm64-v8a"))
     const builtX86 = path.join(root, "built-x86")
     try writeTree(builtX86, {
       "libeliza_node.so": x86Elf,
-      "node-runtime.json": JSON.stringify({ schema: 1, abi: "x86_64", version: VERSION, ndk: NDK, apiLevel: 29, sha256: sha256(x86Elf) }),
+      "node-runtime.json": (try orDie(Effect.try(() => JSON.stringify({ schema: 1, abi: "x86_64", version: VERSION, ndk: NDK, apiLevel: 29, sha256: sha256(x86Elf) })))),
     })
-    assert.strictEqual(try refusal({ ...base, runtimes: [...base.runtimes, { kind: "built", dir: builtX86 }], output: out("untargeted") }), "RuntimeLayoutInvalid x86_64")
+    const tried12 = try refusal({ ...base, runtimes: [...base.runtimes, { kind: "built", dir: builtX86 }], output: out("untargeted") })
+    try Effect.try(() => assert.strictEqual(tried12, "RuntimeLayoutInvalid x86_64"))
     const onlyBuilt = try stageRuntimePayload({ ...base, runtimes: [{ kind: "built", dir: built }], output: out("built") })
-    assert.deepStrictEqual(onlyBuilt.inventory.filter((row) => row.path === NOTICE_PATH), [])
-    assert.strictEqual(try refusal({ abi: base.abi, bundleDir, runtimes: [{ kind: "built", dir: built }], output: out("packaged-lock") }), "RuntimeNotPinned arm64-v8a")
+    try Effect.try(() => assert.deepStrictEqual(onlyBuilt.inventory.filter((row) => row.path === NOTICE_PATH), []))
+    const tried13 = try refusal({ abi: base.abi, bundleDir, runtimes: [{ kind: "built", dir: built }], output: out("packaged-lock") })
+    try Effect.try(() => assert.strictEqual(tried13, "RuntimeNotPinned arm64-v8a"))
 
     const addonBundle = path.join(root, "addon-bundle")
     try writeTree(addonBundle, { "agent.mjs": agentText, "manifest.json": manifestText, "native/sqlite.node": "addon" })
-    assert.strictEqual(try refusal({ ...base, bundleDir: addonBundle, output: out("addon") }), "ForbiddenContent assets/agent/native/sqlite.node")
+    const tried14 = try refusal({ ...base, bundleDir: addonBundle, output: out("addon") })
+    try Effect.try(() => assert.strictEqual(tried14, "ForbiddenContent assets/agent/native/sqlite.node"))
     const noticeBundle = path.join(root, "notice-bundle")
     try writeTree(noticeBundle, { "agent.mjs": agentText, "manifest.json": manifestText, "notices/node/LICENSE": "Bundle-supplied notice" })
-    assert.strictEqual(try refusal({ ...base, bundleDir: noticeBundle, runtimes: [{ kind: "built", dir: built }], output: out("notice-collision") }), "PayloadInputInvalid")
+    const tried15 = try refusal({ ...base, bundleDir: noticeBundle, runtimes: [{ kind: "built", dir: built }], output: out("notice-collision") })
+    try Effect.try(() => assert.strictEqual(tried15, "PayloadInputInvalid"))
 
     const models = path.join(root, "models")
     try writeTree(models, { "small.gguf": "weights" })
-    assert.strictEqual(try refusal({ ...base, extraAssets: [{ dir: models, name: "models", files: [{ path: "small.gguf", sha256: sha256("weights") }] }], output: out("model") }), "ForbiddenContent assets/models/small.gguf")
+    const tried16 = try refusal({ ...base, extraAssets: [{ dir: models, name: "models", files: [{ path: "small.gguf", sha256: sha256("weights") }] }], output: out("model") })
+    try Effect.try(() => assert.strictEqual(tried16, "ForbiddenContent assets/models/small.gguf"))
 
     const sounds = path.join(root, "sounds")
     try writeTree(sounds, { "chime.ogg": "chime", "extra.ogg": "unlisted" })
-    assert.strictEqual(try refusal({ ...base, extraAssets: [{ dir: sounds, name: "sounds", files: [{ path: "chime.ogg", sha256: sha256("chime") }] }], output: out("unlisted") }), "InventoryInexact assets/sounds/extra.ogg")
+    const tried17 = try refusal({ ...base, extraAssets: [{ dir: sounds, name: "sounds", files: [{ path: "chime.ogg", sha256: sha256("chime") }] }], output: out("unlisted") })
+    try Effect.try(() => assert.strictEqual(tried17, "InventoryInexact assets/sounds/extra.ogg"))
     const withSounds = try stageRuntimePayload({ ...base, extraAssets: [{ dir: sounds, name: "sounds", files: [{ path: "chime.ogg", sha256: sha256("chime") }, { path: "extra.ogg", sha256: sha256("unlisted") }] }], output: out("sounds") })
-    assert.deepStrictEqual(withSounds.inventory.filter((row) => row.path.startsWith("assets/sounds/")).map((row) => row.path), ["assets/sounds/chime.ogg", "assets/sounds/extra.ogg"])
+    try Effect.try(() => assert.deepStrictEqual(withSounds.inventory.filter((row) => row.path.startsWith("assets/sounds/")).map((row) => row.path), ["assets/sounds/chime.ogg", "assets/sounds/extra.ogg"]))
 
     const worker = path.join(root, "worker")
     try writeTree(worker, { "worker.mjs": "export const worker = 1\n", "lib/helper.mjs": "export {}\n" })
     const manifest: Record<string, unknown> = try Effect.try(() => JSON.parse(manifestText))
     const workerSha = sha256("export const worker = 1\n")
     const workflowWorker = { dir: worker, executable: "worker.mjs" }
-    assert.strictEqual(try refusal({ ...base, bundleDir: try pinnedBundle(root, agentText, manifest, "1".repeat(64)), workflowWorker, output: out("worker-mismatch") }), "WorkerNotPinned workflow worker")
-    assert.strictEqual(try refusal({ ...base, bundleDir: try pinnedBundle(root, agentText, manifest, workerSha), output: out("pin-only") }), "WorkerNotPinned workflow worker")
-    assert.strictEqual(try refusal({ ...base, workflowWorker, output: out("worker-only") }), "WorkerNotPinned workflow worker")
+    const tried18 = try refusal({ ...base, bundleDir: try pinnedBundle(root, agentText, manifest, "1".repeat(64)), workflowWorker, output: out("worker-mismatch") })
+    try Effect.try(() => assert.strictEqual(tried18, "WorkerNotPinned workflow worker"))
+    const tried19 = try refusal({ ...base, bundleDir: try pinnedBundle(root, agentText, manifest, workerSha), output: out("pin-only") })
+    try Effect.try(() => assert.strictEqual(tried19, "WorkerNotPinned workflow worker"))
+    const tried20 = try refusal({ ...base, workflowWorker, output: out("worker-only") })
+    try Effect.try(() => assert.strictEqual(tried20, "WorkerNotPinned workflow worker"))
     const withWorker = try stageRuntimePayload({ ...base, bundleDir: try pinnedBundle(root, agentText, manifest, workerSha), workflowWorker, output: out("worker") })
-    assert.deepStrictEqual(withWorker.workflowWorker, { runtimeDir: "agent/workflow-worker", executable: "worker.mjs", sha256: workerSha })
-    assert.includeMembers(withWorker.inventory.map((row) => row.path), ["assets/agent/workflow-worker/worker.mjs", "assets/agent/workflow-worker/lib/helper.mjs"])
+    try Effect.try(() => assert.deepStrictEqual(withWorker.workflowWorker, { runtimeDir: "agent/workflow-worker", executable: "worker.mjs", sha256: workerSha }))
+    try Effect.try(() => assert.includeMembers(withWorker.inventory.map((row) => row.path), ["assets/agent/workflow-worker/worker.mjs", "assets/agent/workflow-worker/lib/helper.mjs"]))
 
     const leftovers = (try files.readDirectory(path.join(root, "out"))).sort()
-    assert.deepStrictEqual(leftovers, ["admitted", "both-abis", "built", "sounds", "worker"])
+    try Effect.try(() => assert.deepStrictEqual(leftovers, ["admitted", "both-abis", "built", "sounds", "worker"]))
   }
 })
 
@@ -257,27 +278,35 @@ it.effect('Start the agent only on an intact payload: a damaged extraction is re
     const none: Extraction = { tag: "NotExtracted" }
     const current: Extraction = { tag: "ExtractedFor", versionCode: 7 }
 
-    assert.deepStrictEqual([startCheck(none, 7, false, [], false), startCheck(current, 7, true, device(agentText, elf), false)], ["ExtractPayload", "PayloadReady"])
-    assert.deepStrictEqual(try start(), [])
+    try Effect.try(() => assert.deepStrictEqual([startCheck(none, 7, false, [], false), startCheck(current, 7, true, device(agentText, elf), false)], ["ExtractPayload", "PayloadReady"]))
+    const tried21 = try start()
+    try Effect.try(() => assert.deepStrictEqual(tried21, []))
     const extractions = try files.readDirectory(releases)
-    assert.deepStrictEqual(extractions.map((name) => name.slice(0, 2)), ["7-"])
+    try Effect.try(() => assert.deepStrictEqual(extractions.map((name) => name.slice(0, 2)), ["7-"]))
     const extractedAgent = path.join(releases, extractions[0] ?? "", "agent", "agent.mjs")
-    assert.strictEqual(try files.readFileString(path.join(releases, extractions[0] ?? "", NOTICE_PATH.slice("assets/".length))), NOTICE_TEXT)
+    const tried22 = try files.readFileString(path.join(releases, extractions[0] ?? "", NOTICE_PATH.slice("assets/".length)))
+    try Effect.try(() => assert.strictEqual(tried22, NOTICE_TEXT))
 
     try writeTree(releases, { [`${extractions[0]}/agent/agent.mjs`]: "damaged", [`${extractions[0]}/agent/unlisted.mjs`]: "unlisted" })
-    assert.deepStrictEqual([startCheck(current, 7, false, device("damaged", elf), true), startCheck(current, 7, true, device(agentText, elf), false)], ["ExtractPayload", "PayloadReady"])
-    assert.deepStrictEqual(try start(), [])
-    assert.deepStrictEqual([try files.readFileString(extractedAgent), try files.exists(path.join(path.dirname(extractedAgent), "unlisted.mjs"))], [agentText, false])
+    try Effect.try(() => assert.deepStrictEqual([startCheck(current, 7, false, device("damaged", elf), true), startCheck(current, 7, true, device(agentText, elf), false)], ["ExtractPayload", "PayloadReady"]))
+    const tried23 = try start()
+    try Effect.try(() => assert.deepStrictEqual(tried23, []))
+    const tried24 = try files.readFileString(extractedAgent)
+    const tried25 = try files.exists(path.join(path.dirname(extractedAgent), "unlisted.mjs"))
+    try Effect.try(() => assert.deepStrictEqual([tried24, tried25], [agentText, false]))
 
     try files.writeFileString(extractedAgent, "damaged")
     try files.remove(apkAgent)
-    assert.deepStrictEqual([startCheck(current, 7, false, device("damaged", elf), false), startCheck(none, 7, true, [], false)], ["ExtractPayload", "PayloadFailed"])
-    assert.deepStrictEqual(try start(), ["Missing assets/agent/agent.mjs in the APK"])
+    try Effect.try(() => assert.deepStrictEqual([startCheck(current, 7, false, device("damaged", elf), false), startCheck(none, 7, true, [], false)], ["ExtractPayload", "PayloadFailed"]))
+    const tried26 = try start()
+    try Effect.try(() => assert.deepStrictEqual(tried26, ["Missing assets/agent/agent.mjs in the APK"]))
     try files.writeFileString(apkAgent, agentText)
-    assert.deepStrictEqual(try start(), [])
+    const tried27 = try start()
+    try Effect.try(() => assert.deepStrictEqual(tried27, []))
 
     try files.writeFileString(library, "other")
-    assert.deepStrictEqual(startCheck(current, 7, false, device(agentText, "other"), false), "PayloadFailed")
-    assert.deepStrictEqual(try start(), [`Size of lib/arm64-v8a/libeliza_node.so differs: expected ${elf.length}, found 5`])
+    try Effect.try(() => assert.deepStrictEqual(startCheck(current, 7, false, device(agentText, "other"), false), "PayloadFailed"))
+    const tried28 = try start()
+    try Effect.try(() => assert.deepStrictEqual(tried28, [`Size of lib/arm64-v8a/libeliza_node.so differs: expected ${elf.length}, found 5`]))
   }
 }, 180_000)

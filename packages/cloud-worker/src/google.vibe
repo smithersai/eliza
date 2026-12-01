@@ -1,4 +1,5 @@
 // spec/cloud/index.md, "Story: Connect Google mail and calendar"; spec/cloud/services/google/mailRead.md, "Story: Notice new mail while I sign in privately"; spec/cloud/identity/federatedSignIn.md, "Story: Connect mail and calendar from the same Google sheet"; spec/cloud/identity/federatedSignIn.md, "A native connect stores tokens only for the signed-in account's own Google identity and only the selected scopes Google granted"
+import { jsonText } from "@elizaos/total"
 import type { Client } from "pg"
 import type { cloudCredential } from "./identity.vibe"
 import { canReadCloudCalendarReminder, currentAttachmentTransfer } from "../gen/cloud.effect.vibe"
@@ -155,7 +156,7 @@ effect function http(url: string, input: { access?: string; form?: URLSearchPara
   const base = input.method === "PATCH" ? HttpClientRequest.patch(url) : input.method === "DELETE" ? HttpClientRequest.make("DELETE")(url) : input.method === "POST" || input.json ? HttpClientRequest.post(url) : HttpClientRequest.get(url)
   let request = input.form
     ? HttpClientRequest.bodyText(HttpClientRequest.post(url), input.form.toString(), "application/x-www-form-urlencoded")
-    : input.json ? HttpClientRequest.bodyText(base, JSON.stringify(input.json), "application/json") : base
+    : input.json ? HttpClientRequest.bodyText(base, (try orDie(Effect.try(() => JSON.stringify(input.json)))), "application/json") : base
   if (input.version) request = HttpClientRequest.setHeader(request, "if-match", input.version)
   if (input.access) request = HttpClientRequest.setHeader(request, "authorization", "Bearer " + input.access)
   const response = Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "manual" })
@@ -179,7 +180,7 @@ effect function oauthToken(config: Config, grant: URLSearchParams) {
 }
 
 function credentialContext(env: Pick<GoogleEnv, "PUBLIC_API_ORIGIN">, account: string, subject: string, scopes: Capabilities) {
-  return encoder.encode(JSON.stringify(["cloud-google-token-v1", env.PUBLIC_API_ORIGIN, account, subject, scopes.mail, scopes.calendar, ...(scopes.send_mail ? ["send_mail"] : []), ...(scopes.trash_mail ? ["trash_mail"] : []), ...(scopes.write_calendar ? ["write_calendar"] : [])]))
+  return encoder.encode(jsonText(["cloud-google-token-v1", env.PUBLIC_API_ORIGIN, account, subject, scopes.mail, scopes.calendar, ...(scopes.send_mail ? ["send_mail"] : []), ...(scopes.trash_mail ? ["trash_mail"] : []), ...(scopes.write_calendar ? ["write_calendar"] : [])]))
 }
 
 effect function seal(config: Config, token: string, aad: Uint8Array) {
@@ -476,7 +477,7 @@ effect function changeTrash(request: Request, env: GoogleEnv, db: Client, accoun
   const found = Schema.decodeUnknownOption(TrashEvidence)(try timeout(current.json, "10 seconds"))
   if (Option.isNone(found) || found.value.id !== action.messageId || found.value.historyId !== action.version ||
     !(action.undoOf ? found.value.labelIds?.includes("TRASH") : found.value.labelIds?.includes("INBOX"))) throw new ItemChanged()
-  const hash = hex(try sha256(JSON.stringify([kind, action.grantId, action.messageId, action.version, action.undoOf])))
+  const hash = hex(try sha256((try orDie(Effect.try(() => JSON.stringify([kind, action.grantId, action.messageId, action.version, action.undoOf]))))))
   if (!(try claim(db, account, action.grantId, action.operationId, kind, hash, action.undoOf))) throw new OperationUncertain()
   const response = http(endpoint + (action.undoOf ? "/untrash" : "/trash"), { access, method: "POST" }) catch effect () => { throw new OperationUncertain() }
   if (!ok(response.status)) throw new OperationUncertain()
@@ -548,7 +549,7 @@ effect function changeCalendar(request: Request, env: GoogleEnv, db: Client, acc
       if (!allDay && !seriesZone) throw new ItemChanged()
     }
   }
-  const hash = hex(try sha256(JSON.stringify(action)))
+  const hash = hex(try sha256((try orDie(Effect.try(() => JSON.stringify(action))))))
   if (!(try claim(db, account, action.grantId, action.operationId, action.action, hash))) throw new OperationUncertain()
   const json = draft ? {
     ...(creating ? { id: eventId } : {}), ...(repeat ? { recurrence: seriesRules } : {}), summary: draft.title, location: draft.location,
@@ -575,7 +576,7 @@ effect function changeCalendar(request: Request, env: GoogleEnv, db: Client, acc
   const saved = Schema.decodeUnknownOption(CalendarEvidence)(try timeout(readback.json, "10 seconds"))
   if (Option.isNone(saved) || saved.value.id !== eventId || !draft || saved.value.status !== "confirmed" ||
       saved.value.summary !== draft.title || (saved.value.location ?? "") !== draft.location ||
-      (seriesRules && JSON.stringify(seriesRules) !== JSON.stringify(saved.value.recurrence)) ||
+      (seriesRules && (try orDie(Effect.try(() => JSON.stringify(seriesRules)))) !== (try orDie(Effect.try(() => JSON.stringify(saved.value.recurrence))))) ||
       (creationZone && (calendarZone(saved.value.start?.timeZone) !== creationZone || calendarZone(saved.value.end?.timeZone) !== creationZone)) ||
       (allDay ? (saved.value.start?.date !== draft.startAt || saved.value.end?.date !== draft.endAt)
         : (Date.parse(saved.value.start?.dateTime ?? "") !== Date.parse(draft.startAt) ||
@@ -590,7 +591,7 @@ effect function sendMail(request: Request, env: GoogleEnv, db: Client, account: 
     !mailAddress.test(draft.recipient) || draft.recipient.length > 254 || draft.subject.length > 120 ||
     hasControlCharacter(draft.subject) || !draft.text.trim() || draft.text.length > 8192 || (draft.replyTo !== undefined && !providerId.test(draft.replyTo))) throw new BadRequest()
   const access = try accessFor(env, db, account, "send_mail", draft.grantId)
-  const hash = hex(try sha256(JSON.stringify(["send", draft.grantId, draft.recipient, draft.subject, draft.text, draft.replyTo])))
+  const hash = hex(try sha256((try orDie(Effect.try(() => JSON.stringify(["send", draft.grantId, draft.recipient, draft.subject, draft.text, draft.replyTo]))))))
   const reply = draft.replyTo
     ? (try googleReplyTarget(googleReadApi(try accessFor(env, db, account, "mail", draft.grantId)), draft.replyTo))
     : undefined
@@ -731,7 +732,7 @@ schema TransferRequest { ticket: string }
 schema TransferSelection { messageId: string; partId: string; historyId: string; grantId: string; sha256: string; issuedAt: number }
 
 function transferContext(env: GoogleEnv, account: string, organization: string) {
-  return encoder.encode(JSON.stringify(["cloud-google-attachment-v1", env.PUBLIC_API_ORIGIN, account, organization]))
+  return encoder.encode(jsonText(["cloud-google-attachment-v1", env.PUBLIC_API_ORIGIN, account, organization]))
 }
 
 effect function mailGrant(db: Client, account: string, grant: string | null) {
@@ -770,7 +771,7 @@ effect function inboxArrival(request: Request, url: URL, env: GoogleEnv, db: Cli
   if (cursor !== undefined && watch === undefined) throw new ConnectionUnavailable()
   const access = try accessFor(env, db, account, "mail", grant)
   const answer = try observeInboxWatch(watch, now, (path) => arrivalPayload(access, path))
-  const sealed = cursor ?? (try seal(config, JSON.stringify(answer.watch), binding))
+  const sealed = cursor ?? (try seal(config, (try orDie(Effect.try(() => JSON.stringify(answer.watch)))), binding))
   const grantCurrent = (try mailGrant(db, account, grant)).organization_id === organization
   const callerCurrent = try tryPromise({ try: authorization.current, catch: () => new DatabaseUnavailable() })
   if (!callerCurrent) return body(401, { error: "authentication_required" })
@@ -845,7 +846,7 @@ effect function routeGoogle(request: Request, env: GoogleEnv, db: Client, accoun
       const file = try selectedAttachment(env, db, account, selected, selection)
       if (file.mimeType === "text/plain") return body(200, file)
       const claims = { ...selection, grantId: selected, sha256: file.sha256, issuedAt: try Clock.currentTimeMillis }
-      const deviceTransfer = try seal(try googleConfig(env), JSON.stringify(claims), transferContext(env, account, file.organizationId))
+      const deviceTransfer = try seal(try googleConfig(env), (try orDie(Effect.try(() => JSON.stringify(claims)))), transferContext(env, account, file.organizationId))
       return body(200, { ...file, deviceTransfer })
     }
     if (path === "/gmail/triage" || path === "/gmail/read" || path === "/gmail/search") {

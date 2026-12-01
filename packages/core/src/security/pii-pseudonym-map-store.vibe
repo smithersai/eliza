@@ -98,7 +98,7 @@ export effect function savePseudonymMap(
   snapshot: PseudonymMapSnapshot,
 ) {
   try assertValidSnapshot(snapshot)
-  const plaintext = JSON.stringify(snapshot)
+  const plaintext = (try orDie(Effect.try(() => JSON.stringify(snapshot))))
   const iv = BufferUtils.randomBytes(12)
   const cipher = try mapCipher()
   const { ciphertext, tag } = try Effect.try({

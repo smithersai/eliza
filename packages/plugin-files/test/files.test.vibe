@@ -99,15 +99,15 @@ it.effect('Act only on the file revision I reviewed (spec/files/reviewedOperatio
       const { root, fs, at } = try storage({ "Download/lease.pdf": "lease", "Download/memo.txt": "memo", "Download/keep.txt": "keep", "Archive/lease.pdf": "older" })
       provide localVolume(root) {
         const volume = try FilesVolume
-        const reviewed = try volume.reviewedIdentities(["Download/lease.pdf", "Download/memo.txt"])
+        const reviewed = try (try orDie(Effect.try(() => volume.reviewedIdentities(["Download/lease.pdf", "Download/memo.txt"]))))
         try fs.writeFileString(at("Download/memo.txt"), "memo changed after review")
-        const trashed = try volume.trash({ paths: ["Download/lease.pdf", "Download/memo.txt"], reviewed })
-        const moved = try volume.transfer({ paths: ["Download/keep.txt", "Archive/lease.pdf"], dest: "Download", copy: false })
-        const copied = try volume.transfer({ paths: ["Archive/lease.pdf"], dest: "Download", copy: true })
-        const intoItself = try volume.transfer({ paths: ["Archive"], dest: "Archive", copy: true })
-        const listed = try volume.trashList()
-        const restored = try volume.restore(listed.map((item) => item.id))
-        const unconfirmed = try Effect.flip(volume.emptyTrash(["x"], false))
+        const trashed = try (try orDie(Effect.try(() => volume.trash({ paths: ["Download/lease.pdf", "Download/memo.txt"], reviewed }))))
+        const moved = try (try orDie(Effect.try(() => volume.transfer({ paths: ["Download/keep.txt", "Archive/lease.pdf"], dest: "Download", copy: false }))))
+        const copied = try (try orDie(Effect.try(() => volume.transfer({ paths: ["Archive/lease.pdf"], dest: "Download", copy: true }))))
+        const intoItself = try (try orDie(Effect.try(() => volume.transfer({ paths: ["Archive"], dest: "Archive", copy: true }))))
+        const listed = try (try orDie(Effect.try(() => volume.trashList())))
+        const restored = try (try orDie(Effect.try(() => volume.restore(listed.map((item) => item.id)))))
+        const unconfirmed = try Effect.flip((try orDie(Effect.try(() => volume.emptyTrash(["x"], false)))))
         try check(() => {
           assert.equal(trashed[0].status, "trashed")
           assert.match(trashed[0].to ?? "", /^[0-9a-f-]{36}$/)
@@ -119,15 +119,15 @@ it.effect('Act only on the file revision I reviewed (spec/files/reviewedOperatio
           assert.deepEqual(restored, [{ path: listed[0].id, status: "restored", to: "Download/lease (1).pdf" }])
           assert.equal(unconfirmed.status, "confirmation-required")
         })
-        const again = try volume.trash({ paths: ["Download/lease (1).pdf"] })
-        const renameTrashRoot = try Effect.flip(volume.rename(".Trash-files", "hijacked-trash"))
-        const renameTrashInfo = try Effect.flip(volume.rename(`.Trash-files/info/${again[0].to}.json`, "corrupted.json"))
+        const again = try (try orDie(Effect.try(() => volume.trash({ paths: ["Download/lease (1).pdf"] }))))
+        const renameTrashRoot = try Effect.flip((try orDie(Effect.try(() => volume.rename(".Trash-files", "hijacked-trash")))))
+        const renameTrashInfo = try Effect.flip((try orDie(Effect.try(() => volume.rename(`.Trash-files/info/${again[0].to}.json`, "corrupted.json")))))
         try fs.symlink(at("Download/keep.txt"), at("Download/link.txt"))
-        const renameSymlink = try Effect.flip(volume.rename("Download/link.txt", "renamed-link.txt"))
+        const renameSymlink = try Effect.flip((try orDie(Effect.try(() => volume.rename("Download/link.txt", "renamed-link.txt")))))
         try fs.remove(at("Download/link.txt"))
-        const renamedKeep = try volume.rename("Download/keep.txt", "kept.txt")
+        const renamedKeep = try (try orDie(Effect.try(() => volume.rename("Download/keep.txt", "kept.txt"))))
         try TestClock.adjust("31 days")
-        const expired = try volume.trashList()
+        const expired = try (try orDie(Effect.try(() => volume.trashList())))
         try check(() => {
           assert.equal(again[0].status, "trashed")
           assert.equal(renameTrashRoot.status, "invalid")
@@ -136,7 +136,8 @@ it.effect('Act only on the file revision I reviewed (spec/files/reviewedOperatio
           assert.equal(renamedKeep, "Download/kept.txt")
           assert.deepEqual(expired, [])
         })
-        assert.equal(try fs.exists(at(`.Trash-files/info/${again[0].to}.json`)), false)
+        const tried1 = try fs.exists(at(`.Trash-files/info/${again[0].to}.json`))
+        try Effect.try(() => assert.equal(tried1, false))
       }
     })
   }
@@ -148,8 +149,8 @@ it.effect('A torn trash record is listed as unreadable, refuses only its own res
       const { root, fs, at } = try storage({ "Download/lease.pdf": "lease", "Download/memo.txt": "memo", "Download/note.txt": "note", "Download/old.txt": "old" })
       provide localVolume(root) {
         const volume = try FilesVolume
-        const empty = try volume.trashList()
-        const [lease, memo, note, old] = try volume.trash({ paths: ["Download/lease.pdf", "Download/memo.txt", "Download/note.txt", "Download/old.txt"] })
+        const empty = try (try orDie(Effect.try(() => volume.trashList())))
+        const [lease, memo, note, old] = try (try orDie(Effect.try(() => volume.trash({ paths: ["Download/lease.pdf", "Download/memo.txt", "Download/note.txt", "Download/old.txt"] }))))
         const torn = lease.to ?? ""
         const gone = note.to ?? ""
         const stale = old.to ?? ""
@@ -160,15 +161,15 @@ it.effect('A torn trash record is listed as unreadable, refuses only its own res
         try fs.writeFileString(info(torn), "{not json")
         try fs.writeFileString(info(gone), "{not json")
         try fs.remove(data(gone))
-        const listed = try volume.trashList()
-        const restored = try volume.restore([torn, gone, memo.to ?? "", "not-a-trash-id"])
+        const listed = try (try orDie(Effect.try(() => volume.trashList())))
+        const restored = try (try orDie(Effect.try(() => volume.restore([torn, gone, memo.to ?? "", "not-a-trash-id"]))))
         const survived = [try fs.readFileString(info(torn)), try fs.readFileString(data(torn)), try fs.readFileString(info(gone))]
-        const stillListed = try volume.trashList()
+        const stillListed = try (try orDie(Effect.try(() => volume.trashList())))
         try fs.remove(data(stale))
-        const erased = try volume.emptyTrash([torn, gone, stale, stray], true)
+        const erased = try (try orDie(Effect.try(() => volume.emptyTrash([torn, gone, stale, stray], true))))
         const strayRecordKept = try fs.exists(info(stray))
         const staleRecordKept = try fs.exists(info(stale))
-        const remaining = try volume.trashList()
+        const remaining = try (try orDie(Effect.try(() => volume.trashList())))
         const leftBehind = [try fs.exists(info(torn)), try fs.exists(data(torn)), try fs.exists(info(gone)), try fs.exists(info(stale))]
         const byId = <T extends { readonly id: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
         try check(() => {
@@ -207,25 +208,31 @@ it.effect('Claim an empty or complete folder only when the listing knows (spec/f
       const throughToday = { from: noon, to: "2026-11-23" }
       const dateFilter = try decodeFilesFilter(throughToday)
       const reversedRange = try Effect.flip(decodeFilesFilter({ from: tomorrow, to: throughToday.to }))
-      assert.deepEqual(dateFilter, throughToday)
-      assert.equal(reversedRange._tag, "FilterRefused")
-      const local = try on(localVolume(root), effect { return ((try FilesVolume).list("Download") catch () => undefined) })
-      const empty = try on(localVolume(root), effect { return try (try FilesVolume).query({ text: "nothing" }) })
+      try Effect.try(() => assert.deepEqual(dateFilter, throughToday))
+      try Effect.try(() => assert.equal(reversedRange._tag, "FilterRefused"))
+      const tried2 = try FilesVolume
+      const local = try on(localVolume(root), effect { return ((try orDie(Effect.try(() => (tried2).list("Download")))) catch () => undefined) })
+      const tried3 = try FilesVolume
+      const empty = try on(localVolume(root), effect { return try (try orDie(Effect.try(() => (tried3).query({ text: "nothing" })))) })
       const filenameMatches = try on(localVolume(root), effect {
         const volume = try FilesVolume
         return try Effect.forEach(["計画", "resume", "????"], (text) => effect {
-          return (try volume.query({ text })).entries.map(({ path }) => path)
+          const tried4 = try volume.query({ text })
+          return (try orDie(Effect.try(() => (tried4).entries.map(({ path }) => path))))
         })
       })
-      const partial = try on(nativeVolume(fakeDevice(() => [], { truncated: true }).plugin), effect { return try (try FilesVolume).list("Download") })
-      const unknown = try on(nativeVolume(fakeDevice(() => [], { entries: false }).plugin), effect { return try (try FilesVolume).list("Download") })
-      const filtered = try on(nativeVolume(fakeDevice(() => [], { truncated: true }).plugin), effect { return try (try FilesVolume).query({ text: "nothing" }) })
+      const tried5 = try FilesVolume
+      const partial = try on(nativeVolume(fakeDevice(() => [], { truncated: true }).plugin), effect { return try (try orDie(Effect.try(() => (tried5).list("Download")))) })
+      const tried6 = try FilesVolume
+      const unknown = try on(nativeVolume(fakeDevice(() => [], { entries: false }).plugin), effect { return try (try orDie(Effect.try(() => (tried6).list("Download")))) })
+      const tried7 = try FilesVolume
+      const filtered = try on(nativeVolume(fakeDevice(() => [], { truncated: true }).plugin), effect { return try (try orDie(Effect.try(() => (tried7).query({ text: "nothing" })))) })
       const downloads = try on(localVolume(root), effect {
         const volume = try FilesVolume
-        const before = try volume.category("downloads")
-        const made = try volume.createFolder("Download", "Trips")
-        const after = try volume.category("downloads")
-        return { before: [before.complete, before.empty], made, after: after.entries.map((entry) => [entry.path, entry.directory]) }
+        const before = try (try orDie(Effect.try(() => volume.category("downloads"))))
+        const made = try (try orDie(Effect.try(() => volume.createFolder("Download", "Trips"))))
+        const after = try (try orDie(Effect.try(() => volume.category("downloads"))))
+        return { before: [before.complete, before.empty], made, after: (try orDie(Effect.try(() => after.entries.map((entry) => [entry.path, entry.directory])))) }
       })
       try check(() => {
         assert.deepEqual(downloads, { before: [true, true], made: "Download/Trips", after: [["Download/Trips", true]] })
@@ -271,19 +278,20 @@ it.effect(`Open the file I asked for, and only from what I was shown (spec/files
     select: () => sync(() => { during.select?.(); return true }),
     release: (path) => sync(() => { released.push(path) }),
   })
-  const cold = try view.open({ path: "Download/lease.pdf" }, ports())
-  try view.show({ text: "lease" }, { entries: [{ path: "Download/lease.pdf", name: "lease.pdf", directory: false, mimeType: "application/pdf", size: 5, modified: 1 }], complete: true, empty: false })
-  const shown = try view.open({ shown: 1 }, ports())
-  const missing = try view.open({ shown: 2 }, ports())
-  const late = try view.open({ path: "Download/lease.pdf" }, { ...ports(), select: () => effect {
-    try view.leave()
+  const cold = try (try orDie(Effect.try(() => view.open({ path: "Download/lease.pdf" }, ports()))))
+  try (try orDie(Effect.try(() => view.show({ text: "lease" }, { entries: [{ path: "Download/lease.pdf", name: "lease.pdf", directory: false, mimeType: "application/pdf", size: 5, modified: 1 }], complete: true, empty: false }))))
+  const shown = try (try orDie(Effect.try(() => view.open({ shown: 1 }, ports()))))
+  const missing = try (try orDie(Effect.try(() => view.open({ shown: 2 }, ports()))))
+  const tried8 = try (try orDie(Effect.try(() => view.leave())))
+  const late = try (try orDie(Effect.try(() => view.open({ path: "Download/lease.pdf" }, { ...ports(), select: () => effect {
+    tried8
     return true
-  } })
-  const after = try view.open({ shown: 1 }, ports())
-  try view.leave()
-  const lateFilter = try view.show({ text: "lease" }, { entries: [{ path: "Download/lease.pdf", name: "lease.pdf", directory: false, mimeType: "application/pdf", size: 5, modified: 1 }], complete: true, empty: false })
-  try view.enter()
-  const reopened = try view.shown()
+  } }))))
+  const after = try (try orDie(Effect.try(() => view.open({ shown: 1 }, ports()))))
+  try (try orDie(Effect.try(() => view.leave())))
+  const lateFilter = try (try orDie(Effect.try(() => view.show({ text: "lease" }, { entries: [{ path: "Download/lease.pdf", name: "lease.pdf", directory: false, mimeType: "application/pdf", size: 5, modified: 1 }], complete: true, empty: false }))))
+  try (try orDie(Effect.try(() => view.enter())))
+  const reopened = try (try orDie(Effect.try(() => view.shown())))
   try check(() => {
     assert.isUndefined(lateFilter)
     assert.isUndefined(reopened)
@@ -303,8 +311,9 @@ it.effect('Name what Files shows without leaking or guessing a file (spec/files/
       provide localVolume(root) {
         const volume = try FilesVolume
         const view = try filesView()
-        try view.enter()
-        try view.show({ text: "lease" }, try volume.query({ text: "lease" }))
+        try (try orDie(Effect.try(() => view.enter())))
+        const tried9 = try volume.query({ text: "lease" })
+        try (try orDie(Effect.try(() => view.show({ text: "lease" }, tried9))))
         const runner: FilesAgentRunner = {
           reviewedIdentities: (paths) => mapError(volume.reviewedIdentities(paths), (refusal) => new FilesOperationRefused({ input: paths, reason: refusal.message })),
           shownPaths: (shown) => mapError(view.shownPaths(shown), () => new FilesOperationRefused({ input: shown, reason: "not shown" })),
@@ -313,11 +322,11 @@ it.effect('Name what Files shows without leaking or guessing a file (spec/files/
         const runtime = try Effect.try(() => chatRuntime())
         try tryPromise(async () => plugin.init?.({}, runtime))
         const rival = try Effect.flip(registerDeviceProposalFamily(runtime, { ...filesProposalFamily, name: "notes" }))
-        assert.deepStrictEqual([filesProposalFamily.app, filesProposalFamily.app === undefined ? undefined : runtime.contexts.get(filesProposalFamily.app)?.label], ["files", "Files"])
+        try Effect.try(() => assert.deepStrictEqual([filesProposalFamily.app, filesProposalFamily.app === undefined ? undefined : runtime.contexts.get(filesProposalFamily.app)?.label], ["files", "Files"]))
         const chat = (capabilities: readonly string[], operation: unknown, screen?: Screen) => tryPromise(() => proposeFiles(runtime, capabilities, operation, screen))
         const asked = try chat(both, { type: "files_trash", shown: [2, 1] })
         const unnegotiatedAsk = try chat([FILES_CAPABILITY], { type: "files_share", shown: [1] })
-        const chosenIdentity = try chat(both, { type: "files_move", paths: ["Download/lease.pdf/"], dest: "Archive", reviewed: ["a".repeat(43)] })
+        const chosenIdentity = try chat(both, { type: "files_move", paths: ["Download/lease.pdf/"], dest: "Archive", reviewed: [(try orDie(Effect.try(() => "a".repeat(43))))] })
         const hiddenFolder = try chat(both, { type: "files_folder_create", parent: "Download", name: ".cache" })
         const trashFromHome = try chat(both, { type: "files_trash", paths: ["Download/lease.pdf"] }, onHome)
         const filterFromHome = try chat(both, { type: "files_filter", text: "lease" }, onHome)
@@ -332,15 +341,16 @@ it.effect('Name what Files shows without leaking or guessing a file (spec/files/
         ], (operation) => chat(both, operation, { ...onFiles, direct: "direct-files-only-v1" }))
         const refusal = (grounding: typeof asked) => grounding?.kind === "Refused" ? { code: grounding.code, forOwner: grounding.forOwner } : grounding
         const reviews = try filesReviews(runner, both)
-        const trash = try reviews.review("p1", "d1", asked?.kind === "Grounded" ? asked.operation : undefined)
-        const share = try reviews.review("p2", "d2", { type: "files_share", shown: [1] })
-        const unresolved = try reviews.review("p3", "d3", { type: "files_trash", shown: [3] })
-        const unnegotiated = try (try filesReviews(runner, [FILES_CAPABILITY])).review("p4", "d4", { type: "files_share", shown: [1] })
-        const replaced = try reviews.review("p1", "d1-changed", { type: "files_trash", shown: [1] })
-        const executed = try reviews.approved("p1", "d1")
+        const trash = try (try orDie(Effect.try(() => reviews.review("p1", "d1", asked?.kind === "Grounded" ? asked.operation : undefined))))
+        const share = try (try orDie(Effect.try(() => reviews.review("p2", "d2", { type: "files_share", shown: [1] }))))
+        const unresolved = try (try orDie(Effect.try(() => reviews.review("p3", "d3", { type: "files_trash", shown: [3] }))))
+        const tried10 = try filesReviews(runner, [FILES_CAPABILITY])
+        const unnegotiated = try (try orDie(Effect.try(() => (tried10).review("p4", "d4", { type: "files_share", shown: [1] }))))
+        const replaced = try (try orDie(Effect.try(() => reviews.review("p1", "d1-changed", { type: "files_trash", shown: [1] }))))
+        const executed = try (try orDie(Effect.try(() => reviews.approved("p1", "d1"))))
         const reviewedPaths = executed !== undefined && "paths" in executed ? executed.paths : []
-        const outcome = executed?.type === "files_trash" && "paths" in executed ? try volume.trash(executed) : []
-        const shownNow = try view.shownPaths([2, 1])
+        const outcome = executed?.type === "files_trash" && "paths" in executed ? try (try orDie(Effect.try(() => volume.trash(executed)))) : []
+        const shownNow = try (try orDie(Effect.try(() => view.shownPaths([2, 1]))))
         try check(() => {
           assert.equal(trash.kind, "card")
           assert.equal(trash.kind === "card" && trash.title, "Move 2 items to Trash")
@@ -419,7 +429,8 @@ it.effect(`Keep the agent's working files inside its workspace (spec/files/works
         assert.deepEqual(refusals.map((refusal) => refusal.reason), ["invalid_path", "invalid_path", "outside_workspace", "outside_workspace", "invalid_path"])
         assert.deepEqual([...listed].sort((a, b) => a.name.localeCompare(b.name)), [{ name: "escape", type: "directory" }, { name: "notes", type: "directory" }])
       })
-      assert.equal(try fs.exists(path.join(outside, "planted.txt")), false)
+      const tried11 = try fs.exists(path.join(outside, "planted.txt"))
+      try Effect.try(() => assert.equal(tried11, false))
     })
   }
 })

@@ -183,7 +183,7 @@ function scheduledTaskRoutes(tasks: ScheduledTaskPort): LocalRoute[] {
     {
       method: "GET", path: "/api/scheduled-tasks/{id}",
       handler: ({ parameters }) => runPromise(effect {
-        const row = try tasks.get(parameters.get("id") ?? "")
+        const row = try tasks.get((try orDie(Effect.try(() => parameters.get("id")))) ?? "")
         return row === undefined ? notFound : { status: 200, body: { task: wireTask(row) } }
       }),
     },

@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/operations.md, "The operation vocabulary is closed, and each wire type belongs to one family"; spec/agent/deviceActions/operations.md, "A calendar event has a nonblank title, bounded text, a known zone and a span of at most 370 days"; spec/agent/deviceActions/operations.md, "A reminder has a nonblank title of at most 200 units, a body of at most 4,000 and an alert at most a week before it is due"; spec/agent/deviceActions/operations.md, "A Clock handoff names a real time, a short label and zone, and a snooze of at most an hour"; spec/agent/deviceActions/operations.md, "A Maps read reports a bounded place or route"; spec/agent/deviceActions/operations.md, "A proposal is valid only when its shape, its need and its binding all hold"; spec/agent/deviceActions/operations.md, "A receipt is admitted only when its evidence agrees with what it reports"; spec/agent/deviceActions/capabilities.md, "A newer operation cannot use an older capability version"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { family, wireType } from "../gen/agent__deviceActions__operations.effect.vibe"
 import type { Classification, Evidence, OperationSchema } from "../src/device-actions/operation-schemas/family.vibe"
@@ -28,7 +29,7 @@ function shown(op: Wire, result: unknown): Evidence | undefined {
   return Option.isSome(decoded) ? schema.evidence(decoded.value, operation.value, { operationId: undefined, versionTwo: false }) : undefined
 }
 
-const rev = (digit: string) => digit.repeat(64)
+const rev = (digit: string) => repeated(digit, 64)
 const applied: Evidence = { shows: "ReportsApplied", nothingSubmitted: false }
 const fields = {
   title: "Dentist", description: "", location: "Main St", start: "2026-11-24T15:00:00.000Z", end: "2026-11-24T16:00:00.000Z", timeZone: "America/New_York",
@@ -98,13 +99,13 @@ it('A proposal outside its owning bounds has no valid shape (spec/agent/deviceAc
     { type: "reminder_create", fields: { title: " Call mom", body: "", schedule: oneOff } },
     { type: "reminder_create", fields: { title: "Call mom", body: "", schedule: { at: 0, recurrence: null, dueAt: 600_000, alertMinutes: 5 } } },
     { type: "notes_filter" },
-    { type: "notes_folder_create", name: "a".repeat(41) },
+    { type: "notes_folder_create", name: repeated("a", 41) },
     { type: "notes_search", query: { kind: "titles", limit: 51 } },
     { type: "clock_handoff", action: "set", hour: 7, minute: 0, label: "", timeZone: "UTC", days: [2, 2] },
     { type: "clock_handoff", action: "snooze", snoozeMinutes: 61 },
     { type: "maps_read_selected", target: { ...mapsTarget, id: "maps_not-a-uuid" } },
   ]
-  for (const op of invalid) assert.isUndefined(classified(op), JSON.stringify(op))
+  for (const op of invalid) assert.isUndefined(classified(op), jsonText(op))
 })
 
 it('Each calendar, reminder, Clock and notes filter field is admitted up to its stated bound and refused one past it (spec/agent/deviceActions/operations.md, "Story: Propose only operations the device can check")', () => {
@@ -118,23 +119,23 @@ it('Each calendar, reminder, Clock and notes filter field is admitted up to its 
   })
   const set = (changed: Record<string, unknown>): Wire => ({ type: "clock_handoff", action: "set", hour: 7, minute: 0, label: "", timeZone: "UTC", ...changed })
   const bounded: ReadonlyArray<readonly [Wire, Wire]> = [
-    [event({ title: "t".repeat(500) }), event({ title: "t".repeat(501) })],
-    [event({ description: "d".repeat(16_000) }), event({ description: "d".repeat(16_001) })],
-    [event({ location: "l".repeat(2_000) }), event({ location: "l".repeat(2_001) })],
+    [event({ title: repeated("t", 500) }), event({ title: repeated("t", 501) })],
+    [event({ description: repeated("d", 16_000) }), event({ description: repeated("d", 16_001) })],
+    [event({ location: repeated("l", 2_000) }), event({ location: repeated("l", 2_001) })],
     [event({ end: after(fields.start, 370 * day) }), event({ end: after(fields.start, 370 * day + 1) })],
     [event({ start: "1970-01-01T00:00:00.000Z", end: "1970-01-01T01:00:00.000Z" }), event({ start: "1969-12-31T23:00:00.000Z", end: "1970-01-01T01:00:00.000Z" })],
-    [reminder("r".repeat(200), ""), reminder("r".repeat(201), "")],
-    [reminder("Call mom", "b".repeat(4_000)), reminder("Call mom", "b".repeat(4_001))],
+    [reminder(repeated("r", 200), ""), reminder(repeated("r", 201), "")],
+    [reminder("Call mom", repeated("b", 4_000)), reminder("Call mom", repeated("b", 4_001))],
     [alerted(10_080), alerted(10_081)],
     [set({ hour: 23, minute: 59 }), set({ hour: 24, minute: 0 })],
     [set({ hour: 0, minute: 59 }), set({ hour: 0, minute: 60 })],
-    [set({ label: "w".repeat(200) }), set({ label: "w".repeat(201) })],
+    [set({ label: repeated("w", 200) }), set({ label: repeated("w", 201) })],
     [{ type: "clock_handoff", action: "snooze", snoozeMinutes: 60 }, { type: "clock_handoff", action: "snooze", snoozeMinutes: 0 }],
-    [{ type: "notes_list_filter", text: "g".repeat(200) }, { type: "notes_list_filter", text: "g".repeat(200) + " " }],
+    [{ type: "notes_list_filter", text: repeated("g", 200) }, { type: "notes_list_filter", text: repeated("g", 200) + " " }],
   ]
   for (const [within, beyond] of bounded) {
-    assert.isDefined(classified(within), JSON.stringify(within).slice(0, 120))
-    assert.isUndefined(classified(beyond), JSON.stringify(beyond).slice(0, 120))
+    assert.isDefined(classified(within), jsonText(within).slice(0, 120))
+    assert.isUndefined(classified(beyond), jsonText(beyond).slice(0, 120))
   }
   for (const blank of [event({ title: "   " }), reminder(" ", ""), set({ label: "Wake\u0007" }), event({ location: "Main\u0000St" })]) assert.isUndefined(classified(blank))
 })
@@ -205,19 +206,19 @@ it('A result counts as evidence only when it is the record the operation named (
   assert.isUndefined(shown(maps, { kind: "maps_read_selected", version: 1, target: { ...mapsTarget, revision: "4" }, fields: place }))
 
   const route = {
-    kind: "map-route", providerId: "osm", providerRevision: "1", attribution: "a".repeat(2_000), from: place.coordinate, to: { latitude: -90, longitude: 180 },
+    kind: "map-route", providerId: "osm", providerRevision: "1", attribution: repeated("a", 2_000), from: place.coordinate, to: { latitude: -90, longitude: 180 },
     mode: "walk", distanceMeters: 100_000_000, durationSeconds: 0, traffic: "none",
   }
   const routeTarget = { ...mapsTarget, kind: "map-route" }
   const routeRead = (routeFields: Record<string, unknown>) => shown({ type: "maps_read_selected", target: routeTarget }, { kind: "maps_read_selected", version: 1, target: routeTarget, fields: routeFields })
   assert.deepStrictEqual(routeRead(route), applied)
-  assert.deepStrictEqual(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...place, label: "c".repeat(300), providerId: "p".repeat(80) } }), applied)
-  for (const beyond of [{ ...route, attribution: "a".repeat(2_001) }, { ...route, distanceMeters: 100_000_001 }, { ...route, providerRevision: "r".repeat(129) }, { ...route, attribution: "  " }])
+  assert.deepStrictEqual(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...place, label: repeated("c", 300), providerId: repeated("p", 80) } }), applied)
+  for (const beyond of [{ ...route, attribution: repeated("a", 2_001) }, { ...route, distanceMeters: 100_000_001 }, { ...route, providerRevision: repeated("r", 129) }, { ...route, attribution: "  " }])
     assert.isUndefined(routeRead(beyond))
-  assert.isUndefined(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...place, label: "c".repeat(301) } }))
-  const wide = { ...place, attribution: "€".repeat(2_000) }
+  assert.isUndefined(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...place, label: repeated("c", 301) } }))
+  const wide = { ...place, attribution: repeated("€", 2_000) }
   assert.deepStrictEqual(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: wide }), applied)
-  assert.isUndefined(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...wide, label: "€".repeat(300), providerRevision: "€".repeat(128), providerId: "€".repeat(80) } }))
+  assert.isUndefined(shown(maps, { kind: "maps_read_selected", version: 1, target: mapsTarget, fields: { ...wide, label: repeated("€", 300), providerRevision: repeated("€", 128), providerId: repeated("€", 80) } }))
 
   const availability = { type: "calendar_availability", start: "2026-11-24T00:00:00.000Z", end: "2026-11-25T00:00:00.000Z", timeZone: "UTC" }
   const busy = [{ start: "2026-11-24T15:00:00.000Z", end: "2026-11-24T16:00:00.000Z", allDay: false, tentative: false }]

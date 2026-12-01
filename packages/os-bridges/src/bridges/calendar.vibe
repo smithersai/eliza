@@ -1,4 +1,5 @@
 // spec/os/android/calendar.md, "Story: Read my calendar and open Android's editor"; spec/os/android/calendar.md, "Story: Change exactly the event I reviewed"; spec/os/android/calendar.md, "Story: Delete the event, one occurrence or the whole series as I chose"; spec/os/android/bridge.md, "Story: Report a device change only as Android confirmed it"
+import { ranSync } from "@elizaos/total"
 import type { Admission, HandoffOutcome, HostFacts, WriteOutcome } from "../../gen/os__android__bridge.ts"
 import { admitCall } from "../../gen/os__android__bridge.effect.vibe"
 import {
@@ -443,7 +444,7 @@ function startOf(pick: CalendarPick): CalendarEdit {
 function reviewOf(plugin: AndroidCalendarPlugin, name: string, clock: () => DeletionClock, pick: CalendarPick): CalendarReview {
   const { event } = pick
   const session: Session = {
-    edit: Effect.runSync(held(startOf(pick))),
+    edit: ranSync(held(startOf(pick))),
     plugin,
     name,
     id: event.id,

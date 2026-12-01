@@ -1,4 +1,5 @@
 // spec/cloud/identity/codeChallenges.md, "A challenge sends one code, only to an email address or to a phone in a country the deployment allows"; spec/cloud/deployment.md, "An instance starts only for an accepted profile, on its environment's own readable database, seeded only in staging, with loopback delivery only on PGlite"
+import { jsonText } from "@elizaos/total"
 import { assert, describe, it } from "@effect/vitest"
 import type { Refused } from "../../src/http/refusal.vibe"
 import { deliverMail } from "../../src/providers/mail.vibe"
@@ -63,7 +64,7 @@ describe("WP1 Identity: mail and SMS delivery", () => {
         refusedMail, refusal(inbox)
       ],
       [
-        "Bearer mail-token", JSON.stringify({ from: "sign-in@mail.example.com", to: ["ada@example.com"], subject: "Your sign-in code", text: "Your sign-in code is 111222." }),
+        "Bearer mail-token", jsonText({ from: "sign-in@mail.example.com", to: ["ada@example.com"], subject: "Your sign-in code", text: "Your sign-in code is 111222." }),
         "Basic c21zLWFjY291bnQ6c21zLXRva2Vu", "application/x-www-form-urlencoded", { To: "+15551234567", From: "+15550001111", Body: "Your code is 654321." },
         "ProviderUnavailable", "404 not_found"
       ]

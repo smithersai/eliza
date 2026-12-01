@@ -388,7 +388,7 @@ export function cloneTrajectoryValue<T>(value: T): T {
 effect function encodeTrajectoryFieldValue(value: unknown): string!ElizaError {
   if (typeof value === "string") return value
   if (value === undefined || value === null) return ""
-  const serialized = JSON.stringify(sanitizeForRecord(value))
+  const serialized = (try orDie(Effect.try(() => JSON.stringify(sanitizeForRecord(value)))))
   if (serialized === undefined) {
     throw new ElizaError("Trajectory field is not JSON-serializable", {
       code: "TRAJECTORY_FIELD_INVALID",

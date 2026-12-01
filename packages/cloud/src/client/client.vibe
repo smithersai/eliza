@@ -1,4 +1,5 @@
 // spec/cloud/client.md, "Story: Use the cloud from the device as configured"; spec/cloud/client.md, "Story: Tell an account that needs attention from a failing service"; spec/cloud/services/inference.md, "Story: Stream a reply in the shape clients read"
+import { ranSync } from "@elizaos/total"
 import { callOf, originAccepted } from "../../gen/cloud__client.effect.vibe"
 import { answerOf, bodyOf, queryOf, unreadable, type CallOptions, type CloudAnswer } from "./answer.vibe"
 import type { ChatRequest } from "../services/chat-request.schema.ts"
@@ -167,7 +168,7 @@ effect function dispatch(origin: string, credential: CloudClientOptions["credent
 }
 
 function transportOf(options: CloudClientOptions): CloudTransport {
-  const origin = Effect.runSync(originOf(options.baseUrl))
+  const origin = ranSync(originOf(options.baseUrl))
   const layer = Layer.mergeAll(
     FetchHttpClient.layer,
     Layer.succeed(FetchHttpClient.RequestInit, { credentials: "omit", redirect: "error" }),

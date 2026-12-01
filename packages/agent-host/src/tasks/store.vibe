@@ -1,4 +1,5 @@
 // spec/agent/tasks/store.md, "Story: Refuse task storage when custody cannot be verified"; spec/agent/tasks/store.md, "Story: Keep records a build cannot read"
+import { jsonText } from "@elizaos/total"
 import {
   admitsAccount, admitsOpen, authentic, canAcknowledgeUnreadable, canOperate, holdsLock, initial, machineOver, noRecord, readTask,
   slotAdmission, storageStatus as modelStatus,
@@ -539,7 +540,7 @@ export effect function createTaskStore(options: TaskStoreOptions) {
       const unfinished = holdsSlot(record)
       try statement(taskId, true, (held) => insertRecord(held.db, {
         id: taskId, revision: record.task.revision, unfinished, at: now(),
-        payload: held.sealer.seal(JSON.stringify(record), "TaskRecord"),
+        payload: held.sealer.seal(jsonText(record), "TaskRecord"),
       }))
       try send({ type: "createRecord", taskId })
       if (!unfinished) try send({ type: "endRecord", taskId })
@@ -553,7 +554,7 @@ export effect function createTaskStore(options: TaskStoreOptions) {
       if (stored !== undefined && !stored.unfinished && unfinished) throw new SlotTaken({ taskId })
       try statement(taskId, true, (held) => updateRecord(held.db, {
         id: taskId, revision: record.task.revision, unfinished, at: now(),
-        payload: held.sealer.seal(JSON.stringify(record), "TaskRecord"),
+        payload: held.sealer.seal(jsonText(record), "TaskRecord"),
       }))
       if (stored?.unfinished === true && !unfinished) try send({ type: "endRecord", taskId })
     },

@@ -161,7 +161,7 @@ export effect function writeReleaseRecord(raw: unknown) {
     ...(request.incrementalFrom === undefined ? {} : { incrementalFrom: request.incrementalFrom }),
     ...(request.androidRelease === undefined ? {} : { androidRelease: request.androidRelease }),
   })
-  try files.writeFile(request.out, rowText.encode(`${JSON.stringify(record, null, 2)}\n`), { mode: 0o600, flag: "wx" })
+  try files.writeFile(request.out, rowText.encode(`${(try orDie(Effect.try(() => JSON.stringify(record, null, 2))))}\n`), { mode: 0o600, flag: "wx" })
   return { written: request.out, record }
 }
 
@@ -446,7 +446,7 @@ export effect function signRelease(options: SignReleaseOptions) {
       inputs: { unsignedTargetFilesSha256: input.sha256, productDescriptorSha256: release.sha256, sourceLockSha256: verifiedSource.lock.digest, signingMode },
       androidRelease: descriptor.device.androidRelease, ...(previous === undefined ? {} : { incrementalFrom: previous }) })
     try files.writeFile(path.join(scratch, "avb_pkmd.bin"), avb, { mode: 0o600, flag: "wx" })
-    try files.writeFile(path.join(scratch, "release-record.json"), rowText.encode(`${JSON.stringify(record, null, 2)}\n`), { mode: 0o600, flag: "wx" })
+    try files.writeFile(path.join(scratch, "release-record.json"), rowText.encode(`${(try orDie(Effect.try(() => JSON.stringify(record, null, 2))))}\n`), { mode: 0o600, flag: "wx" })
     try files.makeDirectory(output, { mode: 0o700 })
     try Effect.onError(effect {
       for (const name of [path.basename(signed), path.basename(ota), "avb_pkmd.bin", "release-record.json"]) {

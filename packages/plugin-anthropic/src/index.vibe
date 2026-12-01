@@ -228,8 +228,8 @@ effect function logOAuthQuota(response: Response): void!! {
   if (!util5h) return
   const util7d = response.headers.get("anthropic-ratelimit-unified-7d-utilization")
   const status5h = response.headers.get("anthropic-ratelimit-unified-5h-status")
-  const pct5h = (Number.parseFloat(util5h) * 100).toFixed(1)
-  const pct7d = util7d ? (Number.parseFloat(util7d) * 100).toFixed(1) : "?"
+  const pct5h = (try orDie(Effect.try(() => (Number.parseFloat(util5h) * 100).toFixed(1))))
+  const pct7d = util7d ? (try orDie(Effect.try(() => (Number.parseFloat(util7d) * 100).toFixed(1)))) : "?"
   logger.debug(`[Anthropic OAuth] Quota: 5h=${pct5h}% (${status5h ?? "unknown"}) | 7d=${pct7d}%`)
 }
 
@@ -778,7 +778,7 @@ const readCapacities = new Map<string, number>()
 effect function readModelCapacity(options: ModelAccess): number!(AnthropicFailed | ElizaError) {
   const { auth, apiKey, baseUrl, modelName, signal } = options
   if (auth === "AnthropicCli") throw unavailableCapacity(modelName, "the CLI model has no verified capacity")
-  const capacityKey = JSON.stringify([baseUrl, auth, modelName])
+  const capacityKey = (try orDie(Effect.try(() => JSON.stringify([baseUrl, auth, modelName]))))
   const known = readCapacities.get(capacityKey)
   if (known !== undefined) return known
 
@@ -1216,7 +1216,7 @@ export async function handleImageDescription(
         { auth: httpAuth, baseUrl, modelName, apiKey, signal },
         undefined,
       )
-      const serializedBody = JSON.stringify({
+      const serializedBody = (try orDie(Effect.try(() => JSON.stringify({
         model: modelName,
         max_tokens: maxOutputTokens,
         messages: [
@@ -1228,7 +1228,7 @@ export async function handleImageDescription(
             ],
           },
         ],
-      })
+      }))))
       const guard = try makePreparedGuard(modelName, serializedBody, maxOutputTokens)
       logger.log(`[Anthropic] Using ${ModelType.IMAGE_DESCRIPTION} model: ${modelName}`)
 

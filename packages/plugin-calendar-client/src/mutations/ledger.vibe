@@ -1,4 +1,5 @@
 // spec/calendar/mutationLedger.md, "Story: Run a reviewed Calendar change at most once and know what happened"; spec/calendar/actions.md, "Attendees hear of a change only when the owner asked and the calendar can tell them"; spec/calendar/mutationLedger.md, "A claim takes a fresh token only from an approved or retryable request"; spec/calendar/mutationLedger.md, "Only the live claim's token can record a receipt, and a stale token changes no row"; spec/calendar/mutationLedger.md, "A restart quarantines an executing claim instead of retrying it"; spec/calendar/mutationLedger.md, "Reconciliation settles an ambiguous attempt from evidence or the owner's word"; spec/calendar/mutationLedger.md, "A replay needs a durable receipt, and a recorded receipt never changes"; spec/calendar/actions.md, "Only an invitee answers an invitation, and an invitee's delete is a decline"
+import { uriComponent } from "@elizaos/total"
 import type { CalendarWriteScope } from "../series/document.vibe"
 import type { CalendarRecurrence } from "../series/recurrence-rule.vibe"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
@@ -93,7 +94,7 @@ const unreadable = (id: string, reason: string) => new CalendarLedgerUnavailable
 type Rows = KeyValueStore.KeyValueStore
 
 function rowKey(id: string, row: "state" | "request" | "receipt" | "failure"): string {
-  return `calendar.mutation.${encodeURIComponent(id)}.${row}`
+  return `calendar.mutation.${uriComponent(id)}.${row}`
 }
 
 function targetOf(payload: CalendarMutationPayload): { readonly source: CalendarSourceKey; readonly eventId: string | undefined } {
@@ -117,7 +118,7 @@ effect function readRow<S extends Schema.Constraint>(id: string, row: "request" 
 
 effect function writeRow(id: string, row: "request" | "receipt" | "failure", value: unknown) {
   const store = try KeyValueStore.KeyValueStore
-  try mapError(store.set(rowKey(id, row), JSON.stringify(value)), () => unreadable(id, `the ${row} row could not be written`))
+  try mapError(store.set(rowKey(id, row), (try orDie(Effect.try(() => JSON.stringify(value))))), () => unreadable(id, `the ${row} row could not be written`))
 }
 
 export effect function calendarMutationLedger() {

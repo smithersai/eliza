@@ -1,4 +1,5 @@
 // spec/core/grammar.md, "Story: Compile model input schemas to portable grammar classes"; spec/core/grammar.md, "Portable escaping preserves literal members and range structure"
+import { jsonText } from "@elizaos/total"
 import { type ClassMember, encodeMember } from "../../gen/core__grammar.effect.vibe"
 import { normalizeActionJsonSchema } from "../actions/action-schema.vibe"
 import { failingAs, thrown } from "../edge.vibe"
@@ -70,7 +71,7 @@ function gbnfLiteral(text: string): string {
 }
 
 function gbnfJsonStringLiteral(value: string): string {
-  return gbnfLiteral(JSON.stringify(value))
+  return gbnfLiteral(jsonText(value))
 }
 
 const GBNF_RULE_BODIES: Record<string, string> = {
@@ -736,7 +737,7 @@ function hashStringSet(values: ReadonlyArray<string>): string {
 function deriveFieldSignature(
   fields: ReadonlyArray<ResponseHandlerFieldShape>,
 ): string {
-  return fields.map((f) => `${f.name}:${JSON.stringify(f.schema)}`).join("|")
+  return fields.map((f) => `${f.name}:${jsonText(f.schema)}`).join("|")
 }
 
 function sortFields(
@@ -905,7 +906,7 @@ effect function buildResponseGrammar(
     const kind = spanKindForFieldSchema(field.schema)
     if (kind === "literal") {
       const enumValues = (field.schema as { enum?: unknown[] }).enum ?? []
-      const value = JSON.stringify(String(enumValues[0] ?? ""))
+      const value = (try orDie(Effect.try(() => JSON.stringify(String(enumValues[0] ?? "")))))
       spans.push({ kind: "literal", key: field.name, value })
       rootParts.push(gbnfLiteral(value))
     } else if (kind === "enum") {
@@ -1019,9 +1020,9 @@ effect function plannerGrammarInput(
 
   const sortedDescriptors = descriptors.sort((a, b) => a.name.localeCompare(b.name))
   const cacheKey = `${cachePrefix}#${hashStringSet(names)}#${
-    JSON.stringify(
+    try orDie(Effect.try(() => JSON.stringify(
       sortedDescriptors.map((d) => [d.name, d.parametersSchema]),
-    )
+    )))
   }`
   return { names, sortedDescriptors, cacheKey, actionSchemas }
 }
@@ -1058,7 +1059,7 @@ effect function buildPlannerActionGrammar(
   rootParts.push(gbnfLiteral(open))
 
   if (names.length === 1) {
-    const value = JSON.stringify(names[0])
+    const value = (try orDie(Effect.try(() => JSON.stringify(names[0]))))
     spans.push({ kind: "literal", key: "action", value })
     rootParts.push(gbnfLiteral(value))
   } else {
@@ -1121,7 +1122,7 @@ effect function buildPlannerActionGrammarStrict(
     emitActionParamsRule(builder, paramsRuleName, descriptor.parametersSchema)
     const branchRuleName = `callofaction-${sanitized}`
     const branchBody = [
-      gbnfLiteral(`{"action":${JSON.stringify(fullName)}`),
+      gbnfLiteral(`{"action":${(try orDie(Effect.try(() => JSON.stringify(fullName))))}`),
       gbnfLiteral(",\"parameters\":"),
       paramsRuleName,
       gbnfLiteral(",\"thought\":"),
@@ -1389,7 +1390,7 @@ effect function buildPlannerParamsSkeleton(
     return { spans, id: `params#${action.name}` }
   }
   const enumDigest: string[] = []
-  keys.forEach((key, index) => {
+  try orDie(Effect.try(() => keys.forEach((key, index) => {
     const glue = index === 0 ? `{"${key}":` : `,"${key}":`
     spans.push({ kind: "literal", value: glue })
     const propSchema = properties[key]
@@ -1416,7 +1417,7 @@ effect function buildPlannerParamsSkeleton(
     } else {
       spans.push({ kind: "free-json", key })
     }
-  })
+  })))
   spans.push({ kind: "literal", value: "}" })
   const idSuffix = enumDigest.length > 0 ? `#${enumDigest.join(",")}` : ""
   const skeleton: ResponseSkeleton = { spans, id: `params#${action.name}#${keys.join(",")}${idSuffix}` }

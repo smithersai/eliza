@@ -51,7 +51,7 @@ export function registerTelegramAccountConnector(runtime: IAgentRuntime, account
       return page.chats.map(targetOf)
     },
     resolveTargets: async (query) => {
-      const found = await runPromise(effect { return findChat(account, query.trim()) catch () => ({ kind: "none" as const }) })
+      const found = await runPromise(effect { return findChat(account, (try orDie(Effect.try(() => query.trim())))) catch () => ({ kind: "none" as const }) })
       return found.kind === "found" ? [targetOf(found.chat)] : []
     },
     fetchMessages: async (_context, params) => {

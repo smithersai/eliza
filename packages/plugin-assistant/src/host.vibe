@@ -155,7 +155,7 @@ export effect function readRecord<A>(key: string, decode: (raw: unknown) => Opti
 
 export effect function writeRecord(key: string, value: unknown) {
   const store = try KeyValueStore.KeyValueStore
-  try orDie(store.set(key, JSON.stringify(value)))
+  try orDie(store.set(key, (try orDie(Effect.try(() => JSON.stringify(value))))))
 }
 
 export effect function removeRecord(key: string) {

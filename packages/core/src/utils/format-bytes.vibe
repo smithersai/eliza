@@ -1,4 +1,5 @@
 // spec/core/protocols.md, "Story: Share canonical values across hosts and plugins"
+import { fixed } from "@elizaos/total"
 type ByteSizeFormatterOptions = {
   unknownLabel?: string
 
@@ -35,10 +36,10 @@ export function formatByteSize(
   ]
   for (const [index, unit] of units.entries()) {
     if (bytes < unit.size) continue
-    const rounded = (bytes / unit.size).toFixed(unit.precision)
+    const rounded = fixed((bytes / unit.size), unit.precision)
     const larger = units[index - 1]
     if (larger && Number(rounded) >= 1024) {
-      return `${(bytes / larger.size).toFixed(larger.precision)} ${larger.suffix}`
+      return `${fixed((bytes / larger.size), larger.precision)} ${larger.suffix}`
     }
     return `${rounded} ${unit.suffix}`
   }

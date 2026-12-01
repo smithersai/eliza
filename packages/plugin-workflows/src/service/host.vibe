@@ -1,4 +1,5 @@
 // spec/agent/plugins/profile.md, "The worker is installed only after its executable digest matches the launch"; spec/workflow/approvals.md, "Device steps require the exact reviewed scope and enrolled device"; spec/workflow/execution.md, "Retirement releases host reservations without rewriting the terminal result"
+import { jsonText } from "@elizaos/total"
 import type { WorkflowDeviceBinding, WorkflowDeviceOperation, PhoneDeviceTarget, DigestTemplate, HostedNativeSelection } from "@elizaos/plugin-workflow-client"
 import { decodeParentMessage, serveWorker, type ParentMessage, type WorkerChannel, type WorkerMessage } from "../worker/protocol.vibe"
 import type { WorkflowSql } from "./store.vibe"
@@ -82,7 +83,7 @@ export effect function inProcessWorkerPort(): WorkflowWorkerPort!! {
         try Queue.offer(toParent, undefined)
       })
       return {
-        send: (message) => asVoid(Queue.offer(toWorker, JSON.stringify(message))),
+        send: (message) => asVoid(Queue.offer(toWorker, jsonText(message))),
         next: Queue.take(toParent),
         alive: map(Ref.get(done), (finished) => !finished),
         close: asVoid(Fiber.interrupt(fiber)),

@@ -1,4 +1,5 @@
 // spec/core/media.md, "Story: Fetch an attachment through its correct trust boundary"; spec/core/atomicPublication.md, "Story: Publish complete durable JSON with an honest receipt"; spec/core/catalog.md, "Story: Discover and register first-party capabilities"; spec/core/asyncContext.md, "Story: Keep concurrent turn context isolated"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import {
@@ -198,7 +199,7 @@ it.live('Node runtime adapters isolate concurrent async contexts (spec/core/asyn
     })
     return Promise.all([first, second, streamA, streamB])
   })
-  assert.deepStrictEqual(observed, ["step-a", "step-b", "m-1", "m-2"])
+  try Effect.try(() => assert.deepStrictEqual(observed, ["step-a", "step-b", "m-1", "m-2"]))
 })
 
 it.live('Atomic JSON, filesystem, state directory and crypto interop operate cleanly on Node (spec/core/atomicPublication.md, "Story: Publish complete durable JSON with an honest receipt"; spec/core/settingsKeys.md, "Story: Keep persisted settings decryptable under the selected key")', () => effect {
@@ -207,34 +208,39 @@ it.live('Atomic JSON, filesystem, state directory and crypto interop operate cle
     const nested = `${dir}/sub/state.json`
     try Effect.promise(() => writeJsonAtomic(nested, { count: 1, label: "alpha" }))
     const loaded = try Effect.promise(() => readJsonFile<{ count: number; label: string }>(nested))
-    assert.deepStrictEqual(loaded, { count: 1, label: "alpha" })
+    try Effect.try(() => assert.deepStrictEqual(loaded, { count: 1, label: "alpha" }))
 
     const syncTarget = `${dir}/sub/sync.json`
     writeJsonAtomicSync(syncTarget, { synced: true })
-    assert.deepStrictEqual(try Effect.promise(() => readJsonFile(syncTarget)), { synced: true })
-    assert.isNull(try Effect.promise(() => readJsonFile(`${dir}/missing.json`)))
+    const tried1 = try Effect.promise(() => readJsonFile(syncTarget))
+    try Effect.try(() => assert.deepStrictEqual(tried1, { synced: true }))
+    const tried2 = try Effect.promise(() => readJsonFile(`${dir}/missing.json`))
+    try Effect.try(() => assert.isNull(tried2))
 
     const extraDir = `${dir}/extra`
     try Effect.promise(() => ensureDir(extraDir))
-    assert.isTrue(try Effect.promise(() => pathExists(extraDir)))
+    const tried3 = try Effect.promise(() => pathExists(extraDir))
+    try Effect.try(() => assert.isTrue(tried3))
     const jsonFile = `${extraDir}/item.json`
     try Effect.promise(() => writeJson(jsonFile, { ok: true }))
-    assert.deepStrictEqual(try Effect.promise(() => readJson(jsonFile)), { ok: true })
+    const tried4 = try Effect.promise(() => readJson(jsonFile))
+    try Effect.try(() => assert.deepStrictEqual(tried4, { ok: true }))
     try Effect.promise(() => remove(extraDir))
-    assert.isFalse(try Effect.promise(() => pathExists(extraDir)))
+    const tried5 = try Effect.promise(() => pathExists(extraDir))
+    try Effect.try(() => assert.isFalse(tried5))
 
     const stateDir = resolveStateDir({ ELIZA_STATE_DIR: `${dir}/eliza-state` })
-    assert.strictEqual(stateDir, `${dir}/eliza-state`)
+    try Effect.try(() => assert.strictEqual(stateDir, `${dir}/eliza-state`))
 
     const salt = "node-interop-test-salt-0123456789"
     const sealed = try Effect.try(() => encryptStringValue("secret-token-value", salt))
-    assert.strictEqual(try Effect.try(() => decryptStringValue(sealed, salt)), "secret-token-value")
+    try Effect.try(() => assert.strictEqual(decryptStringValue(sealed, salt), "secret-token-value"))
     const key = try Effect.try(() => createHash("sha256").update(salt).digest())
     const iv = randomBytesOf(12)
     const aad = new TextEncoder().encode("core-node:test")
     const { ciphertext, tag } = try encryptAes256Gcm(key, iv, new TextEncoder().encode("payload"), aad)
     const opened = try decryptAes256Gcm(key, iv, ciphertext, tag, aad)
-    assert.strictEqual(new TextDecoder().decode(opened), "payload")
+    try Effect.try(() => assert.strictEqual(new TextDecoder().decode(opened), "payload"))
   }, sync(() => removeDir(dir)))
 })
 
@@ -243,46 +249,47 @@ it.live('Media fetch, SSRF guard, loopback trust, request token and MCP config e
   const site = try Effect.promise(() => startLoopback(png))
   try ensuring(effect {
     const blocked = try Effect.flip(Effect.tryPromise(() => fetchWithSsrfGuard({ url: `http://127.0.0.1:${site.port}/photo` })))
-    assert.instanceOf(blocked.cause, SsrfBlockedError)
+    try Effect.try(() => assert.instanceOf(blocked.cause, SsrfBlockedError))
 
     const fetched = try Effect.promise(() => fetchRemoteMedia({
       url: `http://127.0.0.1:${site.port}/photo`,
       ssrfPolicy: { allowPrivateNetwork: true },
     }))
-    assert.strictEqual(fetched.contentType, "image/png")
-    assert.strictEqual(fetched.buffer.length, png.length)
+    try Effect.try(() => assert.strictEqual(fetched.contentType, "image/png"))
+    try Effect.try(() => assert.strictEqual(fetched.buffer.length, png.length))
 
     const tooLarge = try Effect.flip(Effect.tryPromise(() => fetchRemoteMedia({
       url: `http://127.0.0.1:${site.port}/oversized`,
       maxBytes: 4000,
       ssrfPolicy: { allowPrivateNetwork: true },
     })))
-    assert.instanceOf(tooLarge.cause, MediaFetchError)
+    try Effect.try(() => assert.instanceOf(tooLarge.cause, MediaFetchError))
 
-    const validHash = "a".repeat(64)
+    const validHash = (try orDie(Effect.try(() => "a".repeat(64))))
     const trusted = trustedLocalMediaUrl(`/api/media/${validHash}.png`)
-    assert.isNotNull(trusted)
-    assert.strictEqual(trusted?.pathname, `/api/media/${validHash}.png`)
-    assert.isNull(trustedLocalMediaUrl("https://example.com/a.png"))
+    try Effect.try(() => assert.isNotNull(trusted))
+    try Effect.try(() => assert.strictEqual(trusted?.pathname, `/api/media/${validHash}.png`))
+    try Effect.try(() => assert.isNull(trustedLocalMediaUrl("https://example.com/a.png")))
 
-    assert.isTrue(isLoopbackRemoteAddress("127.0.0.1"))
-    assert.isFalse(isLoopbackRemoteAddress("8.8.8.8"))
+    try Effect.try(() => assert.isTrue(isLoopbackRemoteAddress("127.0.0.1")))
+    try Effect.try(() => assert.isFalse(isLoopbackRemoteAddress("8.8.8.8")))
     const req = fakeRequest("127.0.0.1", { authorization: "Bearer secret-123" })
-    assert.isTrue(isTrustedLocalRequest(req, { localAuthRequired: false, cloudProvisioned: false }))
-    assert.strictEqual(firstHeaderValue(["one", "two"]), "one")
-    assert.strictEqual(getProvidedApiToken(req), "secret-123")
-    assert.isTrue(tokenMatches("secret-123", "secret-123"))
-    assert.isFalse(tokenMatches("secret-123", "wrong-token"))
+    try Effect.try(() => assert.isTrue(isTrustedLocalRequest(req, { localAuthRequired: false, cloudProvisioned: false })))
+    try Effect.try(() => assert.strictEqual(firstHeaderValue(["one", "two"]), "one"))
+    try Effect.try(() => assert.strictEqual(getProvidedApiToken(req), "secret-123"))
+    try Effect.try(() => assert.isTrue(tokenMatches("secret-123", "secret-123")))
+    try Effect.try(() => assert.isFalse(tokenMatches("secret-123", "wrong-token")))
 
     const mcp = try Effect.promise(() => validateMcpServerConfig({ type: "stdio", command: "node", args: ["server.js"] }))
-    assert.isNull(mcp)
+    try Effect.try(() => assert.isNull(mcp))
     for (const allowedServer of [
       { type: "stdio", command: "python3", args: ["-uB", "server.py"] },
       { type: "stdio", command: "python3", args: ["-Wignore", "server.py"] },
       { type: "stdio", command: "docker", args: ["run", "-it", "alpine"] },
       { type: "stdio", command: "deno", args: ["run", "https://93.184.216.34/ok.ts"] },
     ]) {
-      assert.isNull(try Effect.promise(() => validateMcpServerConfig(allowedServer)), JSON.stringify(allowedServer))
+      const tried6 = try Effect.promise(() => validateMcpServerConfig(allowedServer))
+      try Effect.try(() => assert.isNull(tried6, JSON.stringify(allowedServer)))
     }
     for (const blockedServer of [
       { type: "stdio", command: "python3", args: ["-uc", "import os"] },
@@ -295,7 +302,8 @@ it.live('Media fetch, SSRF guard, loopback trust, request token and MCP config e
       { type: "stdio", command: "deno", args: ["cache", "https://93.184.216.34/ok.ts", "http://127.0.0.1:8080/internal.ts"] },
       { type: "stdio", command: "deno", args: ["run", "--import-map=http://127.0.0.1/map.json", "app.ts"] },
     ]) {
-      assert.isNotNull(try Effect.promise(() => validateMcpServerConfig(blockedServer)), JSON.stringify(blockedServer))
+      const tried7 = try Effect.promise(() => validateMcpServerConfig(blockedServer))
+      try Effect.try(() => assert.isNotNull(tried7, JSON.stringify(blockedServer)))
     }
   }, Effect.promise(() => closeLoopback(site.server)))
 })
@@ -303,10 +311,10 @@ it.live('Media fetch, SSRF guard, loopback trust, request token and MCP config e
 it.live('Reject blocked environment declarations for a stdio MCP server (spec/core/security.md, "A spawned process never inherits a blocked environment key")', () => effect {
   const server = { type: "stdio", command: "node", args: ["server.js"] }
   const allowed = try Effect.promise(() => validateMcpServerConfig({ ...server, env: { LANG: "C", APP_PROFILE: "review-fixture" } }))
-  assert.isNull(allowed)
+  try Effect.try(() => assert.isNull(allowed))
   for (const name of ["Env", "PERL5DB", "DYLD_FALLBACK_LIBRARY_PATH", "Git_Config", "SSH_ASKPASS", "Requests_Ca_Bundle", "HTTPS_PROXY"]) {
     const problem = try Effect.promise(() => validateMcpServerConfig({ ...server, env: { [name]: "review-fixture" } }))
-    assert.isNotNull(problem, name)
+    try Effect.try(() => assert.isNotNull(problem, name))
   }
 })
 
@@ -324,21 +332,21 @@ it.live('HookService and first-party catalog registry run on Node (spec/core/plu
         const presentId = hooks.register(EventType.HOOK_TOOL_BEFORE, () => { seen.push("present") }, { name: "present", requires: { bins: ["present-bin"] } })
         const absentId = hooks.register(EventType.HOOK_TOOL_BEFORE, () => { seen.push("absent") }, { name: "absent", requires: { bins: ["noexec-bin"] } })
         try Effect.promise(() => runtime.emitEvent(EventType.HOOK_TOOL_BEFORE, { toolName: "probe" }))
-        assert.isTrue(hooks.checkEligibility(presentId).eligible)
-        assert.isFalse(hooks.checkEligibility(absentId).eligible)
-        assert.deepStrictEqual(seen, ["present"])
+        try Effect.try(() => assert.isTrue(hooks.checkEligibility(presentId).eligible))
+        try Effect.try(() => assert.isFalse(hooks.checkEligibility(absentId).eligible))
+        try Effect.try(() => assert.deepStrictEqual(seen, ["present"]))
         try Effect.promise(() => hooks.stop())
       }, sync(() => { swapPath(previousPath) }))
 
       const reg = loadRegistry()
       const entry = reg.byId.get("agent-orchestrator")
-      assert.isDefined(entry)
+      try Effect.try(() => assert.isDefined(entry))
       registerRegistryEntry({ ...entry!, description: "updated in node test" })
-      assert.strictEqual(loadRegistry().byId.get("agent-orchestrator")?.description, "updated in node test")
+      try Effect.try(() => assert.strictEqual(loadRegistry().byId.get("agent-orchestrator")?.description, "updated in node test"))
       const rejected = try Effect.flip(Effect.try(() => {
         registerRegistryEntry({ ...entry!, kind: "app", subtype: "tool", launch: { type: "internal-tab" } } as unknown as typeof entry & object)
       }))
-      assert.isDefined(rejected)
+      try Effect.try(() => assert.isDefined(rejected))
     }, sync(() => removeDir(dir)))
   }
 })
@@ -390,12 +398,12 @@ it.live("Fetch media and guard outbound requests (spec/core/media.md, \"Story: F
       response.end("s")
     } else if (path === "/long-error") {
       response.writeHead(500)
-      response.end("x".repeat(5000))
+      response.end(repeated("x", 5000))
     } else if (path === "/endless-error") {
       response.writeHead(502)
       const pump = () => {
         let open = true
-        while (open) open = !response.destroyed && response.write("y".repeat(1000))
+        while (open) open = !response.destroyed && response.write(repeated("y", 1000))
       }
       response.on("drain", pump)
       pump()
@@ -500,7 +508,7 @@ it.live("Fetch media and guard outbound requests (spec/core/media.md, \"Story: F
 
   const names = try forEach(dispositions, (_disposition, position) => Effect.map(media(`/name/${position}`), (named) => "resolved" in named ? named.resolved.fileName : named))
 
-  const hash = "a".repeat(64)
+  const hash = (try orDie(Effect.try(() => "a".repeat(64))))
   const canonical = try host(async () => trustedLocalMediaUrl(`/api/media/${hash}.png`))
   const handles = [
     canonical === null ? null : { hostname: canonical.hostname, pathname: canonical.pathname },
@@ -627,8 +635,8 @@ it.live("Write durable JSON and log files on disk (spec/core/atomicPublication.m
     const script = `
       import fs from "node:fs"
       const [dir] = process.argv.slice(1)
-      await import(${JSON.stringify(adapters)})
-      const { logger, logPrompt, logChatIn, logChatOut, recentLogs } = await import(${JSON.stringify(entry)})
+      await import(${(try orDie(Effect.try(() => JSON.stringify(adapters))))})
+      const { logger, logPrompt, logChatIn, logChatOut, recentLogs } = await import(${(try orDie(Effect.try(() => JSON.stringify(entry))))})
       void process.stderr
       const afterImport = fs.readdirSync(dir).sort()
       const before = fs.readdirSync("/dev/fd").length
@@ -648,13 +656,13 @@ it.live("Write durable JSON and log files on disk (spec/core/atomicPublication.m
 
   const dir = try scratch("eliza-core-j12")
   const state = `${dir}/state.json`
-  const big = "x".repeat(8 * 1024 * 1024)
+  const big = (try orDie(Effect.try(() => "x".repeat(8 * 1024 * 1024))))
   const overlapScript = `
     import fs from "node:fs"
     import fsp from "node:fs/promises"
     const [state, dir] = process.argv.slice(1)
     const { writeJsonAtomicPromise: writeJsonAtomic, writeJsonAtomicSyncOrThrow: writeJsonAtomicSync } =
-      await import(${JSON.stringify(`${coreNodeDir}/src/utils/atomic-json.vibe`)})
+      await import(${(try orDie(Effect.try(() => JSON.stringify(`${coreNodeDir}/src/utils/atomic-json.vibe`))))})
     const big = "x".repeat(8 * 1024 * 1024)
     const beforeRename = Promise.withResolvers()
     const releaseRename = Promise.withResolvers()
@@ -692,7 +700,7 @@ it.live("Write durable JSON and log files on disk (spec/core/atomicPublication.m
     if (read === null) seen.push("missing")
     else if ("torn" in read) seen.push(read.torn)
     else if (read.revision === -1) seen.push("initial")
-    else if (read.payload === read.writer.repeat(16_384)) {
+    else if (read.payload === (try orDie(Effect.try(() => read.writer.repeat(16_384))))) {
       seen.push(read.writer)
       observed.add(`${read.writer}:${read.revision}`)
     } else seen.push(`partial ${read.writer} ${read.revision}`)
@@ -721,7 +729,7 @@ it.live("Write durable JSON and log files on disk (spec/core/atomicPublication.m
   try Fiber.join(coordinating)
   const exits = (try Fiber.join(waiting)).map((result) => [result.status, result.signal])
   const last = try host(() => readJsonFile<{ writer: string; revision: number; payload: string }>(shared))
-  const interleaved = [exits, [...new Set(seen)].sort(), [...observed].some((key) => !key.endsWith(":29")), last === null ? null : [last.revision, last.payload === last.writer.repeat(16_384)]]
+  const interleaved = [exits, [...new Set(seen)].sort(), [...observed].some((key) => !key.endsWith(":29")), last === null ? null : [last.revision, last.payload === (try orDie(Effect.try(() => last.writer.repeat(16_384))))]]
 
   const blocked = `${dir}/blocked`
   try host(() => writeJsonAtomic(`${blocked}/target.json/keep.json`, { kept: true }))
@@ -794,7 +802,7 @@ it.live("Write durable JSON and log files on disk (spec/core/atomicPublication.m
 
   const chatIn = "[CHAT:IN]  #agent:Nova room=room-j12 msg=message- source=test \"hello there\""
   const chatOut = "[CHAT:OUT] #agent:Nova room=room-j12 action=REPLY len=7 \"hi back\""
-  const promptHeader = `${"=".repeat(80)}\n #0001/Nova/TEXT_SMALL  PROMPT: TEXT_SMALL (15 chars)\n <time>\n ${JSON.stringify({ agentName: "Nova", promptSlug: "#0001/Nova/TEXT_SMALL" }, null, 2)}\n${"=".repeat(80)}\n`
+  const promptHeader = `${(try orDie(Effect.try(() => "=".repeat(80))))}\n #0001/Nova/TEXT_SMALL  PROMPT: TEXT_SMALL (15 chars)\n <time>\n ${(try orDie(Effect.try(() => JSON.stringify({ agentName: "Nova", promptSlug: "#0001/Nova/TEXT_SMALL" }, null, 2))))}\n${(try orDie(Effect.try(() => "=".repeat(80))))}\n`
   try Effect.try(() => assert.deepStrictEqual({ opened, files, order, quiet }, {
     opened: { status: 0, report: { afterImport: ["output.log"], afterFirst: ["chat.log", "output.log", "prompts.log"], opened: 3, slug: "#0001/Nova/TEXT_SMALL", chatIn, chatOut, kept: true } },
     files: {
@@ -925,15 +933,15 @@ it.live("Generate the first-party catalog from plugin-owned and curated manifest
     extends: "./tsconfig.build.json", include: [], files: ["src/catalog/generate.vibe", "src/utils/atomic-json.vibe"],
   }))
   const catalogRun = try host(() => runNode({
-    script: generateInChild, args: [JSON.stringify(authoredFeatures)], cwd: sourceDir,
+    script: generateInChild, args: [jsonText(authoredFeatures)], cwd: sourceDir,
     env: { VIBELANG_PROJECT: catalogProject }, vibe: true, timeoutMs: 120_000,
   }))
   const report = try Effect.try({ try: () => JSON.parse(catalogRun.status === 0 ? catalogRun.stdout : "") as unknown, catch: () => catalogRun })
   const snapshots = try Schema.decodeUnknownEffect(Schema.Struct({ base: Schema.Unknown, features: Schema.Unknown, duplicate: Schema.Unknown, broken: Schema.Unknown, retiredApp: Schema.Unknown, conflict: Schema.Unknown }))(report)
-  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`
+  const json = (value: unknown) => `${jsonText(value, null, 2)}\n`
   const bundled = (head: object, config: object, group: string, tail: object) => ({ ...head, source: "bundled", tags: [], config, render: { visible: true, pinTo: [], style: "card", group, actions: [] }, resources: {}, dependsOn: [], ...tail })
   const featureTail = { channels: [], shortIds: [], kind: "plugin", subtype: "feature" }
-  assert.deepStrictEqual(snapshots.base, { ids: ["alpha-two", "alphaone", "bravo", "charlie", "delta", "echo", "foxtrot"], registry: {
+  try Effect.try(() => assert.deepStrictEqual(snapshots.base, { ids: ["alpha-two", "alphaone", "bravo", "charlie", "delta", "echo", "foxtrot"], registry: {
     full: json({ entries: [
       bundled({ id: "alpha-two", name: "Alpha Two", npmName: "@fx/plugin-alpha" }, {}, "connector", { channels: ["Slack"], shortIds: [], kind: "connector", subtype: "messaging" }),
       bundled({ id: "alphaone", name: "Alpha One", npmName: "@fx/plugin-alpha" }, { ALPHA_TOKEN: { type: "secret", required: true, autoEnableProvider: false } }, "connector", { channels: ["Slack"], shortIds: [], kind: "connector", subtype: "social" }),
@@ -946,29 +954,29 @@ it.live("Generate the first-party catalog from plugin-owned and curated manifest
     channels: json({ Slack: "@fx/plugin-alpha", discord: "@fx/plugin-bravo" }),
     providers: json({ BRAVO_API_KEY: "@fx/plugin-bravo" }),
     shortIds: json({ b: "@fx/plugin-bravo", bee: "@fx/plugin-bravo" }),
-  } })
+  } }))
 
-  assert.deepStrictEqual(snapshots.features, { features: [
+  try Effect.try(() => assert.deepStrictEqual(snapshots.features, { features: [
     ["documents", "plugin", "feature", "@elizaos/plugin-knowledge", [], false, false],
     ["personal-assistant", "plugin", "feature", "@elizaos/plugin-personal-assistant", ["selfcontrol"], false, false],
-  ], shortIds: { b: "@fx/plugin-bravo", bee: "@fx/plugin-bravo", selfcontrol: "@elizaos/plugin-personal-assistant" } })
+  ], shortIds: { b: "@fx/plugin-bravo", bee: "@fx/plugin-bravo", selfcontrol: "@elizaos/plugin-personal-assistant" } }))
 
   const failing = (failure: { _tag: string; message: string }) => ({ ids: failure, registry: failure })
-  assert.deepStrictEqual(snapshots.duplicate, failing({ _tag: "DuplicateRegistryId", message: `[registry/generate] duplicate id "bravo" in ${catalog}/curated/plugins/bravo.json and ${dir}/plugins/beta/registry-entry.json` }))
-  assert.deepStrictEqual(snapshots.broken, failing({ _tag: "InvalidRegistryEntryFile", message: `[registry/generate] ${catalog}/curated/plugins/broken.json failed validation: ${JSON.stringify([
+  try Effect.try(() => assert.deepStrictEqual(snapshots.duplicate, failing({ _tag: "DuplicateRegistryId", message: `[registry/generate] duplicate id "bravo" in ${catalog}/curated/plugins/bravo.json and ${dir}/plugins/beta/registry-entry.json` })))
+  try Effect.try(() => assert.deepStrictEqual(snapshots.broken, failing({ _tag: "InvalidRegistryEntryFile", message: `[registry/generate] ${catalog}/curated/plugins/broken.json failed validation: ${JSON.stringify([
     { origin: "string", code: "invalid_format", format: "regex", pattern: "/^[a-z0-9][a-z0-9-]*$/", path: ["id"], message: "id must be kebab-case ascii" },
     { expected: "string", code: "invalid_type", path: ["render", "group"], message: "Invalid input: expected string, received undefined" },
-  ], null, 2)}` }))
+  ], null, 2)}` })))
   const refusedApp = snapshots.retiredApp
-  assert.nestedPropertyVal(refusedApp, "ids._tag", "InvalidRegistryEntryFile")
-  assert.nestedPropertyVal(refusedApp, "registry._tag", "InvalidRegistryEntryFile")
-  assert.deepStrictEqual(snapshots.conflict, { ids: ["alpha-two", "alphaone", "bravo", "charlie", "delta", "echo", "foxtrot", "gamma"], registry: { _tag: "RegistryClaimConflict", message: "[registry/generate] channel \"discord\" claimed by both @fx/plugin-bravo and @fx/plugin-gamma" } })
+  try Effect.try(() => assert.nestedPropertyVal(refusedApp, "ids._tag", "InvalidRegistryEntryFile"))
+  try Effect.try(() => assert.nestedPropertyVal(refusedApp, "registry._tag", "InvalidRegistryEntryFile"))
+  try Effect.try(() => assert.deepStrictEqual(snapshots.conflict, { ids: ["alpha-two", "alphaone", "bravo", "charlie", "delta", "echo", "foxtrot", "gamma"], registry: { _tag: "RegistryClaimConflict", message: "[registry/generate] channel \"discord\" claimed by both @fx/plugin-bravo and @fx/plugin-gamma" } }))
 }), 300_000)
 
 it.live('A request from this machine keeps its trust only while every proxy client element names this machine (spec/core/security.md, "Story: Trust only a request from this machine"; spec/core/security.md, "Every element of a proxy client header must name this machine for a request to be trusted as local")', () => scoped(effect {
   const server = try acquireRelease(host(() => loopback((request, response) => {
     response.writeHead(200, { "content-type": "application/json" })
-    response.end(JSON.stringify(isTrustedLocalRequest(request, { localAuthRequired: false, cloudProvisioned: false })))
+    response.end(jsonText(isTrustedLocalRequest(request, { localAuthRequired: false, cloudProvisioned: false })))
   })), (opened) => orDie(host(() => opened.close())))
   const judged = (headers: Record<string, string>) => host(async () => [headers, await trustVerdict(server.url("127.0.0.1"), headers)])
   const expected: Array<[Record<string, string>, boolean]> = [
@@ -998,7 +1006,7 @@ it.live('A request from this machine keeps its trust only while every proxy clie
 it.effect('Bind settings and browser requests preserve the local authority boundary (spec/core/security.md, "Story: Trust only a request from this machine")', effect () => {
   const policy = { localAuthRequired: false, cloudProvisioned: false }
   const local = (headers: Record<string, string>, remoteAddress = "::1") => isTrustedLocalRequest(fakeRequest(remoteAddress, headers), policy)
-  assert.deepStrictEqual([
+  try Effect.try(() => assert.deepStrictEqual([
     ["localhost:0", "localhost.:65535", "::1", "[::1]:0", "127.0.0.1:65535", "[::ffff:127.0.0.1]:65535"].filter(isLoopbackBindHost),
     ["0.0.0.0:0", "[::]:0", "[::ffff:0:0]:0"].filter(isWildcardBindHost),
     ["localhost:65536", "[::1]:65536", "service.localhost", "::ffff:0:7f00:1"].filter(isLoopbackBindHost),
@@ -1010,8 +1018,8 @@ it.effect('Bind settings and browser requests preserve the local authority bound
     [],
     [],
     ["localhost", "::1", "localhost:65536"],
-  ])
-  assert.deepStrictEqual([
+  ]))
+  try Effect.try(() => assert.deepStrictEqual([
     local({ host: "[0:0:0:0:0:0:0:1]:3000", origin: "http://[::1]:3000" }),
     local({ host: "[::0:1]:80", origin: "http://[::1]" }),
     local({ host: "[0:0:0:0:0:ffff:127.0.0.1]:3000", referer: "http://[::ffff:7f00:1]:3000/settings" }),
@@ -1022,8 +1030,8 @@ it.effect('Bind settings and browser requests preserve the local authority bound
     local({ host: "localhost:0" }),
     local({ host: "[::1]:65536" }),
     local({}, "::ffff:7f00:1"),
-  ], [true, true, true, true, false, false, true, false, false, true])
-  assert.deepStrictEqual([
+  ], [true, true, true, true, false, false, true, false, false, true]))
+  try Effect.try(() => assert.deepStrictEqual([
     "::ffff:7f00:1",
     "0000:0000:0000:0000:0000:0000:0000:0001",
     "0::1",
@@ -1031,5 +1039,5 @@ it.effect('Bind settings and browser requests preserve the local authority bound
     "::ffff:0:7f00:1",
     "203.0.113.5",
     "::",
-  ].map(isLoopbackRemoteAddress), [true, true, true, true, false, false, false])
+  ].map(isLoopbackRemoteAddress), [true, true, true, true, false, false, false]))
 })

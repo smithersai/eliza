@@ -203,8 +203,8 @@ effect function findOrRefuse(account: TelegramAccount, name: string): ({ readonl
   const found = findChat(account, name) catch (failure) => ({ failed: failure.code })
   if ("failed" in found) return unavailable(found.failed)
   switch (found.kind) {
-    case "none": return refused(`No Telegram chat or person matches ${JSON.stringify(name)}.`, "no-chat")
-    case "several": return refused(`More than one Telegram chat matches ${JSON.stringify(name)}: ${found.titles.join(", ")}. Say which one.`, "several-chats")
+    case "none": return refused(`No Telegram chat or person matches ${(try orDie(Effect.try(() => JSON.stringify(name))))}.`, "no-chat")
+    case "several": return refused(`More than one Telegram chat matches ${(try orDie(Effect.try(() => JSON.stringify(name))))}: ${found.titles.join(", ")}. Say which one.`, "several-chats")
     case "found": return found.chat
   }
 }

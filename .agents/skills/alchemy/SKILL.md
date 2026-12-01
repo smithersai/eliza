@@ -21,7 +21,7 @@ Eliza on Vibestack uses **Alchemy v2** (`alchemy@2.0.0-beta.85` + `@alchemy.run/
 ## Toolchain alignment
 
 - Alchemy `2.0.0-beta.85` requires `effect: "^4.1.0"` and Node `>=26`.
-- Eliza pins `effect: 4.1.1`, `@effect/platform-node: 4.1.1`, `@effect/vitest: 4.1.1`, and `vibelang` / `vibelang-runtime` / `vibelang-vite` at `0.0.13`, matching `alchemy@2.0.0-beta.85` with zero peer conflicts.
+- Eliza pins `effect: 4.1.1`, `@effect/platform-node: 4.1.1`, `@effect/vitest: 4.1.1`, and `vibelang` / `vibelang-runtime` / `vibelang-vite` at `0.0.15`, matching `alchemy@2.0.0-beta.85` with zero peer conflicts.
 - Pin exact `alchemy`, `@alchemy.run/cloudflare`, and `@alchemy.run/test` versions in `pnpm-workspace.yaml` under `catalog:`.
 
 ## Eliza domain to Cloudflare mapping

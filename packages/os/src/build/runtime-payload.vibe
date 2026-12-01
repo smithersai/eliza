@@ -335,10 +335,10 @@ effect function consumerAssets(trees: readonly ExtraAssetTree[]) {
   const phantom: InventoryRow[] = []
   const seen = new Set<string>()
   for (const tree of trees) {
-    if (!ASSET_NAME.test(tree.name) || tree.name === "agent" || seen.has(tree.name)) throw new PayloadInputInvalid({ reason: `Extra asset tree name ${JSON.stringify(tree.name)} is not one free asset directory name` })
+    if (!ASSET_NAME.test(tree.name) || tree.name === "agent" || seen.has(tree.name)) throw new PayloadInputInvalid({ reason: `Extra asset tree name ${(try orDie(Effect.try(() => JSON.stringify(tree.name))))} is not one free asset directory name` })
     seen.add(tree.name)
     const unsafe = tree.files.find((pin) => !safeRelative(pin.path))
-    if (unsafe !== undefined) throw new PayloadInputInvalid({ reason: `Extra asset ${tree.name} pins an unsafe path ${JSON.stringify(unsafe.path)}` })
+    if (unsafe !== undefined) throw new PayloadInputInvalid({ reason: `Extra asset ${tree.name} pins an unsafe path ${(try orDie(Effect.try(() => JSON.stringify(unsafe.path))))}` })
     const names = try regularFiles(tree.dir)
     for (const name of names) {
       const bytes = try files.readFile(path.join(tree.dir, name))
@@ -376,7 +376,7 @@ effect function workerFiles(worker: WorkflowWorkerArtifact | undefined) {
   const path = try Path.Path
   const none: { files: Staged[]; artifact: WorkerArtifact } = { files: [], artifact: { tag: "NoWorkerArtifact" } }
   if (worker === undefined) return none
-  if (!safeRelative(worker.executable)) throw new PayloadInputInvalid({ reason: `The workflow worker executable ${JSON.stringify(worker.executable)} is not a path inside its directory` })
+  if (!safeRelative(worker.executable)) throw new PayloadInputInvalid({ reason: `The workflow worker executable ${(try orDie(Effect.try(() => JSON.stringify(worker.executable))))} is not a path inside its directory` })
   const names = try regularFiles(worker.dir)
   if (!names.includes(worker.executable)) throw new PayloadInputInvalid({ reason: `The workflow worker has no executable ${worker.executable}` })
   const out: Staged[] = []
@@ -406,7 +406,7 @@ effect function publish(output: string, payload: readonly Staged[], inventory: r
       try files.writeFile(target, entry.bytes, { flag: "wx" })
       try files.chmod(target, entry.file.path.startsWith("lib/") && nativeMode(baseName(entry.file.path)) === "Executable" ? 0o755 : 0o644)
     }
-    try files.writeFileString(path.join(main, INVENTORY_ASSET), `${JSON.stringify({ schema: 1, files: inventory }, null, 2)}\n`, { flag: "wx" })
+    try files.writeFileString(path.join(main, INVENTORY_ASSET), `${(try orDie(Effect.try(() => JSON.stringify({ schema: 1, files: inventory }, null, 2))))}\n`, { flag: "wx" })
     try files.rename(scratch, destination)
   }, Effect.ignore(files.remove(scratch, { recursive: true, force: true })))
   return destination

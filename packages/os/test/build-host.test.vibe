@@ -1,4 +1,5 @@
 // spec/os/build/androidHost.md, "Story: Generate my app's Android host from data"
+import { jsonText } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { ANDROID_RUNTIME_PACKAGING_DIRECTIVE } from "../android/android-runtime-packaging.ts"
@@ -19,9 +20,9 @@ const AGENT_HOST_FILE = {
   model: { backend: "none" },
 }
 const AGENT_FILES: Tree = {
-  "agent/host.json": JSON.stringify(AGENT_HOST_FILE),
-  "agent/character.json": JSON.stringify({ name: "Fixture", system: "Answer briefly." }),
-  "agent/policy.json": JSON.stringify({ schema: 1, actions: { allowed: ["REPLY"] }, plugins: { load: ["inbox"] } }),
+  "agent/host.json": jsonText(AGENT_HOST_FILE),
+  "agent/character.json": jsonText({ name: "Fixture", system: "Answer briefly." }),
+  "agent/policy.json": jsonText({ schema: 1, actions: { allowed: ["REPLY"] }, plugins: { load: ["inbox"] } }),
 }
 
 const AGENT_HOST = {
@@ -143,58 +144,64 @@ it.effect(`Generate my app's Android host from data: an agent host gets the agen
     try writeTree(root, { "runtime/android/app/src/main/assets/agent/inventory.json": "{}" })
     const output = path.join(root, "android/host")
     const generated = try generateAndroidHost({ consumerRoot: root, output, identity: IDENTITY, profile: AGENT_HOST.profile, runtime: path.join(root, "runtime") })
-    assert.strictEqual(generated.toolchain, "8.13")
+    try Effect.try(() => assert.strictEqual(generated.toolchain, "8.13"))
 
     const { document, marker, overlay, gradle, text } = try readHost(output)
     const agentNames = ["host.json", "character.json", "policy.json"]
-    assert.deepStrictEqual(document.agentFiles.map(({ name }) => name), agentNames)
+    try Effect.try(() => assert.deepStrictEqual(document.agentFiles.map(({ name }) => name), agentNames))
     for (const asset of document.agentFiles) {
       const source = path.join(root, "agent", asset.name)
       const admitted = try files.readFile(source)
       try files.writeFileString(source, "The consumer replaced this input after host generation.")
-      assert.deepStrictEqual(try files.readFile(asset.source), admitted, `${asset.name} is staged from the admitted bytes`)
+      const tried1 = try files.readFile(asset.source)
+      try Effect.try(() => assert.deepStrictEqual(tried1, admitted, `${asset.name} is staged from the admitted bytes`))
     }
-    assert.deepStrictEqual([...generated.files].sort(), [...BASE_FILES, "app/eliza-host-manifest.xml", ...agentNames.map((name) => `eliza-consumer-host/agent/${name}`)].sort())
-    assert.deepStrictEqual(marker, { schema: 2, output: "android/host", appId: IDENTITY.appId, files: generated.files })
+    try Effect.try(() => assert.deepStrictEqual([...generated.files].sort(), [...BASE_FILES, "app/eliza-host-manifest.xml", ...agentNames.map((name) => `eliza-consumer-host/agent/${name}`)].sort()))
+    try Effect.try(() => assert.deepStrictEqual(marker, { schema: 2, output: "android/host", appId: IDENTITY.appId, files: generated.files }))
     const os = path.dirname(path.dirname(document.modules[0]?.directory ?? ""))
-    assert.deepStrictEqual(document.modules, [
+    try Effect.try(() => assert.deepStrictEqual(document.modules, [
       { name: "eliza-agent-service", directory: path.join(os, "android/agent-service"), appDependency: true, relocateBuild: true },
       { name: "eliza-runtime-files", directory: path.join(os, "android/runtime-files"), appDependency: true, relocateBuild: true },
-    ])
-    assert.deepStrictEqual(document.dependencies, [{ configuration: "implementation", coordinate: "androidx.appcompat:appcompat:1.7.1" }])
-    assert.strictEqual(document.nativeLibraries, "extract-16k")
-    assert.strictEqual(document.runtimeMain, path.join(root, "runtime/android/app/src/main"))
-    assert.deepStrictEqual(document.signing, AGENT_HOST.profile.signing)
-    assert.isTrue(gradle.trimEnd().endsWith(ANDROID_RUNTIME_PACKAGING_DIRECTIVE), "packaging keeps the runtime bytes")
-    assert.include(gradle, "into: 'agent'")
-    assert.include(try text("eliza-consumer-host/res/values/eliza_consumer_identity.xml"), "&quot;Fixture \\&quot;Host\\&quot;&quot;")
+    ]))
+    try Effect.try(() => assert.deepStrictEqual(document.dependencies, [{ configuration: "implementation", coordinate: "androidx.appcompat:appcompat:1.7.1" }]))
+    try Effect.try(() => assert.strictEqual(document.nativeLibraries, "extract-16k"))
+    try Effect.try(() => assert.strictEqual(document.runtimeMain, path.join(root, "runtime/android/app/src/main")))
+    try Effect.try(() => assert.deepStrictEqual(document.signing, AGENT_HOST.profile.signing))
+    try Effect.try(() => assert.isTrue(gradle.trimEnd().endsWith(ANDROID_RUNTIME_PACKAGING_DIRECTIVE), "packaging keeps the runtime bytes"))
+    try Effect.try(() => assert.include(gradle, "into: 'agent'"))
+    const tried2 = try text("eliza-consumer-host/res/values/eliza_consumer_identity.xml")
+    try Effect.try(() => assert.include(tried2, "&quot;Fixture \\&quot;Host\\&quot;&quot;"))
 
-    assert.include(overlay, ' <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />')
-    assert.include(overlay, '  <service android:name="example.fixture.host.FixtureAgentService" android:exported="false" android:foregroundServiceType="specialUse">')
-    assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.color" android:value="#ff336699" />')
-    assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.string.title" android:resource="@string/agent_title" />')
-    assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.launchHook.method" android:value="configure" />')
+    try Effect.try(() => assert.include(overlay, ' <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />'))
+    try Effect.try(() => assert.include(overlay, '  <service android:name="example.fixture.host.FixtureAgentService" android:exported="false" android:foregroundServiceType="specialUse">'))
+    try Effect.try(() => assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.color" android:value="#ff336699" />'))
+    try Effect.try(() => assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.string.title" android:resource="@string/agent_title" />'))
+    try Effect.try(() => assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.launchHook.method" android:value="configure" />'))
 
     const templates = path.join(os, "android/host-templates")
     for (const file of ["gradle/wrapper/gradle-wrapper.jar", "gradlew", "gradlew.bat", "settings.gradle", "build.gradle"]) {
-      assert.deepStrictEqual(try files.readFile(path.join(output, file)), try files.readFile(path.join(templates, file)), `${file} is the pinned template`)
+      const tried3 = try files.readFile(path.join(output, file))
+      const tried4 = try files.readFile(path.join(templates, file))
+      try Effect.try(() => assert.deepStrictEqual(tried3, tried4, `${file} is the pinned template`))
     }
-    assert.strictEqual(((try files.stat(path.join(output, "gradlew"))).mode & 0o777), 0o755)
-    assert.include(try text("gradle/wrapper/gradle-wrapper.properties"), "distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78\n")
+    const tried5 = try files.stat(path.join(output, "gradlew"))
+    try Effect.try(() => assert.strictEqual(((tried5).mode & 0o777), 0o755))
+    const tried6 = try text("gradle/wrapper/gradle-wrapper.properties")
+    try Effect.try(() => assert.include(tried6, "distributionSha256Sum=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78\n"))
 
-    const unadmitted = try consumerWith("agent-host-unadmitted", { ...AGENT_HOST.tree, "agent/host.json": JSON.stringify({ ...AGENT_HOST_FILE, embeddings: "local" }) })
+    const unadmitted = try consumerWith("agent-host-unadmitted", { ...AGENT_HOST.tree, "agent/host.json": (try orDie(Effect.try(() => JSON.stringify({ ...AGENT_HOST_FILE, embeddings: "local" })))) })
     const refused = (effect {
       try generateAndroidHost({ consumerRoot: unadmitted, output: path.join(unadmitted, "android/host"), identity: IDENTITY, profile: AGENT_HOST.profile })
       return "generated"
     } catch (error) => `${tagOf(error)}: ${(error as { readonly reason?: string }).reason ?? ""}`)
-    assert.strictEqual(refused, "HostInputRefused: The agent model, embeddings, retention or environment are not ones the agent admits")
+    try Effect.try(() => assert.strictEqual(refused, "HostInputRefused: The agent model, embeddings, retention or environment are not ones the agent admits"))
   }
 })
 
 it.effect(`Generate my app's Android host from data: a schema-1 resident host maps to os modules and drops what no module was asked for (spec/os/build/androidHost.md, "Story: Generate my app's Android host from data"; spec/os/build/androidHost.md, "An os module adds no permission or exported component the profile did not request"; spec/os/build/androidHost.md, "A schema-1 field without a successor is refused when it is set, and an upstream source becomes the os module its path lies in")`, effect () => {
   provide NodeServices.layer {
     const path = try Path.Path
-    const workspaceTree = { "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n", "packages/capacitor-android/package.json": JSON.stringify({ name: "@capacitor/android" }), "packages/capacitor-android/capacitor/build.gradle": "" }
+    const workspaceTree = { "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n", "packages/capacitor-android/package.json": (try orDie(Effect.try(() => JSON.stringify({ name: "@capacitor/android" })))), "packages/capacitor-android/capacitor/build.gradle": "" }
     const workspace = try consumerWith("resident-workspace", workspaceTree)
     const root = path.join(workspace, "apps/consumer")
     try writeTree(root, RESIDENT_HOST.tree)
@@ -202,27 +209,28 @@ it.effect(`Generate my app's Android host from data: a schema-1 resident host ma
     const output = path.join(root, "android/host")
     try generateAndroidHost({ consumerRoot: root, dependencyRoot: path.join(root, "node_modules"), output, identity: IDENTITY, profile: RESIDENT_HOST.profile })
     const { document, overlay, gradle } = try readHost(output)
-    assert.deepStrictEqual(document.modules.map((module) => module.name).sort(), ["capacitor-android", "eliza-agent-service", "eliza-runtime-files", "eliza-secure-store", "eliza-sign-in", "eliza-wifi"])
-    assert.deepStrictEqual(document.modules.find((module) => module.name === "capacitor-android"), {
+    try Effect.try(() => assert.deepStrictEqual(document.modules.map((module) => module.name).sort(), ["capacitor-android", "eliza-agent-service", "eliza-runtime-files", "eliza-secure-store", "eliza-sign-in", "eliza-wifi"]))
+    try Effect.try(() => assert.deepStrictEqual(document.modules.find((module) => module.name === "capacitor-android"), {
       name: "capacitor-android", directory: path.join(workspace, "packages/capacitor-android/capacitor"), appDependency: true, relocateBuild: true,
-    })
-    assert.deepStrictEqual(document.admission.map((step) => [step.name, step.command]), [["settingsAdmission1", ["node", "check.mjs"]]])
-    assert.deepStrictEqual(document.agentFiles, [])
-    assert.deepStrictEqual(document.sourceSets, { constructor: { java: [path.join(root, "android/java/constructor")] }, toString: { kotlin: [path.join(root, "android/kotlin/toString")] } })
+    }))
+    try Effect.try(() => assert.deepStrictEqual(document.admission.map((step) => [step.name, step.command]), [["settingsAdmission1", ["node", "check.mjs"]]]))
+    try Effect.try(() => assert.deepStrictEqual(document.agentFiles, []))
+    try Effect.try(() => assert.deepStrictEqual(document.sourceSets, { constructor: { java: [path.join(root, "android/java/constructor")] }, toString: { kotlin: [path.join(root, "android/kotlin/toString")] } }))
     const unrelated = try consumerWith("unrelated-workspace", workspaceTree)
     try writeTree(unrelated, { "node_modules/@capacitor/android": { kind: "symlink", target: path.join(unrelated, "packages/capacitor-android") } })
     const foreign = (effect { try generateAndroidHost({ consumerRoot: root, dependencyRoot: path.join(unrelated, "node_modules"), output, identity: IDENTITY, profile: RESIDENT_HOST.profile }); return "generated" } catch (error) => tagOf(error))
-    assert.strictEqual(foreign, "HostInputRefused")
-    assert.deepStrictEqual((try readHost(output)).document, document)
-    assert.notInclude(gradle, ANDROID_RUNTIME_PACKAGING_DIRECTIVE, "no staged runtime, no packaging directive")
+    try Effect.try(() => assert.strictEqual(foreign, "HostInputRefused"))
+    const tried7 = try readHost(output)
+    try Effect.try(() => assert.deepStrictEqual((tried7).document, document))
+    try Effect.try(() => assert.notInclude(gradle, ANDROID_RUNTIME_PACKAGING_DIRECTIVE, "no staged runtime, no packaging directive"))
 
-    assert.include(overlay, ' <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" tools:node="remove" />')
-    assert.include(overlay, ' <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />')
-    assert.notInclude(overlay, "android.permission.ACCESS_WIFI_STATE")
-    assert.notInclude(overlay, "android.permission.INTERNET")
-    assert.notInclude(overlay, "<service ", "with no agent entry the consumer declares its own service")
-    assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.stopAction" android:value="false" />')
-    assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.launchHook.class" android:value="example.fixture.host.Environment" />')
+    try Effect.try(() => assert.include(overlay, ' <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" tools:node="remove" />'))
+    try Effect.try(() => assert.include(overlay, ' <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />'))
+    try Effect.try(() => assert.notInclude(overlay, "android.permission.ACCESS_WIFI_STATE"))
+    try Effect.try(() => assert.notInclude(overlay, "android.permission.INTERNET"))
+    try Effect.try(() => assert.notInclude(overlay, "<service ", "with no agent entry the consumer declares its own service"))
+    try Effect.try(() => assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.notification.stopAction" android:value="false" />'))
+    try Effect.try(() => assert.include(overlay, '  <meta-data android:name="ai.eliza.os.agent.launchHook.class" android:value="example.fixture.host.Environment" />'))
   }
 })
 
@@ -234,35 +242,37 @@ it.effect(`Generate my app's Android host from data: an updater copies file subs
     const output = path.join(root, "android/host")
     const generated = try generateAndroidHost({ consumerRoot: root, output, identity: IDENTITY, profile: UPDATER_HOST.profile })
     const copied = generated.files.filter((file) => file.startsWith("app/src/") && file !== "app/src/main/AndroidManifest.xml")
-    assert.includeMembers(copied, CALENDAR_SOURCES.map((source) => `app/${source}`))
-    assert.include(copied, "app/src/androidTest/java/ai/eliza/plugins/system/SystemLauncherAppsInstrumentedTest.java")
-    assert.isTrue(copied.every((file) => file.startsWith("app/src/main/java/ai/eliza/plugins/calendar/") || file.startsWith("app/src/androidTest/java/ai/eliza/plugins/system/")))
+    try Effect.try(() => assert.includeMembers(copied, CALENDAR_SOURCES.map((source) => `app/${source}`)))
+    try Effect.try(() => assert.include(copied, "app/src/androidTest/java/ai/eliza/plugins/system/SystemLauncherAppsInstrumentedTest.java"))
+    try Effect.try(() => assert.isTrue(copied.every((file) => file.startsWith("app/src/main/java/ai/eliza/plugins/calendar/") || file.startsWith("app/src/androidTest/java/ai/eliza/plugins/system/"))))
 
     const { document, overlay, gradle } = try readHost(output)
-    assert.deepStrictEqual(document.modules.map((module) => module.name), ["eliza-app-update", "eliza-runtime-files", "eliza-system"])
-    assert.deepStrictEqual(document.versionOverride, UPDATER_HOST.profile.versionOverride)
-    assert.isNull(document.signing)
-    assert.isNull(document.nativeLibraries)
-    assert.deepStrictEqual(document.admission.map((step) => step.name), ["verifyRoutes"])
-    assert.notInclude(gradle, "settingsAdmission")
-    assert.notInclude(gradle, "generationInputs")
-    assert.include(overlay, ' <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />')
-    assert.notInclude(overlay, "android.permission.CAMERA")
-    assert.notInclude(overlay, "READ_CALENDAR", "a file subset merges no module manifest")
+    try Effect.try(() => assert.deepStrictEqual(document.modules.map((module) => module.name), ["eliza-app-update", "eliza-runtime-files", "eliza-system"]))
+    try Effect.try(() => assert.deepStrictEqual(document.versionOverride, UPDATER_HOST.profile.versionOverride))
+    try Effect.try(() => assert.isNull(document.signing))
+    try Effect.try(() => assert.isNull(document.nativeLibraries))
+    try Effect.try(() => assert.deepStrictEqual(document.admission.map((step) => step.name), ["verifyRoutes"]))
+    try Effect.try(() => assert.notInclude(gradle, "settingsAdmission"))
+    try Effect.try(() => assert.notInclude(gradle, "generationInputs"))
+    try Effect.try(() => assert.include(overlay, ' <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:node="remove" />'))
+    try Effect.try(() => assert.notInclude(overlay, "android.permission.CAMERA"))
+    try Effect.try(() => assert.notInclude(overlay, "READ_CALENDAR", "a file subset merges no module manifest"))
 
     const narrowed = { ...UPDATER_HOST.profile, osModules: UPDATER_HOST.profile.osModules.filter((entry) => entry.module !== "calendar") }
     const again = try generateAndroidHost({ consumerRoot: root, output, identity: IDENTITY, profile: narrowed })
-    for (const source of CALENDAR_SOURCES) assert.isFalse(try files.exists(path.join(output, "app", source)), `${source} left with its subset`)
+    const tried8 = try files.exists(path.join(output, "app", source))
+    for (const source of CALENDAR_SOURCES) (try orDie(Effect.try(() => assert.isFalse(tried8, `${source} left with its subset`))))
     const { marker } = try readHost(output)
-    assert.deepStrictEqual(marker.files, again.files)
+    try Effect.try(() => assert.deepStrictEqual(marker.files, again.files))
 
     const otherApp = (effect { try generateAndroidHost({ consumerRoot: root, output, identity: { ...IDENTITY, appId: "example.other.host" }, profile: narrowed }); return "generated" } catch (error) => tagOf(error))
-    assert.strictEqual(otherApp, "HostOwnershipRefused")
+    try Effect.try(() => assert.strictEqual(otherApp, "HostOwnershipRefused"))
     try writeTree(root, { "foreign/notes.txt": "mine" })
     const foreign = (effect { try generateAndroidHost({ consumerRoot: root, output: path.join(root, "foreign"), identity: IDENTITY, profile: narrowed }); return "generated" } catch (error) => tagOf(error))
-    assert.strictEqual(foreign, "HostOwnershipRefused")
-    assert.strictEqual(try files.readFileString(path.join(root, "foreign/notes.txt")), "mine")
+    try Effect.try(() => assert.strictEqual(foreign, "HostOwnershipRefused"))
+    const tried9 = try files.readFileString(path.join(root, "foreign/notes.txt"))
+    try Effect.try(() => assert.strictEqual(tried9, "mine"))
     const outside = (effect { try generateAndroidHost({ consumerRoot: root, output: path.join(try scratch("elsewhere"), "android"), identity: IDENTITY, profile: narrowed }); return "generated" } catch (error) => tagOf(error))
-    assert.strictEqual(outside, "HostProfileRefused")
+    try Effect.try(() => assert.strictEqual(outside, "HostProfileRefused"))
   }
 })

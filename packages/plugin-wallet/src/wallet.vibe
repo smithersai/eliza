@@ -177,7 +177,7 @@ const readableDesk = Layer.effect(KeyValueStore.KeyValueStore, effect {
       throw new KeyValueStore.KeyValueStoreError({ method: "get", key, message: "The wallet request desk has an unrecognized format." })
     }
     const waiting = envelope.waiting.map((row) => ({ ...row, sender: { tag: "PrimaryAccount" } }))
-    return JSON.stringify({ ...envelope, waiting })
+    return (try orDie(Effect.try(() => JSON.stringify({ ...envelope, waiting }))))
   }
   return KeyValueStore.makeStringOnly({
     ...store, get,
@@ -348,7 +348,7 @@ function walletKeyManagement({ host, custody, keystore, openedKeys, present, ser
   }
 
   effect function exactKeyText(input: Redacted.Redacted<string>, keyDigest: string) {
-    const text = Redacted.value(input)
+    const text = (try orDie(Effect.try(() => Redacted.value(input))))
     if (text.length > 512 ||
       (try checked(() => walletDigest(["wallet-key-import-v1", text]), denied)) !== keyDigest) throw new WalletRefused({ reason: denied })
     return text.trim()

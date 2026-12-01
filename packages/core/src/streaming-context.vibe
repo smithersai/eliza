@@ -1,4 +1,5 @@
 // spec/core/modelAttemptLeases.md, "Only host-issued leases bind an existing allowance to a turn"; spec/core/modelAttemptLeases.md, "Each qualified attempt consumes the tariff reservation atomically"; spec/core/streamDepth.md, "Entering and leaving a chunk scope preserve inherited depth exactly"; spec/core/ambientManagers.md, "A symbol slot is the single source of manager identity"
+import { jsonText } from "@elizaos/total"
 import { Foreign, foreign, foreignSync, thrown } from "./edge.vibe"
 import { getAmbientSingleton, setAmbientSingleton } from "./ambient-context.vibe"
 import { ElizaError } from "./errors.vibe"
@@ -348,12 +349,12 @@ effect function setTurnActionConstraint(
   try foreignSync(() => context.abortSignal?.throwIfAborted())
   context.actionConstraints ??= new Map()
   context.actionConstraints.set(
-    JSON.stringify([
+    (try orDie(Effect.try(() => JSON.stringify([
       constraint.messageId,
       constraint.roomId,
       constraint.actorId,
       constraint.action,
-    ]),
+    ])))),
     Object.freeze({
       ...constraint,
       operations: Object.freeze([...constraint.operations]),
@@ -371,7 +372,7 @@ export function getTurnActionConstraint(
   operation: string,
 ): TurnActionConstraint | undefined {
   const constraint = getStreamingContext()?.actionConstraints?.get(
-    JSON.stringify([
+    jsonText([
       identity.messageId,
       identity.roomId,
       identity.actorId,

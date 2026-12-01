@@ -1,4 +1,5 @@
 // spec/agent/conversation/planning.md, "An earlier reply reaches the model with the host's record of the tools its turn ran and how each ended"
+import { jsonText } from "@elizaos/total"
 import { Schema } from "effect"
 import type { GenerateTextParams } from "@elizaos/core"
 import { carriesARecord, maxRecordedArguments, maxRecordedValueChars, recordedOutcome, recordedSteps, type RecordedOutcome } from "../../gen/agent__conversation__planning.ts"
@@ -50,12 +51,12 @@ const cutCue = (text: string) => text.length > maxCueLength ? text.slice(0, maxC
 const cutCopy = (value: string, said: string) => value.length === maxRecordedValueChars && value.endsWith("…") && said.startsWith(value.slice(0, -1))
 const copies = (value: string, text: string) => plainOf(text) !== "" && (value.includes(plainOf(text)) || cutCopy(value, plainOf(text)))
 const withoutCopies = (value: string, text: string, notice: string) => cutCopy(value, plainOf(text)) ? notice : value.replaceAll(plainOf(text), notice)
-const formOf = (value: RecordedValue) => typeof value === "string" ? value : JSON.stringify(value)
+const formOf = (value: RecordedValue) => typeof value === "string" ? value : jsonText(value)
 
 function valueOf(value: unknown): RecordedValue | undefined {
   if (typeof value === "boolean") return value
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined
-  const written = typeof value === "string" ? value : value === undefined || value === null ? "" : JSON.stringify(value) ?? ""
+  const written = typeof value === "string" ? value : value === undefined || value === null ? "" : jsonText(value) ?? ""
   const plain = plainOf(written)
   return plain === "" ? undefined : cut(plain)
 }

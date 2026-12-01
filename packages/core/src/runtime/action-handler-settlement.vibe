@@ -170,7 +170,7 @@ effect function deliverSettledCallback(args: {
   }
 
   const receiptIds = boundReceipts.map((receipt) => receipt.receiptId)
-  const deliveryKey = JSON.stringify([actionName, expectedText, receiptIds])
+  const deliveryKey = (try orDie(Effect.try(() => JSON.stringify([actionName, expectedText, receiptIds]))))
   if (args.deliveredKeys.has(deliveryKey)) return []
   args.deliveredKeys.add(deliveryKey)
   const content = bindEffectDelivery(

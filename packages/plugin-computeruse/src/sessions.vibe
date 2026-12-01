@@ -1,4 +1,5 @@
 // spec/computerUse/sessions.md, "Story: Manage leased computer-use sessions with fresh observations"; spec/computerUse/index.md, "A command is scoped to one session generation, surface and authorized operation"; spec/computerUse/index.md, "A session grants only the operations its bound target can carry out, and each command is its own operation"; spec/computerUse/index.md, "A pending operation accepts only the observation for its own identifier and session generation"
+import { ranSync } from "@elizaos/total"
 import {
   acceptsComputerObservation,
   computerCommandAllowed,
@@ -366,7 +367,7 @@ export class ComputerUseSessionManager {
       }
       this.sessions.set(sessionId, record)
     }
-    const result = Effect.runSync(Effect.result(applySession(record.machine, event)))
+    const result = ranSync(Effect.result(applySession(record.machine, event)))
     if (Result.isFailure(result)) {
       return { accepted: false, state: record.machine }
     }
@@ -381,7 +382,7 @@ export class ComputerUseSessionManager {
     const nowMs = this.now()
     const ts = new Date(nowMs).toISOString()
     const clampedTtl = Math.max(5_000, Math.min(3_600_000, input.leaseTtlMs ?? this.defaultLeaseTtlMs))
-    const openedRes = Effect.runSync(
+    const openedRes = ranSync(
       Effect.result(applySession(initialSessionMachine, { type: "openSession", target: toSpecTargetKind(input.target.kind) })),
     )
     const opened = Result.isSuccess(openedRes) ? openedRes.success : initialSessionMachine

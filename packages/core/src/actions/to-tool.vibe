@@ -1,4 +1,5 @@
 // spec/core/actionPlanning.md, "Story: Plan and execute tool calls"; spec/core/index.md, "Compatibility translates asynchronous results without losing failures"
+import { ranSync } from "@elizaos/total"
 import { asLegacy, failingAs, foreignSync, thrown, thrownValue } from "../edge.vibe"
 import { ElizaError } from "../errors.vibe"
 import { COMPLETION_CONTEXT_SCHEMA } from "../runtime/completion-context.vibe"
@@ -415,11 +416,11 @@ effect function buildPlannerToolsFromTieredActions(
 
 export const buildPlannerToolsFromTieredActionsOrThrow = thrown(failingAs(Error, buildPlannerToolsFromTieredActions, ElizaError))
 
-export const CORE_PLANNER_TERMINALS: ReadonlyArray<ToolDefinition> = Effect.runSync(buildPlannerToolsFromActions([
+export const CORE_PLANNER_TERMINALS: ReadonlyArray<ToolDefinition> = ranSync(orDie(buildPlannerToolsFromActions([
   REPLY_TERMINAL_ACTION,
   IGNORE_TERMINAL_ACTION,
   STOP_TERMINAL_ACTION,
-]))
+])))
 
 effect function actionToTool(action: Action) {
   try assertNativeToolName(action.name)

@@ -1,4 +1,5 @@
 // spec/core/execution.md, "Story: Settle an action before publishing its callback"; spec/core/context.md, "A recorded outcome is printed with only the fields a later step reads, under a legend fixed by its record kind"
+import { jsonText } from "@elizaos/total"
 import { thrown } from "../edge.vibe"
 import { type EffectReceipt, normalizeEffectReceipt } from "../types/effects.vibe"
 import { isObjectRecord } from "../utils/type-guards.vibe"
@@ -77,7 +78,7 @@ effect function recordEntry(segment: ContextObjectPromptSegment) {
   const record = parsed.value
   if (!isObjectRecord(record) || typeof record.requestSourceEventId !== "string") return undefined
   const allowed = field === "navigation" ? ["requestSourceEventId", field] : ["requestSourceEventId", "scope", field]
-  if (JSON.stringify(Object.keys(record)) !== JSON.stringify(allowed)) return undefined
+  if ((try orDie(Effect.try(() => JSON.stringify(Object.keys(record))))) !== (try orDie(Effect.try(() => JSON.stringify(allowed))))) return undefined
   if (field !== "navigation" && typeof record.scope !== "string") return undefined
   const outcomes = record[field]
   if (!Array.isArray(outcomes) || outcomes.length === 0) return undefined
@@ -88,7 +89,7 @@ effect function recordEntry(segment: ContextObjectPromptSegment) {
   for (const outcome of outcomes) {
     if (
       !isObjectRecord(outcome)
-      || JSON.stringify(Object.keys(outcome)) !== JSON.stringify(columns)
+      || (try orDie(Effect.try(() => JSON.stringify(Object.keys(outcome))))) !== (try orDie(Effect.try(() => JSON.stringify(columns))))
       || typeof outcome.success !== "boolean"
       || ("actionName" in outcome && typeof outcome.actionName !== "string")
     ) {
@@ -116,7 +117,7 @@ const RECEIPT_DETAILS: readonly (ShapeEntry | undefined)[] = [
   ["commit", ["kind"]],
   ["failure", ["code", "retryable", "acceptance"]],
 ]
-const SHAPE_KEYS = RECEIPT_DETAILS.map((detail) => JSON.stringify(detail === undefined ? RECEIPT_BASE : [...RECEIPT_BASE, detail]))
+const SHAPE_KEYS = RECEIPT_DETAILS.map((detail) => jsonText(detail === undefined ? RECEIPT_BASE : [...RECEIPT_BASE, detail]))
 
 function slimReceipt(receipt: EffectReceipt, receiptIds: boolean): unknown {
   const slim: Record<string, unknown> = {}
@@ -146,7 +147,7 @@ function slimReceipt(receipt: EffectReceipt, receiptIds: boolean): unknown {
       break
   }
   const keys = Object.entries(slim).map(([key, value]) => isObjectRecord(value) ? [key, Object.keys(value)] : key)
-  const shape = SHAPE_KEYS.indexOf(JSON.stringify(keys))
+  const shape = SHAPE_KEYS.indexOf(jsonText(keys))
   if (shape < 0) return slim
   return [shape, Object.values(slim).map((value) => isObjectRecord(value) ? Object.values(value) : value)]
 }
@@ -228,7 +229,7 @@ function foldProposalTerminals(segments: ContextObjectPromptSegment[], entries: 
     })
     if (matches.length !== 1) return
     const [{ entry, at }] = matches
-    if (JSON.stringify(entry.columns) !== JSON.stringify(terminal.columns)) return
+    if (jsonText(entry.columns) !== jsonText(terminal.columns)) return
     entry.outcomes = entry.outcomes.map((outcome, position) => position === at ? terminal.outcomes[0] : outcome)
     entry.receipts = entry.receipts.map((receipt, position) => position === at ? terminal.receipts[0] : receipt)
     folded.add(index)
@@ -249,7 +250,7 @@ function relabelRequestNote(
   const note = parseCanonicalJson(segment.content)?.value
   if (!isObjectRecord(note) || typeof note.requestSourceEventId !== "string") return undefined
   const label = sourceIds.get(note.requestSourceEventId)
-  return label ? { ...segment, content: JSON.stringify({ ...note, requestSourceEventId: `history:${label}` }) } : undefined
+  return label ? { ...segment, content: jsonText({ ...note, requestSourceEventId: `history:${label}` }) } : undefined
 }
 
 effect function compactHistoricalReceiptSegments(
@@ -266,7 +267,7 @@ effect function compactHistoricalReceiptSegments(
     if (segments[index].stable) stableBoundary++
     const entry = entries[index]
     if (!entry || folded.has(index)) continue
-    const key = JSON.stringify([stableBoundary, entry.field, entry.columns, entry.scope])
+    const key = (try orDie(Effect.try(() => JSON.stringify([stableBoundary, entry.field, entry.columns, entry.scope]))))
     const members = groups.get(key)
     if (members) members.push(index)
     else groups.set(key, [index])
@@ -283,7 +284,7 @@ effect function compactHistoricalReceiptSegments(
       replacements.set(members[0], [
         {
           label: `${segments[members[0]].label}_table`,
-          content: JSON.stringify({ ...legend(entry, false), rows }),
+          content: (try orDie(Effect.try(() => JSON.stringify({ ...legend(entry, false), rows })))),
           stable: false,
         },
       ])
@@ -298,12 +299,12 @@ effect function compactHistoricalReceiptSegments(
       id: reference,
       label: "runtime:historical_receipt_encoding",
       stable: false,
-      content: JSON.stringify({ id: reference, ...legend(entry, true) }),
+      content: (try orDie(Effect.try(() => JSON.stringify({ id: reference, ...legend(entry, true) })))),
     }
-    members.forEach((index, offset) => {
+    try orDie(Effect.try(() => members.forEach((index, offset) => {
       const row: ContextObjectPromptSegment = { ...segments[index], content: JSON.stringify([reference, rows[offset]]) }
       replacements.set(index, offset === 0 ? [header, row] : [row])
-    })
+    })))
   }
   return segments.flatMap((segment, index) => folded.has(index) ? [] : (replacements.get(index) ?? [notes[index] ?? segment]))
 }

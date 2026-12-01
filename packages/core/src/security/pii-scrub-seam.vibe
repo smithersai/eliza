@@ -166,10 +166,10 @@ export effect function assertValidScrubResult(
   if (r.rulesetVersion !== options.rulesetVersion) {
     throw new PiiScrubFabricationError(
       `ruleset version mismatch: expected ${
-        JSON.stringify(
+        try orDie(Effect.try(() => JSON.stringify(
           options.rulesetVersion,
-        )
-      }, got ${JSON.stringify(r.rulesetVersion)}`,
+        )))
+      }, got ${(try orDie(Effect.try(() => JSON.stringify(r.rulesetVersion))))}`,
     )
   }
   if (!Array.isArray(r.verdicts)) {
@@ -187,9 +187,9 @@ export effect function assertValidScrubResult(
     if (!options.text.includes(verdict.span)) {
       throw new PiiScrubFabricationError(
         `verdict span ${
-          JSON.stringify(
+          try orDie(Effect.try(() => JSON.stringify(
             verdict.span,
-          )
+          )))
         } is not present in the source text`,
       )
     }
@@ -200,9 +200,9 @@ export effect function assertValidScrubResult(
       ) {
         throw new PiiScrubFabricationError(
           `pii verdict for ${
-            JSON.stringify(
+            try orDie(Effect.try(() => JSON.stringify(
               verdict.span,
-            )
+            )))
           } is missing a replacement`,
         )
       }
@@ -210,18 +210,18 @@ export effect function assertValidScrubResult(
       if (verdict.replacement !== undefined) {
         throw new PiiScrubFabricationError(
           `safe verdict for ${
-            JSON.stringify(
+            try orDie(Effect.try(() => JSON.stringify(
               verdict.span,
-            )
+            )))
           } must not carry a replacement`,
         )
       }
     } else {
       throw new PiiScrubFabricationError(
         `verdict has unknown kind ${
-          JSON.stringify(
+          try orDie(Effect.try(() => JSON.stringify(
             (verdict as { kind?: unknown }).kind,
-          )
+          )))
         }`,
       )
     }
@@ -243,9 +243,9 @@ export effect function assertValidScrubResult(
       if (!covered) {
         throw new PiiScrubFabricationError(
           `escalated candidate ${
-            JSON.stringify(
+            try orDie(Effect.try(() => JSON.stringify(
               required,
-            )
+            )))
           } received no verdict (fail-open dropped candidate)`,
         )
       }

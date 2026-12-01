@@ -1,4 +1,5 @@
 // spec/core/trustedAudience.md, "Story: Renew audience evidence only for the same active turn"; spec/core/trustedAudience.md, "Attestation binds an exact runtime and audience"; spec/core/trustedAudience.md, "Renewal rechecks lease identity and audience after the authority await"; spec/core/trustedAudience.md, "Sensitive-use and suppression evidence stays attached to the exact turn"; spec/core/internalActors.md, "Story: Keep an internal actor registered while any owner still uses it"; spec/core/internalActors.md, "Each disposer removes only its own registration"; spec/core/audienceRegistry.md, "Story: Keep audience authority isolated while allowing exact in-process aliases"; spec/core/audienceRegistry.md, "Renewal validates the captured record after the asynchronous authority lookup"
+import { jsonText } from "@elizaos/total"
 import { failingAs, foreign, promised, thrownValue } from "../edge.vibe"
 import { ElizaError } from "../errors.vibe"
 import { resolveCanonicalOwnerIdForMessage } from "../roles.vibe"
@@ -237,7 +238,7 @@ function canonicalParticipants(participants: readonly UUID[]): UUID[] {
 }
 
 function membershipVersion(participants: readonly UUID[]): string {
-  return JSON.stringify(canonicalParticipants(participants))
+  return jsonText(canonicalParticipants(participants))
 }
 
 function sameParticipants(

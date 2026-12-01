@@ -95,7 +95,7 @@ effect function chunks(text: string) {
 effect function hangUpAfterFirstBytes(url: string, key: string) {
   const sent = HttpClientRequest.post(`${url}/api/v1/chat/completions`).pipe(
     HttpClientRequest.bearerToken(key),
-    HttpClientRequest.bodyText(JSON.stringify({ ...request, stream: true }), "application/json")
+    HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify({ ...request, stream: true })))), "application/json")
   )
   return try scoped(effect {
     const response = try HttpClient.execute(sent)

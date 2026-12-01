@@ -1,4 +1,5 @@
 // spec/anthropic/index.md, "Story: Ask an Anthropic model for a complete response"; spec/anthropic/index.md, "Transport must support the request and keeps the requested output budget"; spec/anthropic/index.md, "Temperature and nucleus sampling are mutually exclusive"; spec/anthropic/index.md, "Prompt caching and strict tool budgets stay within Anthropic wire limits"; spec/anthropic/index.md, "Provider errors classify retryability and failover without retrying credit or auth failures"; spec/anthropic/index.md, "Completion follows the provider terminal reason"
+import { jsonText } from "@elizaos/total"
 import {
   AgentRuntime,
   EventType,
@@ -148,7 +149,7 @@ describe('Anthropic prompt-cache breakpoints and telemetry (spec/anthropic/index
     const events: Array<{ type: string; payload: unknown }> = []
     const server = await startAnthropicServer((_captured, _req, res) => {
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({
+      res.end(jsonText({
         content: [{ type: "tool_use", id: "toolu_1", name: "SHELL", input: { command: "ls" } }],
         stop_reason: "tool_use",
         usage: { input_tokens: 120, output_tokens: 30, cache_read_input_tokens: 1800, cache_creation_input_tokens: 200 },
@@ -198,7 +199,7 @@ describe('Anthropic prompt-cache breakpoints and telemetry (spec/anthropic/index
         return
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ content: [{ type: "text", text: "plain" }], stop_reason: "end_turn" }))
+      res.end(jsonText({ content: [{ type: "text", text: "plain" }], stop_reason: "end_turn" }))
     })
     try {
       const streamed = (await handleTextSmall(makeRuntime(server.baseUrl), {
@@ -275,11 +276,11 @@ describe('Anthropic model tiers, output caps, thinking/effort, and sampling (spe
       const maxTokens = captured.json?.max_tokens as number
       if (typeof thinking?.budget_tokens === "number" && !(maxTokens > thinking.budget_tokens)) {
         res.writeHead(400, { "content-type": "application/json" })
-        res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "max_tokens must be greater than thinking.budget_tokens" } }))
+        res.end(jsonText({ type: "error", error: { type: "invalid_request_error", message: "max_tokens must be greater than thinking.budget_tokens" } }))
         return
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } }))
+      res.end(jsonText({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } }))
     }, { "claude-sonnet-4-5-20250929": 64_000, "invalid-meta": 0 })
     try {
       assert.strictEqual(shouldEnable({ env: { ANTHROPIC_API_KEY: "sk-ant" } }), true)
@@ -415,22 +416,22 @@ describe('Anthropic credit balance, stream errors, failover, retries, and incomp
       attempts += 1
       if (mode.kind === "credit-400") {
         res.writeHead(400, { "content-type": "application/json" })
-        res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: CREDIT_BALANCE_MESSAGE } }))
+        res.end(jsonText({ type: "error", error: { type: "invalid_request_error", message: CREDIT_BALANCE_MESSAGE } }))
         return
       }
       if (mode.kind === "http-401") {
         res.writeHead(401, { "content-type": "application/json" })
-        res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }))
+        res.end(jsonText({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }))
         return
       }
       if (mode.kind === "http-client") {
         res.writeHead(mode.status, { "content-type": "application/json" })
-        res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: mode.message } }))
+        res.end(jsonText({ type: "error", error: { type: "invalid_request_error", message: mode.message } }))
         return
       }
       if (mode.kind === "http-429") {
         res.writeHead(429, { "content-type": "application/json", "retry-after": "5" })
-        res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "Rate limited" } }))
+        res.end(jsonText({ type: "error", error: { type: "rate_limit_error", message: "Rate limited" } }))
         return
       }
       if (mode.kind === "sse-rate-limit" || mode.kind === "sse-overloaded") {
@@ -439,17 +440,17 @@ describe('Anthropic credit balance, stream errors, failover, retries, and incomp
         const payload = mode.kind === "sse-rate-limit"
           ? { type: "error", error: { type: "rate_limit_error", message: "Rate limited mid-stream" } }
           : { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }
-        res.end(`event: error\ndata: ${JSON.stringify(payload)}\n\n`)
+        res.end(`event: error\ndata: ${jsonText(payload)}\n\n`)
         return
       }
       if (mode.kind === "retry-then-ok" && attempts === 1) {
         res.writeHead(529, { "content-type": "application/json", "retry-after-ms": "1" })
-        res.end(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }))
+        res.end(jsonText({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }))
         return
       }
       if (mode.kind === "truncated") {
         res.writeHead(200, { "content-type": "application/json" })
-        res.end(JSON.stringify({
+        res.end(jsonText({
           content: [{ type: "text", text: "partial" }],
           stop_reason: "max_tokens",
           usage: { input_tokens: 40, output_tokens: 16 },
@@ -457,7 +458,7 @@ describe('Anthropic credit balance, stream errors, failover, retries, and incomp
         return
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 5, output_tokens: 2 } }))
+      res.end(jsonText({ content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 5, output_tokens: 2 } }))
     })
     try {
       const makeAgent = async (extra: Record<string, string> = {}) => {
@@ -616,13 +617,13 @@ describe('Anthropic wire Unicode safety, descriptor-safe tools, strict budgets, 
     const server = await startAnthropicServer((captured, _req, res) => {
       const raw = captured.raw.toString("utf8")
       const hasStructuredOutput = raw.includes("json_schema")
-      const content: unknown[] = [{ type: "text", text: hasStructuredOutput ? JSON.stringify({ goodField: "value" }) : "ok" }]
+      const content: unknown[] = [{ type: "text", text: hasStructuredOutput ? jsonText({ goodField: "value" }) : "ok" }]
       if (raw.includes("force tool use")) {
         const tools = captured.json?.tools as Array<{ name?: string }> | undefined
         content.unshift({ type: "tool_use", id: "toolu_probe", name: tools?.[0]?.name ?? "unknown", input: { anything: true } })
       }
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({ content, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } }))
+      res.end(jsonText({ content, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } }))
     })
     try {
       const rt = makeRuntime(server.baseUrl, { ANTHROPIC_SMALL_MODEL: "claude-test" })
@@ -736,12 +737,12 @@ describe('Anthropic wire Unicode safety, descriptor-safe tools, strict budgets, 
     const server = await startAnthropicServer((captured, _req, res) => {
       if (captured.headers.authorization === "Bearer bad-token") {
         res.writeHead(401, { "content-type": "application/json" })
-        res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "expired" } }))
+        res.end(jsonText({ type: "error", error: { type: "authentication_error", message: "expired" } }))
         return
       }
       if (captured.headers.authorization === "Bearer limited-only-token") {
         res.writeHead(429, { "content-type": "application/json", "retry-after-ms": "1" })
-        res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: "single account limited" } }))
+        res.end(jsonText({ type: "error", error: { type: "rate_limit_error", message: "single account limited" } }))
         return
       }
       const messages = captured.json?.messages as Array<{ content: unknown }> | undefined
@@ -750,7 +751,7 @@ describe('Anthropic wire Unicode safety, descriptor-safe tools, strict budgets, 
         && firstContent.some((part) => typeof part === "object" && part !== null && (part as { type?: string }).type === "image")
         && !firstContent.some((part) => typeof part === "object" && part !== null && (part as { type?: string }).type === "document")
       res.writeHead(200, { "content-type": "application/json" })
-      res.end(JSON.stringify({
+      res.end(jsonText({
         content: [{
           type: "text",
           text: isImageDesc

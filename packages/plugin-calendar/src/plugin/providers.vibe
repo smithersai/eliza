@@ -1,4 +1,5 @@
 // spec/calendar/actions.md, "An event is shown only from a listed calendar of the active account"; spec/calendar/actions.md, "A write goes to the active account's writable calendar, at once only for the resident calendar"; spec/calendar/seriesScope.md, "A write names its scope: this event, this and following, or all"; spec/calendar/seriesScope.md, "An occurrence becomes a standalone override or an exclusion under its series"; spec/calendar/residentStore.md, "Story: Keep the calendar events I saved before this version"; spec/calendar/residentStore.md, "The earlier events are imported once, exactly, and never over the series rows"; spec/calendar/actions.md, "Only an invitee answers an invitation, and an invitee's delete is a decline"; spec/calendar/actions.md, "Attendees hear of a change only when the owner asked and the calendar can tell them"; spec/calendar/actions.md, "A new event's guests and a change of guests are the ones the owner's words give"; spec/calendar/actions.md, "The managed Google calendar is read and changed as one of the active account's calendars"
+import { jsonText, uriComponent } from "@elizaos/total"
 import { sha256Hex } from "@elizaos/core"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { type CalendarEvent, type CalendarEventFields, type CalendarProvider, type CalendarSourceKey, type CalendarSummary, CalendarWriteNotAccepted, CalendarWriteUnconfirmed, type CalendarAnswerScope, type CalendarInvitationResponse, expandDocumentCalendar, findRow, type InvalidSeriesTime, removeScoped, saveScopedEdit, ScopeMismatch, SeriesChanged, type CalendarRow, type CalendarRowFields, type CalendarWriteScope, CalendarRowRecord, EventRecord, recurrenceLines, rowRecurrence, type CalendarRecurrence } from "@elizaos/plugin-calendar-client"
@@ -71,7 +72,7 @@ export function holdsFields(event: CalendarEvent, fields: CalendarEventFields): 
   const guests = fields.attendees === undefined ? undefined : [...new Set(fields.attendees.map((address) => address.trim().toLowerCase()))].sort()
   return event.title === fields.title && event.description === fields.description && event.location === fields.location
     && event.isAllDay === fields.isAllDay && Date.parse(event.startAt) === Date.parse(fields.startAt) && Date.parse(event.endAt) === Date.parse(fields.endAt)
-    && (guests === undefined || JSON.stringify(guests) === JSON.stringify(guestAddresses(event)))
+    && (guests === undefined || jsonText(guests) === jsonText(guestAddresses(event)))
 }
 
 const ImportReceipt = Schema.Struct({
@@ -145,7 +146,7 @@ function rowFields(fields: CalendarEventFields): CalendarRowFields {
 export effect function residentCalendar(): CalendarProviderPort!!KeyValueStore.KeyValueStore {
   const store = try KeyValueStore.KeyValueStore
   const serialize = (try Semaphore.make(1)).withPermits(1)
-  const accountScope = (account: CalendarAccount) => `${encodeURIComponent(account.agentId)}.${encodeURIComponent(account.accountId)}`
+  const accountScope = (account: CalendarAccount) => `${uriComponent(account.agentId)}.${uriComponent(account.accountId)}`
   const documentKey = (account: CalendarAccount) => `calendar.resident.rows.${accountScope(account)}`
   const priorKey = (account: CalendarAccount) => `calendar.resident.${accountScope(account)}`
   const refused = (code: string, message: string) => new CalendarWriteNotAccepted({ failure: { code, message, retryable: false } })
@@ -162,7 +163,7 @@ export effect function residentCalendar(): CalendarProviderPort!!KeyValueStore.K
       case "ImportNeedsReview": throw new ResidentNeedsReview({ reason: "The resident calendar's earlier events could not be read or kept exactly" })
       case "ImportPrior": {
         const rows = imported ?? emptyDocument
-        try mapError(store.set(documentKey(account), JSON.stringify(rows)), () => new ResidentNeedsReview({ reason: "The resident calendar's earlier events could not be saved as series rows" }))
+        try mapError(store.set(documentKey(account), (try orDie(Effect.try(() => JSON.stringify(rows))))), () => new ResidentNeedsReview({ reason: "The resident calendar's earlier events could not be saved as series rows" }))
         return rows
       }
     }
@@ -199,11 +200,11 @@ export effect function residentCalendar(): CalendarProviderPort!!KeyValueStore.K
       let minted = 0
       const mint = () => `r${revision}.${minted++}`
       const { rows, selected } = try edit(document, mint)
-      const before = new Map(document.rows.map((row) => [row.id, JSON.stringify(row)]))
+      const before = new Map((try orDie(Effect.try(() => document.rows.map((row) => [row.id, JSON.stringify(row)])))))
       const changedAt = Object.fromEntries([...Object.entries(document.changedAt).filter(([id]) => rows.some((row) => row.id === id)),
-        ...rows.filter((row) => before.get(row.id) !== JSON.stringify(row)).map((row) => [row.id, at])])
+        ...(try orDie(Effect.try(() => rows.filter((row) => before.get(row.id) !== JSON.stringify(row))))).map((row) => [row.id, at])])
       const next: ResidentDocument = { revision, rows: [...rows], changedAt, replays: { ...document.replays, [idempotencyKey]: selected }, imported: document.imported }
-      try mapError(store.set(documentKey(account), JSON.stringify(next)), () => new CalendarWriteUnconfirmed({ failure: { code: "CALENDAR_STORE_WRITE_UNKNOWN", message: "The resident calendar write was not confirmed.", retryable: false } }))
+      try mapError(store.set(documentKey(account), (try orDie(Effect.try(() => JSON.stringify(next))))), () => new CalendarWriteUnconfirmed({ failure: { code: "CALENDAR_STORE_WRITE_UNKNOWN", message: "The resident calendar write was not confirmed.", retryable: false } }))
       return { document: next, id: selected }
     })
   }

@@ -66,16 +66,17 @@ it.live('Answer with the backend the host chose: cloud streams and answers whole
   const described = try host("image description", () => agent.agent.runtime.useModel(ModelType.IMAGE_DESCRIPTION, { imageUrl: "https://example.test/cat.png", prompt: "Describe it." }))
   const before = completions(cloud)
   const retried = try say(agent, { prompt: "Through an outage." })
-  assert.deepStrictEqual([streamed, chunks, whole], [{ kind: "answered", answer: "Hello" }, ["Hel", "lo"], { kind: "answered", answer: "Whole." }])
-  assert.strictEqual(described.description, "images:https://example.test/cat.png")
-  assert.deepStrictEqual(retried, { kind: "answered", answer: "After the outage." })
-  assert.strictEqual(completions(cloud) - before, 2)
-  assert.deepStrictEqual(cloud.calls.map((made) => [made.path, (made.body as { model: string }).model, made.authorization]).slice(0, 3), [
+  try Effect.try(() => assert.deepStrictEqual([streamed, chunks, whole], [{ kind: "answered", answer: "Hello" }, ["Hel", "lo"], { kind: "answered", answer: "Whole." }]))
+  try Effect.try(() => assert.strictEqual(described.description, "images:https://example.test/cat.png"))
+  try Effect.try(() => assert.deepStrictEqual(retried, { kind: "answered", answer: "After the outage." }))
+  try Effect.try(() => assert.strictEqual(completions(cloud) - before, 2))
+  try Effect.try(() => assert.deepStrictEqual(cloud.calls.map((made) => [made.path, (made.body as { model: string }).model, made.authorization]).slice(0, 3), [
     ["/api/v1/chat/completions", "small", `Bearer ${deviceKey}`],
     ["/api/v1/chat/completions", "small", `Bearer ${deviceKey}`],
     ["/api/v1/chat/completions", "vision", `Bearer ${deviceKey}`],
-  ])
-  assert.deepInclude(try status(agent), { code: 200, backend: "cloud", blocked: false, canRespond: true, failure: "provider_issue" })
+  ]))
+  const tried1 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried1, { code: 200, backend: "cloud", blocked: false, canRespond: true, failure: "provider_issue" }))
 
   const own = try startInProcess({
     launch: { backend: { kind: "ownKey", baseUrl: cloud.ownKeyBaseUrl, smallModel: "small", largeModel: "large" } },
@@ -83,24 +84,28 @@ it.live('Answer with the backend the host chose: cloud streams and answers whole
   })
   try Effect.sync(() => cloud.script(text("Own answer.")))
   const owned = try say(own, { prompt: "Own key." })
-  assert.deepStrictEqual(owned, { kind: "answered", answer: "Own answer." })
-  assert.strictEqual(cloud.calls.at(-1)?.path, "/own-key/v1/chat/completions")
-  assert.strictEqual(cloud.calls.at(-1)?.authorization, `Bearer ${cloud.ownKey}`)
+  try Effect.try(() => assert.deepStrictEqual(owned, { kind: "answered", answer: "Own answer." }))
+  try Effect.try(() => assert.strictEqual(cloud.calls.at(-1)?.path, "/own-key/v1/chat/completions"))
+  try Effect.try(() => assert.strictEqual(cloud.calls.at(-1)?.authorization, `Bearer ${cloud.ownKey}`))
   try Effect.sync(() => cloud.script(text("Title: A cat", "\nA cat on a mat.")))
   const ownDescribed = try host("own-key image description", () => own.agent.runtime.useModel(ModelType.IMAGE_DESCRIPTION, { imageUrl: "https://example.test/cat.png", prompt: "Describe it." }))
-  assert.deepStrictEqual([ownDescribed, cloud.calls.at(-1)?.path, (cloud.calls.at(-1)?.body as { model?: unknown }).model],
-    [{ title: "A cat", description: "Title: A cat\nA cat on a mat." }, "/own-key/v1/chat/completions", "large"])
-  assert.strictEqual(own.agent.runtime.getService("cloud"), null)
-  assert.deepInclude(try status(own), { backend: "own-key", canRespond: true })
+  try Effect.try(() => assert.deepStrictEqual([ownDescribed, cloud.calls.at(-1)?.path, (cloud.calls.at(-1)?.body as { model?: unknown }).model],
+    [{ title: "A cat", description: "Title: A cat\nA cat on a mat." }, "/own-key/v1/chat/completions", "large"]))
+  try Effect.try(() => assert.strictEqual(own.agent.runtime.getService("cloud"), null))
+  const tried2 = try status(own)
+  try Effect.try(() => assert.deepInclude(tried2, { backend: "own-key", canRespond: true }))
 
   const none = try startInProcess({ launch: { backend: { kind: "none" } } })
   const calls = cloud.calls.length
-  assert.deepStrictEqual([ModelType.TEXT_SMALL, ModelType.TEXT_LARGE, ModelType.IMAGE_DESCRIPTION].map((type) => none.agent.runtime.getModel(type)), [undefined, undefined, undefined])
-  assert.strictEqual(none.agent.runtime.getService("cloud"), null)
-  assert.deepInclude(try status(none), { backend: "none", canRespond: false })
-  assert.deepStrictEqual(try warm(none), [200, { warm: "no_cloud" }])
-  assert.deepStrictEqual(try push(none, 2, "any"), [409, { error: "credential_refused", reason: "not_cloud" }])
-  assert.strictEqual(cloud.calls.length, calls)
+  try Effect.try(() => assert.deepStrictEqual([ModelType.TEXT_SMALL, ModelType.TEXT_LARGE, ModelType.IMAGE_DESCRIPTION].map((type) => none.agent.runtime.getModel(type)), [undefined, undefined, undefined]))
+  try Effect.try(() => assert.strictEqual(none.agent.runtime.getService("cloud"), null))
+  const tried3 = try status(none)
+  try Effect.try(() => assert.deepInclude(tried3, { backend: "none", canRespond: false }))
+  const tried4 = try warm(none)
+  try Effect.try(() => assert.deepStrictEqual(tried4, [200, { warm: "no_cloud" }]))
+  const tried5 = try push(none, 2, "any")
+  try Effect.try(() => assert.deepStrictEqual(tried5, [409, { error: "credential_refused", reason: "not_cloud" }]))
+  try Effect.try(() => assert.strictEqual(cloud.calls.length, calls))
 }, 300_000)
 
 it.live('Keep the account state honest: a refused key blocks until a newer push, funding and rate limits block, warm never calls the cloud, and an answer clears the state (spec/agent/models/binding.md, "Story: Keep the account state honest")', effect () => {
@@ -108,44 +113,58 @@ it.live('Keep the account state honest: a refused key blocks until a newer push,
   const agent = try cloudAgent(cloud)
   try Effect.sync(() => cloud.acceptKey("device-key-2"))
   const invalid = try say(agent, { prompt: "Old key." })
-  assert.deepStrictEqual(invalid, { kind: "refused", code: undefined, status: 401 })
-  assert.deepInclude(try status(agent), { blocked: true, canRespond: false, failure: "credential_invalid" })
+  try Effect.try(() => assert.deepStrictEqual(invalid, { kind: "refused", code: undefined, status: 401 }))
+  const tried6 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried6, { blocked: true, canRespond: false, failure: "credential_invalid" }))
   const calls = cloud.calls.length
-  assert.deepStrictEqual(try warm(agent), [200, { warm: "blocked" }])
-  assert.strictEqual(cloud.calls.length, calls)
+  const tried7 = try warm(agent)
+  try Effect.try(() => assert.deepStrictEqual(tried7, [200, { warm: "blocked" }]))
+  try Effect.try(() => assert.strictEqual(cloud.calls.length, calls))
 
   const isoExpiry = try call(agent, {
     method: "PUT", path: "/api/host/cloud-credential",
     body: { version: 2, credential: "device-key-2", expiresAt: "2099-01-01T00:00:00.000Z", account },
   })
-  assert.deepStrictEqual(jsonOf(isoExpiry), [400, { error: "malformed" }])
-  assert.deepStrictEqual(try push(agent, 2, "device-key-2"), [200, { version: 2, accountState: "usable" }])
-  assert.deepInclude(try status(agent), { blocked: false, canRespond: true })
-  assert.deepStrictEqual(try warm(agent), [200, { warm: "ready" }])
+  try Effect.try(() => assert.deepStrictEqual(jsonOf(isoExpiry), [400, { error: "malformed" }]))
+  const tried8 = try push(agent, 2, "device-key-2")
+  try Effect.try(() => assert.deepStrictEqual(tried8, [200, { version: 2, accountState: "usable" }]))
+  const tried9 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried9, { blocked: false, canRespond: true }))
+  const tried10 = try warm(agent)
+  try Effect.try(() => assert.deepStrictEqual(tried10, [200, { warm: "ready" }]))
   try Effect.sync(() => cloud.script(text("New key.")))
-  assert.deepStrictEqual(try say(agent, { prompt: "New key." }), { kind: "answered", answer: "New key." })
-  assert.strictEqual(cloud.calls.at(-1)?.authorization, "Bearer device-key-2")
-  assert.deepStrictEqual(try push(agent, 1, "device-key-1"), [409, { error: "credential_refused", reason: "stale_version" }])
-  assert.deepStrictEqual(try push(agent, 3, "device-key-3", { userId: "someone-else", organizationId: "their-org" }), [409, { error: "credential_refused", reason: "other_account" }])
+  const tried11 = try say(agent, { prompt: "New key." })
+  try Effect.try(() => assert.deepStrictEqual(tried11, { kind: "answered", answer: "New key." }))
+  try Effect.try(() => assert.strictEqual(cloud.calls.at(-1)?.authorization, "Bearer device-key-2"))
+  const tried12 = try push(agent, 1, "device-key-1")
+  try Effect.try(() => assert.deepStrictEqual(tried12, [409, { error: "credential_refused", reason: "stale_version" }]))
+  const tried13 = try push(agent, 3, "device-key-3", { userId: "someone-else", organizationId: "their-org" })
+  try Effect.try(() => assert.deepStrictEqual(tried13, [409, { error: "credential_refused", reason: "other_account" }]))
 
   try Effect.sync(() => cloud.script(insufficientCredits()))
-  assert.deepStrictEqual(try say(agent, { prompt: "Unfunded." }), { kind: "refused", code: "MODEL_FUNDING_AUTHORITY_FAILED", status: 402 })
-  assert.deepInclude(try status(agent), { blocked: true, failure: "insufficient_credits" })
+  const tried14 = try say(agent, { prompt: "Unfunded." })
+  try Effect.try(() => assert.deepStrictEqual(tried14, { kind: "refused", code: "MODEL_FUNDING_AUTHORITY_FAILED", status: 402 }))
+  const tried15 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried15, { blocked: true, failure: "insufficient_credits" }))
 
   const retryAt = Date.now() + 2_000
   try Effect.sync(() => cloud.script(rateLimited(retryAt)))
   const limited = try say(agent, { prompt: "Limited." })
   const spent = completions(cloud)
   const early = try say(agent, { prompt: "Too early." })
-  assert.deepStrictEqual([limited, early].map((refused) => refused.kind === "refused" ? refused.code : refused.answer), ["MODEL_PROVIDER_RETRY_BUDGET_EXHAUSTED", "MODEL_PROVIDER_RETRY_BUDGET_EXHAUSTED"])
-  assert.strictEqual(completions(cloud), spent)
-  assert.deepInclude(try status(agent), { blocked: true, failure: "limit_reached", retryAt })
-  assert.deepStrictEqual(try warm(agent), [200, { warm: "blocked" }])
+  try Effect.try(() => assert.deepStrictEqual([limited, early].map((refused) => refused.kind === "refused" ? refused.code : refused.answer), ["MODEL_PROVIDER_RETRY_BUDGET_EXHAUSTED", "MODEL_PROVIDER_RETRY_BUDGET_EXHAUSTED"]))
+  try Effect.try(() => assert.strictEqual(completions(cloud), spent))
+  const tried16 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried16, { blocked: true, failure: "limit_reached", retryAt }))
+  const tried17 = try warm(agent)
+  try Effect.try(() => assert.deepStrictEqual(tried17, [200, { warm: "blocked" }]))
   try Effect.sleep(Math.max(0, retryAt - Date.now()) + 50)
   try Effect.sync(() => cloud.script(text("Later.")))
-  assert.deepStrictEqual(try say(agent, { prompt: "Later." }), { kind: "answered", answer: "Later." })
-  assert.deepInclude(try status(agent), { blocked: false, canRespond: true })
-  assert.strictEqual(completions(cloud), spent + 1)
+  const tried18 = try say(agent, { prompt: "Later." })
+  try Effect.try(() => assert.deepStrictEqual(tried18, { kind: "answered", answer: "Later." }))
+  const tried19 = try status(agent)
+  try Effect.try(() => assert.deepInclude(tried19, { blocked: false, canRespond: true }))
+  try Effect.try(() => assert.strictEqual(completions(cloud), spent + 1))
 }, 300_000)
 
 it.live(`Give plugins the owner's cloud link: a managed Gmail change needs the owner's consent, a read always reaches the cloud (spec/agent/models/binding.md, "Story: Give plugins the owner's cloud link")`, effect () => {
@@ -158,18 +177,18 @@ it.live(`Give plugins the owner's cloud link: a managed Gmail change needs the o
   const product = { productPlugin: googleProductPlugin.name, allowed: ["REPLY", "IGNORE", "NONE", productGoogleActionName] }
   const withheld = try cloudAgent(cloud, product)
   const off = try tryGoogle(withheld.agent.runtime)
-  assert.deepStrictEqual(off, {
+  try Effect.try(() => assert.deepStrictEqual(off, {
     gmailChange: { kind: "changes-off", operation: "gmail_change" },
     calendarEdit: { kind: "changes-off", operation: "calendar_edit" },
     read: { kind: "answered", status: 200, body: { threads: [] } },
     privateInboxArrival: { kind: "refused", status: 403, body: null },
-  })
-  assert.deepStrictEqual(cloud.calls.map((made) => [made.method, made.path]), [["GET", `${google}/gmail/triage`]])
+  }))
+  try Effect.try(() => assert.deepStrictEqual(cloud.calls.map((made) => [made.method, made.path]), [["GET", `${google}/gmail/triage`]]))
 
   const consented = try cloudAgent(cloud, { ...product, google: { gmailChanges: true, calendarEdits: false } })
   const on = try tryGoogle(consented.agent.runtime)
-  assert.deepStrictEqual(on.gmailChange, { kind: "answered", status: 200, body: { done: true } })
-  assert.deepStrictEqual(on.calendarEdit, { kind: "changes-off", operation: "calendar_edit" })
+  try Effect.try(() => assert.deepStrictEqual(on.gmailChange, { kind: "answered", status: 200, body: { done: true } }))
+  try Effect.try(() => assert.deepStrictEqual(on.calendarEdit, { kind: "changes-off", operation: "calendar_edit" }))
   const gmail = cloud.calls.find((made) => made.method === "POST" && made.path === `${google}/gmail/inbox-v1/operations`)
-  assert.deepStrictEqual([gmail?.authorization, gmail?.body], [`Bearer ${deviceKey}`, { kind: "archive", threadId: "thread-1" }])
+  try Effect.try(() => assert.deepStrictEqual([gmail?.authorization, gmail?.body], [`Bearer ${deviceKey}`, { kind: "archive", threadId: "thread-1" }]))
 }, 300_000)

@@ -233,7 +233,7 @@ export function hostedDigests(service: WorkflowService) {
     const google = host.google
     if (google === undefined) throw lapsed()
     const read = try mapError(readHostedGoogleSource(google, live, at), lapsed)
-    return JSON.stringify({ kind: source.kind, label: source.label, observedAt: new Date(at).toISOString(), expiresAt: source.expiresAt, sourceType: digestSourceType(source), content: read })
+    return (try orDie(Effect.try(() => JSON.stringify({ kind: source.kind, label: source.label, observedAt: new Date(at).toISOString(), expiresAt: source.expiresAt, sourceType: digestSourceType(source), content: read }))))
   }
 
   effect function runSpec(row: DefinitionRow, spec: DigestSpec, source: DigestSourceRecord, at: number) {

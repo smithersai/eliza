@@ -1,4 +1,5 @@
 // spec/notes/read.md, "Story: Ask about or change a phone note in my own words"; spec/notes/read.md, "A phone Notes operation is offered only where the turn's own screen selects the phone's Notes"; spec/notes/read.md, "A phone note proposal names only words the owner said and only the note the owner has open"; spec/notes/read.md, "A phone note is edited only from the note the owner shared, in a review of its own"; spec/notes/trash.md, "Story: Delete the phone note I asked to delete"; spec/notes/trash.md, "A phone note a lookup found is offered for deletion only when the model read the request as a deletion"; spec/notes/organize.md, "A proposed folder is one the device sent, or a new name the owner said"; spec/notes/organize.md, "Recording is offered with its own capability or with the full organize set"; spec/notes/organize.md, "A proposal is reviewed or run only on the unlocked phone in Home or Notes, and recording only in Notes"; spec/notes/organize.md, "Moving, creating a folder or restoring is reviewed first; filtering and recording may run directly"; spec/agent/deviceActions/index.md, "A durable claim allows at most one inference, even after a lost outcome"; spec/agent/deviceActions/index.md, "The proposal tool states each rule once, names no capability, and shares a branch only between forms that accept the same calls"
+import { repeated } from "@elizaos/total"
 import { ModelType, parseJsonModelRecord, type ActionParameterSchema, type IAgentRuntime, type JSONSchema } from "@elizaos/core"
 import {
   bindingHash, readResult, type DeviceOperation, type DeviceOperationType,
@@ -62,7 +63,7 @@ function reaches(turn: DeviceTurn, reach: PhoneNotesReach, organized: NotesOrgan
 }
 
 const selectedTarget = (turn: DeviceTurn) => openNote(turn.observation?.selectedObject)
-const sampleRevision = "0".repeat(64)
+const sampleRevision = repeated("0", 64)
 const sampleTarget: NotesTarget = { sourceId: "notes", sourceRevision: sampleRevision, noteId: "note", revision: sampleRevision }
 
 const unreached: Readonly<Record<PhoneNotesReach, string>> = {
@@ -218,12 +219,12 @@ function prepared(asked: unknown): unknown {
 
 effect function deletedHere(turn: DeviceTurn, noteId: string) {
   const deletions = try turn.earlier(["notes_delete", "notes_named"], 20)
-  return deletions.some(({ operation, result }) => {
+  return (try orDie(Effect.try(() => deletions.some(({ operation, result }) => {
     if (operation.type === "notes_delete") return operation.target.noteId === noteId
     if (operation.type !== "notes_named" || operation.action !== "delete") return false
     const named = readResult<"notes_named">(operation, result)
     return named?.basis === "owner-chosen" && named.operation.type === "notes_delete" && named.operation.target.noteId === noteId
-  })
+  }))))
 }
 
 const lookupUnkept = refused("NOTES_LOOKUP_UNAVAILABLE", "The lookup's intent could not be kept. Nothing was read or changed.", "I can't look that note up on your phone right now.")

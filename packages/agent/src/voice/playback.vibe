@@ -1,4 +1,5 @@
 // spec/agent/voice/clientAudio.md, "A segment is played only once its input has ended and its audio has played"; spec/agent/voice/clientAudio.md, "Segments play in order once each, and Stop silences the reply at once"; spec/agent/voice/clientAudio.md, "The progressive attachment is ready at its first appended frame, or at the end without streaming"
+import { ranSync } from "@elizaos/total"
 import {
   attachmentReady, cancelsUpstream, mediaWaitMs, replyAfter, replyIdle, segmentAfter, segmentStart,
   type ReplyRun, type SegmentSignal,
@@ -499,7 +500,7 @@ export class SegmentedSpeechPlayback {
   }
 
   setRate(rate: number): void {
-    Effect.runSync(acceptRate(this.#core, rate))
+    ranSync(acceptRate(this.#core, rate))
   }
 
   speak(text: string, options: SpeakOptions = {}): Promise<void> {

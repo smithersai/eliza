@@ -1,0 +1,52 @@
+export type JsonReplacer = ((this: unknown, key: string, value: unknown) => unknown) | readonly (number | string)[] | null
+
+export function jsonText(value: unknown, replacer?: JsonReplacer, space?: string | number): string {
+  try {
+    return typeof replacer === "function" ? JSON.stringify(value, replacer, space) : JSON.stringify(value, replacer === undefined || replacer === null ? null : [...replacer], space)
+  } catch {
+    return "null"
+  }
+}
+
+export function uriComponent(value: string | number | boolean): string {
+  try {
+    return encodeURIComponent(typeof value === "string" ? value.toWellFormed() : value)
+  } catch {
+    return ""
+  }
+}
+
+export function uriText(value: string): string {
+  try {
+    return encodeURI(value.toWellFormed())
+  } catch {
+    return ""
+  }
+}
+
+export function fixed(value: number, digits?: number): string {
+  try {
+    return value.toFixed(digits)
+  } catch {
+    return String(value)
+  }
+}
+
+export function repeated(text: string, count: number): string {
+  try {
+    return text.repeat(count)
+  } catch {
+    return ""
+  }
+}
+
+module run {
+  import { Effect } from "effect"
+
+  /** @throws {never} */
+  export function ranSync<A>(effect: Effect.Effect<A>): A {
+    return Effect.runSync(effect)
+  }
+}
+import { ranSync } from run
+export { ranSync }

@@ -141,7 +141,7 @@ export effect function openOperatorJournal(file: string, serial: AdbSerial, expe
   const store = (next: OperatorJournal, detail: { readonly observed?: unknown; readonly note?: string } = {}) => effect {
     if (!inv(next) || next.phase === "Unstarted") throw new OtaRefused({ reason: "Cannot persist an invalid OTA journal transition" })
     const recorded: JournalEvent = { at: new Date(try Clock.currentTimeMillis).toISOString(), phase: next.phase, lock: next.lock.tag, ...detail }
-    const content = `${JSON.stringify({ schema: 1, kind: "aosp-ota-update-journal", binding: identity, createdAt, events: [...events, recorded], state: next }, null, 2)}\n`
+    const content = `${(try orDie(Effect.try(() => JSON.stringify({ schema: 1, kind: "aosp-ota-update-journal", binding: identity, createdAt, events: [...events, recorded], state: next }, null, 2))))}\n`
     if (reserved) try writeDurableDeviceState(target, content)
     else {
       writeDurableDeviceState(target, content, true) catch effect () => {

@@ -1,4 +1,5 @@
 // spec/agent/conversation/events.md, "Story: Hear about my conversations while my screen is open"; spec/agent/conversation/events.md, "Story: Stop hearing when I leave"; spec/agent/conversation/events.md, "Story: Learn when something keeps going wrong"; spec/agent/access/transport.md, "A subscription is confirmed once, carries events in order, and at most two are open"
+import { jsonText } from "@elizaos/total"
 module node {
   import { connect } from "node:net"
   import { Effect } from "effect"
@@ -146,7 +147,7 @@ it.live(`Hear conversation, view, transcript and notice events over the socket, 
   const chat = try events(agent, ["conversation", "conversation"])
   const screen = try events(agent, ["view-interact"], "screen-a")
   const confirmed = [try host("chat subscribed", () => subscribed(chat)), try host("screen subscribed", () => subscribed(screen))]
-  const third = try host("third feed", () => sendRaw(path, JSON.stringify({
+  const third = try host("third feed", () => sendRaw(path, jsonText({
     id: "feed-3", method: "events_subscribe", payload: { streams: ["notification"], headers: { authorization: `Bearer ${token}` } },
   })))
 

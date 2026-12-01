@@ -88,7 +88,7 @@ describe("WP1 Identity: code challenges", () => {
     const phone = { phone: "+15555550123" }
     const proof = pkce()
     const foreign = try send(cloud, "sms", { phone: "+447700900123" }, proof.challenge)
-    const foreignInbox = try cloud.call(`/api/test/inbox/${encodeURIComponent("+447700900123")}`)
+    const foreignInbox = try cloud.call(`/api/test/inbox/${(try orDie(Effect.try(() => encodeURIComponent("+447700900123"))))}`)
     const startedAt = try Clock.currentTimeMillis
     const sent = try send(cloud, "sms", phone, proof.challenge)
     const code = try latestCode(cloud, phone.phone)
@@ -118,7 +118,7 @@ describe("WP1 Identity: code challenges", () => {
     const startedAt = try Clock.currentTimeMillis
     const first = try send(cloud, "sms", { phone: "+15555550124" }, proof.challenge)
     const spent = try send(cloud, "sms", { phone: "+15555550125" }, proof.challenge)
-    const inbox = try cloud.call(`/api/test/inbox/${encodeURIComponent("+15555550125")}`)
+    const inbox = try cloud.call(`/api/test/inbox/${(try orDie(Effect.try(() => encodeURIComponent("+15555550125"))))}`)
     const body = spent.body as { error: string; retryable: boolean; retryAt: number }
     try check(() => assert.deepStrictEqual(
       { first: first.status, spent: [spent.status, body.error, body.retryable, body.retryAt > startedAt && body.retryAt <= Date.now() + 60 * 60_000], inbox: inbox.status },

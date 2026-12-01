@@ -25,7 +25,7 @@ export effect function signedCaller(cloud: TestCloud, name: string) {
     try tx.query("INSERT INTO accounts (key, state, revision, organization_id, status, email, created_at, updated_at) VALUES ($1, '{}'::jsonb, 1, $2, 'active', $3, $4, $4)", [userId, organizationId, `${name}@example.com`, now])
     try tx.query(
       "INSERT INTO device_grants (key, state, revision, user_id, client_id, phase, credential_id, secret_digest, code_expires_at, key_expires_at, issued_at, updated_at) VALUES ($1, $7::jsonb, 1, $2, 'test-client', 'active', $3, $4, $5, $6, $5, $5)",
-      [`grant-${name}`, userId, credentialId, tokenDigest(token), now - 1000, now + 24 * 3_600_000, JSON.stringify(grant)]
+      [`grant-${name}`, userId, credentialId, tokenDigest(token), now - 1000, now + 24 * 3_600_000, (try orDie(Effect.try(() => JSON.stringify(grant))))]
     )
   })
   const caller: SignedCaller = { bearer: token, organizationId, userId, credentialId, headers: { authorization: `Bearer ${token}` } }

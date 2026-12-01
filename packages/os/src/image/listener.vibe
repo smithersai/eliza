@@ -264,7 +264,7 @@ export effect function stageListener(options: ListenerStageOptions) {
       speechIncluded: staged.speechIncluded, sourceLock: source.lock.digest,
       patches: source.patches.map(({ name, manifestSha256 }) => ({ name, manifestSha256 })),
       systemUiCompiled: false, imageBuilt: false, releaseQualified: false, deviceAcceptanceVerified: false }
-    rendered["evidence.json"] = `${JSON.stringify(evidence, null, 2)}\n`
+    rendered["evidence.json"] = `${(try orDie(Effect.try(() => JSON.stringify(evidence, null, 2))))}\n`
     const making = try files.makeTempDirectoryScoped({ directory: output, prefix: ".listener-stage-" })
     const next = path.join(making, "product.mk")
     const productMode = (try files.stat(productFile)).mode & 0o777

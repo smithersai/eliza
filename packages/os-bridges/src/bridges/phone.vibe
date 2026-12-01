@@ -1,4 +1,5 @@
 // spec/os/android/phone.md, "Story: Hand an approved number to my phone"; spec/os/android/phone.md, "Story: Read my recent calls"; spec/os/android/voicemail.md, "Story: See my voicemail only when my carrier offers it"; spec/os/android/voicemail.md, "Story: Hear a voicemail"; spec/os/android/voicemail.md, "Story: Change a voicemail only as the provider confirms it"; spec/os/android/deferredDeletion.md, "Story: Undo a deleted message, conversation, voicemail or contact"; spec/agent/deviceActions/operations.md, "The operation vocabulary is closed, and each wire type belongs to one family"; spec/agent/deviceActions/capabilities.md, "The capability vocabulary is closed and versioned, with one wire name per capability"; spec/os/android/phone.md, "Story: See my SIM lines without guesses"; spec/os/android/phone.md, "A SIM line shows a field only when Android let this app read it"
+import { ranSync } from "@elizaos/total"
 import type { HostFacts, ProviderReply, ReadKind, WriteGate } from "../../gen/os__android__bridge.ts"
 import { receiptOfWrite } from "../../gen/os__android__bridge.effect.vibe"
 import { isAfterStart, startOf, type PageCursor, type PageRequest } from "../../gen/os__android__paging.effect.vibe"
@@ -552,7 +553,7 @@ effect function observe(store: Voicemails, observer: VoicemailObservation, plugi
 }
 
 export function phoneClient(plugin: PhoneNativePlugin = telephonyPlugin(), journal: ActionJournalPlugin = actionJournalPlugin()): PhoneClient {
-  const store = Effect.runSync(held(journal))
+  const store = ranSync(held(journal))
   const serial = store.lock.withPermits(1)
   const observer: VoicemailObservation = { lock: Semaphore.makeUnsafe(1), lease: undefined }
   return {

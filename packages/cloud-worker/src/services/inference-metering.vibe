@@ -1,4 +1,5 @@
 // spec/cloud/shared/metering.md, "Story: Settle every call once"; spec/cloud/services/inference.md, "Story: Stream a reply in the shape clients read"
+import { uriComponent } from "@elizaos/total"
 import { admission, apply, deploymentFunded, dispatchedTimeout, initial, reservedFor, reservedTimeout, sponsorshipFits } from "../../gen/cloud__shared__metering.effect.vibe"
 import { synthesisReplayLane } from "../../gen/cloud__services__speech.effect.vibe"
 import { refused, Refused } from "../http/refusal.vibe"
@@ -333,7 +334,7 @@ function receiptKey(cache: InferenceCache, key: string) {
 }
 
 function fundingKey(cache: InferenceCache, organizationId: string) {
-  return `${cache.prefix}funding:${encodeURIComponent(organizationId)}`
+  return `${cache.prefix}funding:${uriComponent(organizationId)}`
 }
 
 function fundingKeyFromReceipt(cache: InferenceCache, rendered: string) {
@@ -373,7 +374,7 @@ export effect function reclaimFundingForMaps(cache: InferenceCache, short: MapsF
   const terms = { organizationId, leaseId, activationNonce, quote, lane, allowanceAvailable, creditAvailable,
     receiptId: newId(), key, requestDigest: digest, returnedAt: now }
   const returned = try command(cache, ["EVAL", returnMapsFunding, 5, fundingKey(cache, organizationId),
-    mapsRequest(cache, leaseId, key), mapsReturns(cache), mapsReturnQueue(cache), inferenceDrainKey(cache), JSON.stringify(terms), dispatchedTimeout])
+    mapsRequest(cache, leaseId, key), mapsReturns(cache), mapsReturnQueue(cache), inferenceDrainKey(cache), (try orDie(Effect.try(() => JSON.stringify(terms)))), dispatchedTimeout])
   if (returned === "short") throw refused("InsufficientCredits")
   if (returned === "conflict") throw refused("IdempotencyConflict")
   return decodeMapsReturn(returned) catch effect () => { throw refused("ServiceUnavailable", "NoReason", now + 1000) }
@@ -542,7 +543,7 @@ effect function prepareReceipt(grant: ObservedInferenceGrant, key: HoldKey, quot
   const grantLane = key.service === "MeteredInference" ? grant.inference : grant.speech
   const lane = repeated ? synthesisReplayLane : grantLane
   const replayUntil = key.part.tag === "SpeechWindow" ? grant.expiresAt : retain ? null : 0
-  return { key: renderHoldKey(owner, canonical), encoded: JSON.stringify({ owner, key: canonical, lane, quote, target, at: now, replayUntil }) }
+  return { key: renderHoldKey(owner, canonical), encoded: (try orDie(Effect.try(() => JSON.stringify({ owner, key: canonical, lane, quote, target, at: now, replayUntil })))) }
 }
 
 export effect function cachedDispatch(access: CachedInference, key: HoldKey, quote: number, now: number, {
@@ -593,7 +594,7 @@ export effect function fundCachedSpeechWindow({ cache, grant }: CachedInference,
   const tts = try prepareReceipt(grant, synthesize.key, synthesize.quote, terms.now, { retain: true })
   const due = terms.now + (terms.opening === "first" ? dispatchedTimeout : reservedTimeout)
   const result = try command(cache, ["EVAL", openSpeechWindow, 9, socket, daily.key, daily.pending, daily.due, queueKey(cache),
-    fundingKey(cache, grant.caller.organizationId), receiptKey(cache, stt.key), receiptKey(cache, tts.key), inferenceDrainKey(cache), JSON.stringify({ ...terms, complimentaryCompute: grant.complimentaryCompute }),
+    fundingKey(cache, grant.caller.organizationId), receiptKey(cache, stt.key), receiptKey(cache, tts.key), inferenceDrainKey(cache), (try orDie(Effect.try(() => JSON.stringify({ ...terms, complimentaryCompute: grant.complimentaryCompute })))),
     stt.encoded, tts.encoded, grant.fundingLeaseId ?? "", due, stt.key, tts.key])
   if (result === "fresh") return { kind: "funded", holds: { transcribe: stt.key, synthesize: tts.key } }
   if (result === "allowance-short") return { kind: "short", shortfall: "AllowanceShort" }
@@ -654,7 +655,7 @@ export effect function finishInference(access: CachedInference, key: string, set
   const now = try Clock.currentTimeMillis
   const { cache } = access
   const replay = settlement.kind === "release" || (settlement.kind === "known" && settlement.actual === 0) ? "free" : "chargeable"
-  const closed = try command(cache, ["EVAL", closeReceipt, 3, receiptKey(cache, key), queueKey(cache), fundingKeyFromReceipt(cache, key), replay, JSON.stringify(settlement), now, key])
+  const closed = try command(cache, ["EVAL", closeReceipt, 3, receiptKey(cache, key), queueKey(cache), fundingKeyFromReceipt(cache, key), replay, (try orDie(Effect.try(() => JSON.stringify(settlement)))), now, key])
   if (closed !== 1) throw refused("ServiceUnavailable", "NoReason", now + 1000)
   access.background(flushOne(cache, key, now))
 }

@@ -1,4 +1,5 @@
 // spec/wallet/index.md, "A chain amount compares exactly at every digit"
+import { repeated } from "@elizaos/total"
 import { Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { atomicOf, shownUnits } from "./units.vibe";
@@ -20,7 +21,7 @@ export const anAmountIsWrittenAndReadBackExactly = contract({
 
 export const anAmountFinerThanTheAssetIsRefused = contract({
   input: Amount,
-  run: (amount) => atomicOf(`${amount.units}.${"0".repeat(amount.decimals)}1`, amount.decimals),
+  run: (amount) => atomicOf(`${amount.units}.${repeated("0", amount.decimals)}1`, amount.decimals),
   deterministic: true,
   invariant: (_amount, read) => read === undefined,
 });

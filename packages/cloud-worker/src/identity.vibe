@@ -86,7 +86,7 @@ effect function pkceChallenge(verifier: string) {
 effect function makeCodeHash(secret: string, address: string, code: string) {
   const key = Mac.key(Mac.hmacSha256, encoder.encode(secret)) catch effect () => { throw new ProviderUnavailable() }
   const mac = try Mac.Mac
-  const signature = mac.sign(key, encoder.encode(JSON.stringify([address, code]))) catch effect () => { throw new ProviderUnavailable() }
+  const signature = mac.sign(key, encoder.encode((try orDie(Effect.try(() => JSON.stringify([address, code])))))) catch effect () => { throw new ProviderUnavailable() }
   return hex(signature)
 }
 
@@ -343,7 +343,7 @@ effect function sendEmail(env: IdentityEnv, address: string, code: string) {
   if (!env.RESEND_API_KEY) throw new ProviderUnavailable()
   const sent = try external("https://api.resend.com/emails", {
     authorization: "Bearer " + env.RESEND_API_KEY,
-    body: JSON.stringify({ ...message, to: [address] })
+    body: (try orDie(Effect.try(() => JSON.stringify({ ...message, to: [address] }))))
   })
   if (sent.status < 200 || sent.status >= 300) throw new ProviderUnavailable()
 }
@@ -376,7 +376,7 @@ effect function sendBlooio(env: IdentityEnv, address: string, code: string, chal
   if (!env.BLOOIO_API_KEY || !env.BLOOIO_SMS_CHANNEL_ID) throw new ProviderUnavailable()
   const response = try external("https://api.blooio.com/v4/messages", {
     authorization: "Bearer " + env.BLOOIO_API_KEY, idempotencyKey: challenge,
-    body: JSON.stringify({ from: env.BLOOIO_SMS_CHANNEL_ID, to: address, text: `Your sign-in code is ${code}. It expires in five minutes.` })
+    body: (try orDie(Effect.try(() => JSON.stringify({ from: env.BLOOIO_SMS_CHANNEL_ID, to: address, text: `Your sign-in code is ${code}. It expires in five minutes.` }))))
   })
   if (response.status === 429) throw new RateLimited()
   if (response.status < 200 || response.status >= 300) throw new ProviderUnavailable()
@@ -414,8 +414,8 @@ effect function requestCode(env: IdentityEnv, db: Client, provider: Destination,
     try query(db, "DELETE FROM cloud_code_challenges WHERE provider = $1 AND destination = $2 AND challenge = $3", [provider, address, challenge])
     throw failure
   }
-  return HttpServerResponse.setCookiesUnsafe(json(200, { ok: true, expiresAt: pending.expires_at, codeLength: 6 }),
-    [cookieValue(codeCookie(provider), verifier, age)])
+  return (try orDie(Effect.try(() => HttpServerResponse.setCookiesUnsafe(json(200, { ok: true, expiresAt: pending.expires_at, codeLength: 6 }),
+    [cookieValue(codeCookie(provider), verifier, age)]))))
 }
 
 effect function verifyCode(request: Request, env: IdentityEnv, db: Client, provider: Destination, address: string, code: string) {
@@ -442,8 +442,8 @@ effect function verifyCode(request: Request, env: IdentityEnv, db: Client, provi
     if (!finished.rowCount) throw new Unauthorized()
   }
   const session = try signInWithProof(db, { provider, subject: address, email: provider === "email" ? address : null })
-  return HttpServerResponse.setCookiesUnsafe(json(200, { account: session.account }),
-    [...sessionCookies(session), cookieValue(codeCookie(provider), "", 0)])
+  return (try orDie(Effect.try(() => HttpServerResponse.setCookiesUnsafe(json(200, { account: session.account }),
+    [...sessionCookies(session), cookieValue(codeCookie(provider), "", 0)]))))
 }
 
 effect function otp(request: Request, env: IdentityEnv, db: Client, provider: Destination, verify: boolean) {
@@ -766,13 +766,13 @@ effect function handleIdentity(request: Request, env: IdentityEnv, db: Client) {
         return try otp(request, env, db, "sms", true)
       case "/api/auth/refresh": {
         const session = try renewBrowserSession(request, db)
-        if (!session) return HttpServerResponse.setCookiesUnsafe(json(401, { error: "authentication_required" }),
-          [cookieValue(accessCookie, "", 0), cookieValue(refreshCookie, "", 0)])
-        return HttpServerResponse.setCookiesUnsafe(json(200, { account: session.account }), sessionCookies(session))
+        if (!session) return (try orDie(Effect.try(() => HttpServerResponse.setCookiesUnsafe(json(401, { error: "authentication_required" }),
+          [cookieValue(accessCookie, "", 0), cookieValue(refreshCookie, "", 0)]))))
+        return (try orDie(Effect.try(() => HttpServerResponse.setCookiesUnsafe(json(200, { account: session.account }), sessionCookies(session)))))
       }
       case "/api/auth/logout": {
         try logoutBrowserSession(request, db)
-        return HttpServerResponse.setCookiesUnsafe(empty(), [cookieValue(accessCookie, "", 0), cookieValue(refreshCookie, "", 0)])
+        return (try orDie(Effect.try(() => HttpServerResponse.setCookiesUnsafe(empty(), [cookieValue(accessCookie, "", 0), cookieValue(refreshCookie, "", 0)]))))
       }
     }
   }

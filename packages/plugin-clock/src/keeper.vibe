@@ -86,7 +86,7 @@ effect function openKept<S>(file: string, decode: (input: unknown) => S!unknown,
 effect function keeping<S>(file: string, found: S | undefined, start: S, touched: Ref.Ref<boolean>) {
   const fs = try FileSystem.FileSystem
   effect function write(next: S) {
-    try fs.writeFileString(`${file}.next`, JSON.stringify(next))
+    try fs.writeFileString(`${file}.next`, (try orDie(Effect.try(() => JSON.stringify(next)))))
     try fs.rename(`${file}.next`, file)
   }
   const state = try Ref.make(found ?? start)

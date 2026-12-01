@@ -1,4 +1,5 @@
 // spec/workflow/index.md, "A saved request and an admitted execution preserve their separate identities"; spec/workflow/admission.md, "One owner, workflow, submission, version and input survive a retry"; spec/workflow/admission.md, "Activation commits against the exact reviewed version and names the version it produced"; spec/workflow/lifecycle.md, "A retained mutation has the same receipt after later definition changes"; spec/workflow/approvals.md, "One caller at a time holds the execution lock, and only the canonical decision is reported"; spec/workflow/authoring.md, "A save receipt identifies the reviewed bytes and compiler"
+import { jsonText } from "@elizaos/total"
 import {
   assertPhoneWorkflowCapabilities, parsePhoneScheduledOccurrence, parsePhoneWorkflowCatalog, parsePhoneWorkflowSaveReceipt, phoneWorkflowBytes,
   validatePhoneWorkflowSpec, workflowSha, workflowUuid, type PhoneWorkflowSpecError,
@@ -200,7 +201,7 @@ function workflowOutput(value: unknown, runId: string, hostedDigest: boolean): s
   if (typeof value === "string") return value.slice(0, 4000)
   const settled = workflowOccurrenceNotRun(value, hostedDigest)
   if (settled !== undefined) return settled.text
-  return (typedStepsText(value, runId) ?? JSON.stringify(value) ?? "").slice(0, 4000)
+  return (typedStepsText(value, runId) ?? jsonText(value) ?? "").slice(0, 4000)
 }
 
 function storedPhoneSpec(value: unknown): { readonly phoneSpec?: unknown } {
@@ -294,7 +295,7 @@ export effect function parseWorkflowApprovalReceipt(value: unknown, run: Pick<Wo
 }
 
 function readScope(step: PhoneStep): string {
-  return JSON.stringify(step.operation === "selected_notes" ? step.notes : step.operation === "selected_reminders" ? step.scope : step.operation === "calendar_range" ? step.range : undefined)
+  return jsonText(step.operation === "selected_notes" ? step.notes : step.operation === "selected_reminders" ? step.scope : step.operation === "calendar_range" ? step.range : undefined)
 }
 
 const reads = new Set(["selected_notes", "selected_reminders", "calendar_range"])
@@ -525,7 +526,7 @@ export function workflowClient(request: WorkflowRequest, options: WorkflowClient
   effect function verifyPhoneValidation(value: unknown, spec: PhoneWorkflowSpec, catalog: PhoneWorkflowCatalog) {
     const p = try obj(value)
     const canonical = try normalize(p.spec)
-    if (JSON.stringify(canonical) !== JSON.stringify(spec) || p.specDigest !== (try workflowSpecDigest(spec)) || p.compilerRevision !== catalog.compilerRevision
+    if ((try orDie(Effect.try(() => JSON.stringify(canonical)))) !== (try orDie(Effect.try(() => JSON.stringify(spec)))) || p.specDigest !== (try workflowSpecDigest(spec)) || p.compilerRevision !== catalog.compilerRevision
       || p.catalogRevision !== catalog.catalogRevision || p.active !== false) return try invalid("Agent validation changed the reviewed workflow")
     return { spec: canonical, specDigest: p.specDigest as string }
   }
@@ -547,9 +548,9 @@ export function workflowClient(request: WorkflowRequest, options: WorkflowClient
     })
     if (phoneWorkflowBytes(response) > WORKFLOW_GENERATION_RESPONSE_MAX_BYTES) return try invalid("Generated draft exceeds the response limit")
     const spec = try normalize((try obj(response)).spec)
-    if (JSON.stringify(spec.trigger) !== JSON.stringify(existing?.trigger ?? { kind: "manual" })) return try invalid("Generated draft changed when this workflow runs")
+    if ((try orDie(Effect.try(() => JSON.stringify(spec.trigger)))) !== (try orDie(Effect.try(() => JSON.stringify(existing?.trigger ?? { kind: "manual" }))))) return try invalid("Generated draft changed when this workflow runs")
     try assertPhoneWorkflowCapabilities(spec, catalog)
-    if (JSON.stringify(spec.device) !== JSON.stringify(device ?? existing?.device) || spec.steps.some((step) => !operations.includes(step.operation))) {
+    if ((try orDie(Effect.try(() => JSON.stringify(spec.device)))) !== (try orDie(Effect.try(() => JSON.stringify(device ?? existing?.device)))) || spec.steps.some((step) => !operations.includes(step.operation))) {
       return try invalid("Generated draft changed the available device or operations")
     }
     for (const step of spec.steps) {

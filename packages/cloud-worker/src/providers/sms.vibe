@@ -18,8 +18,8 @@ export effect function deliverSms(sms: Sms): void!Refused!DeliveryContext {
     case "loopback":
       return try keepLoopback(sms.to, sms.text)
     case "https": {
-      const account = deployment.secret(adapter.accountEnv) catch effect () => { throw refused("ProviderUnavailable") }
-      const token = deployment.secret(adapter.tokenEnv) catch effect () => { throw refused("ProviderUnavailable") }
+      const account = (try orDie(Effect.try(() => deployment.secret(adapter.accountEnv)))) catch effect () => { throw refused("ProviderUnavailable") }
+      const token = (try orDie(Effect.try(() => deployment.secret(adapter.tokenEnv)))) catch effect () => { throw refused("ProviderUnavailable") }
       const form = new URLSearchParams({ To: sms.to, From: adapter.from, Body: sms.text })
       return try posted(HttpClientRequest.post(adapter.url).pipe(
         HttpClientRequest.basicAuth(account, token),

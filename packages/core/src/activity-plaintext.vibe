@@ -1,4 +1,5 @@
 // spec/core/protocols.md, "Story: Share canonical values across hosts and plugins"
+import { fixed } from "@elizaos/total"
 import type {
   TrajectoryDetailRecord,
   TrajectoryLlmCallRecord,
@@ -691,7 +692,7 @@ function formatDuration(ms: unknown): string | null {
   if (value < 1000) return `${Math.round(value)}ms`
   const seconds = value / 1000
   if (seconds < 60) {
-    const text = seconds.toFixed(seconds < 10 ? 1 : 0)
+    const text = fixed(seconds, seconds < 10 ? 1 : 0)
     if (Number(text) >= 60) return "1m 0s"
     return `${text}s`
   }

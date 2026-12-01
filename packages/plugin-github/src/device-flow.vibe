@@ -56,7 +56,7 @@ export effect function startGitHubDeviceConnection(runtime: IAgentRuntime, agent
       if (!enabled(current, poll, "GitHubDeviceHost")) return { status: "pending" as const, retryAfterSeconds: Math.max(1, Math.ceil((current.nextPollAt - nowMs) / 1000)) }
       try model.send(poll, "GitHubDeviceHost")
       const response = (effect {
-        const message = try githubDeviceForm("/login/oauth/access_token", new URLSearchParams({ client_id: clientId, device_code: Redacted.value(deviceCode), grant_type: "urn:ietf:params:oauth:grant-type:device_code" }))
+        const message = try githubDeviceForm("/login/oauth/access_token", new URLSearchParams({ client_id: clientId, device_code: (try orDie(Effect.try(() => Redacted.value(deviceCode)))), grant_type: "urn:ietf:params:oauth:grant-type:device_code" }))
         return try Schema.decodeUnknownEffect(ProviderObservation)(message)
       }) catch () => undefined
       let observation: GithubDeviceObservation
@@ -64,7 +64,7 @@ export effect function startGitHubDeviceConnection(runtime: IAgentRuntime, agent
       if (response?.access_token) {
         const token = Redacted.make(response.access_token)
         const identity = (effect {
-          const request = HttpClientRequest.get("https://api.github.com/user").pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${Redacted.value(token)}`, Accept: "application/vnd.github+json", "User-Agent": "elizaos-github" }))
+          const request = HttpClientRequest.get("https://api.github.com/user").pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${(try orDie(Effect.try(() => Redacted.value(token))))}`, Accept: "application/vnd.github+json", "User-Agent": "elizaos-github" }))
           const result = try timeout(Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" }), "10 seconds")
           if (result.status !== 200) throw new GitHubDeviceConnectionFailed({ stage: "identity" })
           return try Schema.decodeUnknownEffect(GitHubIdentity)(try result.json)

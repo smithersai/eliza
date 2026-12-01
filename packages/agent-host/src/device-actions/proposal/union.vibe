@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/index.md, "The proposal tool states each rule once, names no capability, and shares a branch only between forms that accept the same calls"
+import { jsonText } from "@elizaos/total"
 import { stableStringify, type ActionParameterSchema } from "@elizaos/core"
 import { branchShare } from "../../../gen/agent__deviceActions.effect.vibe"
 
@@ -10,7 +11,7 @@ interface Shaped {
   readonly required: string
 }
 
-const names = (list: readonly string[] = []) => JSON.stringify(list.toSorted())
+const names = (list: readonly string[] = []) => jsonText(list.toSorted())
 
 function shaped(branch: ActionParameterSchema): Shaped {
   const { properties = {}, required, ...rest } = branch

@@ -1,4 +1,5 @@
 // spec/core/confidentialInference.md, "Story: Use only an approved route with durable dispatch evidence"; spec/core/confidentialInference.md, "An attempt captures approved route and handler identity"; spec/core/confidentialInference.md, "A transport callback can authorize its attempt only once"; spec/core/confidentialInference.md, "A response escapes only after its outcome audit and redirects fail closed"; spec/core/asyncContext.md, "Story: Keep concurrent turn context isolated"
+import { jsonText } from "@elizaos/total"
 import { randomUuid } from "../utils/uuid.vibe"
 import { failingAs, Foreign, foreign, foreignSync, promised, runDetached, thrownValue } from "../edge.vibe"
 import { ElizaError } from "../errors.vibe"
@@ -254,7 +255,7 @@ effect function denyAttempt(attempt: Attempt, code: string) {
 
 effect function requireCurrentPolicy(attempt: Attempt) {
   const current = try currentProfile(attempt.scope, attempt.record)
-  if (try foreignSync(() => JSON.stringify(current) !== JSON.stringify(attempt.profile))) {
+  if (try foreignSync(() => jsonText(current) !== jsonText(attempt.profile))) {
     try denyAttempt(attempt, "CONFIDENTIAL_INFERENCE_POLICY_CHANGED")
   }
 }

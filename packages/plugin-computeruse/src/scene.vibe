@@ -1,4 +1,5 @@
 // spec/computerUse/observation.md, "Story: Minimize vision tokens while keeping coordinates and history strictly bounded"; spec/computerUse/observation.md, "Bounded observation window enforces history and retained-image ceilings while tracking saved tokens"
+import { jsonText, ranSync } from "@elizaos/total"
 import {
   apply as applyObservation,
   estimateImageTokens,
@@ -295,7 +296,7 @@ export class ScreenStateStore {
   }
 
   stepObservation(event: ObservationEvent): ObservationWindow {
-    const res = Effect.runSync(Effect.result(applyObservation(this.windowState, event)))
+    const res = ranSync(Effect.result(applyObservation(this.windowState, event)))
     if (Result.isSuccess(res)) {
       this.windowState = res.success
     }
@@ -602,7 +603,7 @@ export function serializeSceneForPrompt(scene: Scene, options: SerializeOptions 
         }
       : {}),
   }
-  return ["```json", JSON.stringify(payload, null, options.compact ? 0 : 2), "```"].join("\n")
+  return ["```json", jsonText(payload, null, options.compact ? 0 : 2), "```"].join("\n")
 }
 
 export interface SceneBuilderDeps {

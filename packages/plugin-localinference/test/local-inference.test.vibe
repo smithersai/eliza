@@ -1,4 +1,5 @@
 // spec/localInference/models.md, "Story: Run a model of my choice on my device"; spec/localInference/textAndEmbeddings.md, "Story: Answer from the model I chose"; spec/localInference/speechOutput.md, "Story: Speak a reply without cutting off what is playing"; spec/localInference/speechOutput.md, "Story: Start streamed speech without needless connections"; spec/localInference/speechRoute.md, "Story: Hear a reply on the admitted speech route"
+import { jsonText } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { LaunchDocument } from "@elizaos/agent"
@@ -31,7 +32,7 @@ const testCatalog: Catalog = {
     source: { kind: "pinned", files: [{ path: "bge-small-en-v1.5-f16.gguf", url: "https://hub.test/bge-small-en-v1.5-f16.gguf", sha256: digestOf(embeddingWeights) }] },
   },
 }
-const manifest = (passed: boolean) => JSON.stringify({
+const manifest = (passed: boolean) => jsonText({
   id: "eliza-1-2b", tier: "2b",
   files: { text: [{ path: "text/eliza-1-e2b-128k.gguf", sha256: digestOf(textWeights) }], voice: [{ path: "tts/voice.gguf", sha256: digestOf(voiceWeights) }], asr: [] },
   evals: { textEval: { score: 0.9, passed } },
@@ -85,7 +86,7 @@ effect function activated(models: LocalModelsApi, id: CatalogId) {
 
 effect function loaded(models: LocalModelsApi) {
   const state = try Stream.runHead(Stream.filter(models.changes, (current) => current.activeStatus !== "ActiveLoading"))
-  return Option.getOrThrow(state).activeStatus
+  return (try orDie(Effect.try(() => Option.getOrThrow(state)))).activeStatus
 }
 
 effect function call(routes: readonly LocalRoute[], method: string, path: string, input: { readonly body?: unknown; readonly parameters?: Record<string, string> } = {}) {
@@ -111,20 +112,25 @@ it.effect('Download, verify, assign, activate and remove models, keeping the own
     const { fs, path, state, modelsDirectory } = try modelState("local-inference-models-")
     const assignmentsFile = path.join(state, "local-inference", "assignments.json")
     const models = try openLocalModels(state, testCatalog)
-    assert.deepStrictEqual((try models.view()).models.map((model) => [model.name, model.install]), [["eliza-1-2b", "absent"], ["bge-small-en-v1.5", "absent"]])
+    const tried1 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried1).models.map((model) => [model.name, model.install]), [["eliza-1-2b", "absent"], ["bge-small-en-v1.5", "absent"]]))
 
     published.serve("https://hub.test/bge-small-en-v1.5-f16.gguf", "tampered weights")
     try models.download("model2")
     try settled(models, "model2")
-    assert.strictEqual(modelOf(try models.state(), "model2").install, "NotInstalled")
-    assert.isFalse(try fs.exists(path.join(modelsDirectory, "bge-small-en-v1.5-f16.gguf")))
+    const tried2 = try models.state()
+    try Effect.try(() => assert.strictEqual(modelOf(tried2, "model2").install, "NotInstalled"))
+    const tried3 = try fs.exists(path.join(modelsDirectory, "bge-small-en-v1.5-f16.gguf"))
+    try Effect.try(() => assert.isFalse(tried3))
 
     published.serve("https://hub.test/bge-small-en-v1.5-f16.gguf", embeddingWeights)
     try models.download("model2")
     try settled(models, "model2")
-    assert.strictEqual(try refusalOf(models.download("model2")), "Rejected")
+    const tried4 = try refusalOf(models.download("model2"))
+    try Effect.try(() => assert.strictEqual(tried4, "Rejected"))
     try models.assign("EmbeddingSlot", "model2")
-    assert.strictEqual(try refusalOf(models.assign("TextLargeSlot", "model2")), "Rejected")
+    const tried5 = try refusalOf(models.assign("TextLargeSlot", "model2"))
+    try Effect.try(() => assert.strictEqual(tried5, "Rejected"))
 
     published.serve("https://hub.test/e2b/eliza-1.manifest.json", manifest(false))
     published.serve("https://hub.test/e2b/text/eliza-1-e2b-128k.gguf", textWeights)
@@ -132,11 +138,13 @@ it.effect('Download, verify, assign, activate and remove models, keeping the own
     try models.download("model1")
     try settled(models, "model1")
     const candidate = (try models.view()).models[0]
-    assert.deepStrictEqual([candidate.install, candidate.evalsPassed], ["installed", false])
-    assert.strictEqual(try refusalOf(models.activate("model1")), "Rejected")
-    assert.deepStrictEqual(calls, [])
+    try Effect.try(() => assert.deepStrictEqual([candidate.install, candidate.evalsPassed], ["installed", false]))
+    const tried6 = try refusalOf(models.activate("model1"))
+    try Effect.try(() => assert.strictEqual(tried6, "Rejected"))
+    try Effect.try(() => assert.deepStrictEqual(calls, []))
     try models.uninstall("model1")
-    assert.isFalse(try fs.exists(path.join(modelsDirectory, "eliza-1-2b")))
+    const tried7 = try fs.exists(path.join(modelsDirectory, "eliza-1-2b"))
+    try Effect.try(() => assert.isFalse(tried7))
 
     published.serve("https://hub.test/e2b/eliza-1.manifest.json", manifest(true))
     try models.download("model1")
@@ -146,54 +154,75 @@ it.effect('Download, verify, assign, activate and remove models, keeping the own
     controls.holdLoad = abandoned
     const loading = try call(modelRoutes, "POST", "/api/local-inference/active", { body: { modelId: "eliza-1-2b" } })
     try Deferred.await(abandoned.started)
-    assert.deepStrictEqual(loading, { status: 202, body: try models.view() })
-    assert.deepStrictEqual((try models.view()).active, { model: "eliza-1-2b", status: "loading", servesText: false })
-    assert.strictEqual((try call(modelRoutes, "DELETE", "/api/local-inference/active"))?.status, 200)
-    assert.deepStrictEqual((try models.view()).active, { model: null, status: "idle", servesText: false })
-    assert.deepStrictEqual(calls, ["load eliza-1-2b 2", "unload"])
+    const tried8 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual(loading, { status: 202, body: tried8 }))
+    const tried9 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried9).active, { model: "eliza-1-2b", status: "loading", servesText: false }))
+    const tried10 = try call(modelRoutes, "DELETE", "/api/local-inference/active")
+    try Effect.try(() => assert.strictEqual((tried10)?.status, 200))
+    const tried11 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried11).active, { model: null, status: "idle", servesText: false }))
+    try Effect.try(() => assert.deepStrictEqual(calls, ["load eliza-1-2b 2", "unload"]))
     const chosen = try holdLoad("chosen")
     controls.holdLoad = chosen
-    assert.strictEqual((try call(modelRoutes, "POST", "/api/local-inference/active", { body: { modelId: "eliza-1-2b" } }))?.status, 202)
+    const tried12 = try call(modelRoutes, "POST", "/api/local-inference/active", { body: { modelId: "eliza-1-2b" } })
+    try Effect.try(() => assert.strictEqual((tried12)?.status, 202))
     try Deferred.await(chosen.started)
     try Deferred.succeed(abandoned.released, undefined)
     try Deferred.succeed(chosen.released, undefined)
-    assert.strictEqual(try loaded(models), "ActiveReady")
-    assert.deepStrictEqual(calls, ["load eliza-1-2b 2", "unload", "load eliza-1-2b 2", "loaded chosen"])
+    const tried13 = try loaded(models)
+    try Effect.try(() => assert.strictEqual(tried13, "ActiveReady"))
+    try Effect.try(() => assert.deepStrictEqual(calls, ["load eliza-1-2b 2", "unload", "load eliza-1-2b 2", "loaded chosen"]))
     controls.holdLoad = undefined
-    assert.deepStrictEqual((try models.view()).active, { model: "eliza-1-2b", status: "ready", servesText: true })
+    const tried14 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried14).active, { model: "eliza-1-2b", status: "ready", servesText: true }))
     try models.assign("EmbeddingSlot", "model2")
-    assert.deepStrictEqual((try models.view()).models.map((model) => model.slots), [["TEXT_SMALL", "TEXT_LARGE", "TEXT_TO_SPEECH", "TRANSCRIPTION"], ["TEXT_EMBEDDING"]])
+    const tried15 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried15).models.map((model) => model.slots), [["TEXT_SMALL", "TEXT_LARGE", "TEXT_TO_SPEECH", "TRANSCRIPTION"], ["TEXT_EMBEDDING"]]))
     try models.deactivate()
     controls.failLoad = true
-    assert.strictEqual(try activated(models, "model1"), "ActiveFailed")
-    assert.isUndefined(try models.textModel())
+    const tried16 = try activated(models, "model1")
+    try Effect.try(() => assert.strictEqual(tried16, "ActiveFailed"))
+    const tried17 = try models.textModel()
+    try Effect.try(() => assert.isUndefined(tried17))
     try models.assign("EmbeddingSlot", "model2")
     try models.close()
 
     const reopened = try openLocalModels(state, testCatalog)
-    assert.deepStrictEqual((try reopened.view()).models.map((model) => [model.install, model.evalsPassed, model.slots]), [
+    const tried18 = try reopened.view()
+    try Effect.try(() => assert.deepStrictEqual((tried18).models.map((model) => [model.install, model.evalsPassed, model.slots]), [
       ["installed", true, ["TEXT_SMALL", "TEXT_LARGE", "TEXT_TO_SPEECH", "TRANSCRIPTION"]], ["installed", true, ["TEXT_EMBEDDING"]],
-    ])
+    ]))
 
     try fs.writeFileString(assignmentsFile, "{ not json")
     const unreadable = try openLocalModels(state, testCatalog)
-    assert.isFalse((try unreadable.view()).assignmentsReadable)
-    assert.strictEqual(try refusalOf(unreadable.assign("TextSmallSlot", "model1")), "Rejected")
-    assert.strictEqual(try refusalOf(unreadable.repairAssignments()), "AssignmentsUnreadable")
-    assert.strictEqual(try fs.readFileString(assignmentsFile), "{ not json")
+    const tried19 = try unreadable.view()
+    try Effect.try(() => assert.isFalse((tried19).assignmentsReadable))
+    const tried20 = try refusalOf(unreadable.assign("TextSmallSlot", "model1"))
+    try Effect.try(() => assert.strictEqual(tried20, "Rejected"))
+    const tried21 = try refusalOf(unreadable.repairAssignments())
+    try Effect.try(() => assert.strictEqual(tried21, "AssignmentsUnreadable"))
+    const tried22 = try fs.readFileString(assignmentsFile)
+    try Effect.try(() => assert.strictEqual(tried22, "{ not json"))
     try fs.remove(assignmentsFile)
     try unreadable.repairAssignments()
     try unreadable.assign("EmbeddingSlot", "model2")
 
     const routes = localInferenceRoutes(unreadable, engine)
-    assert.deepStrictEqual(try call(routes, "POST", "/api/local-inference/assignments", { body: { slot: "BOGUS", modelId: "eliza-1-2b" } }), { status: 400, body: { error: "unknown-slot" } })
-    assert.deepStrictEqual(try call(routes, "POST", "/api/local-inference/downloads", { body: { modelId: "unknown" } }), { status: 404, body: { error: "unknown-model" } })
-    assert.deepStrictEqual(try call(routes, "POST", "/api/local-inference/assignments", { body: { slot: "TEXT_LARGE", modelId: "bge-small-en-v1.5" } }), { status: 409, body: { error: "not-allowed" } })
+    const tried23 = try call(routes, "POST", "/api/local-inference/assignments", { body: { slot: "BOGUS", modelId: "eliza-1-2b" } })
+    try Effect.try(() => assert.deepStrictEqual(tried23, { status: 400, body: { error: "unknown-slot" } }))
+    const tried24 = try call(routes, "POST", "/api/local-inference/downloads", { body: { modelId: "unknown" } })
+    try Effect.try(() => assert.deepStrictEqual(tried24, { status: 404, body: { error: "unknown-model" } }))
+    const tried25 = try call(routes, "POST", "/api/local-inference/assignments", { body: { slot: "TEXT_LARGE", modelId: "bge-small-en-v1.5" } })
+    try Effect.try(() => assert.deepStrictEqual(tried25, { status: 409, body: { error: "not-allowed" } }))
     const removed = try call(routes, "DELETE", "/api/local-inference/installed/{modelId}", { parameters: { modelId: "bge-small-en-v1.5" } })
-    assert.strictEqual(removed?.status, 200)
-    assert.isFalse(try fs.exists(path.join(modelsDirectory, "bge-small-en-v1.5-f16.gguf")))
-    assert.deepStrictEqual((try unreadable.view()).models[1], { name: "bge-small-en-v1.5", role: "embedding", install: "absent", evalsPassed: false, active: false, slots: [] })
-    assert.deepStrictEqual(try call(routes, "POST", "/api/asr/local-inference/end-of-turn", { body: { transcript: " Water the plants. " } }), { status: 200, body: { available: true, complete: true, probability: 0.9 } })
+    try Effect.try(() => assert.strictEqual(removed?.status, 200))
+    const tried26 = try fs.exists(path.join(modelsDirectory, "bge-small-en-v1.5-f16.gguf"))
+    try Effect.try(() => assert.isFalse(tried26))
+    const tried27 = try unreadable.view()
+    try Effect.try(() => assert.deepStrictEqual((tried27).models[1], { name: "bge-small-en-v1.5", role: "embedding", install: "absent", evalsPassed: false, active: false, slots: [] }))
+    const tried28 = try call(routes, "POST", "/api/asr/local-inference/end-of-turn", { body: { transcript: " Water the plants. " } })
+    try Effect.try(() => assert.deepStrictEqual(tried28, { status: 200, body: { available: true, complete: true, probability: 0.9 } }))
     try unreadable.close()
 
     const installedFile = path.join(state, "local-inference", "installed.json")
@@ -201,29 +230,36 @@ it.effect('Download, verify, assign, activate and remove models, keeping the own
     try fs.writeFileString(path.join(modelsDirectory, "eliza-1-2b"), "not a directory")
     const damaged = try openLocalModels(state, testCatalog)
     const damagedView = try damaged.view()
-    assert.deepStrictEqual([damagedView.models.map((model) => model.install), damagedView.unreadable, damagedView.active.model], [["unreadable", "absent"], "ENOTDIR", null])
-    assert.strictEqual(try refusalOf(damaged.download("model1")), "Rejected")
-    assert.strictEqual(try refusalOf(damaged.activate("model1")), "Rejected")
+    try Effect.try(() => assert.deepStrictEqual([damagedView.models.map((model) => model.install), damagedView.unreadable, damagedView.active.model], [["unreadable", "absent"], "ENOTDIR", null]))
+    const tried29 = try refusalOf(damaged.download("model1"))
+    try Effect.try(() => assert.strictEqual(tried29, "Rejected"))
+    const tried30 = try refusalOf(damaged.activate("model1"))
+    try Effect.try(() => assert.strictEqual(tried30, "Rejected"))
     try damaged.download("model2")
     try settled(damaged, "model2")
-    assert.include(try fs.readFileString(installedFile), '"id": "model1"')
+    const tried31 = try fs.readFileString(installedFile)
+    try Effect.try(() => assert.include(tried31, '"id": "model1"'))
     try damaged.close()
 
     try fs.remove(modelsDirectory, { recursive: true })
     try fs.writeFileString(modelsDirectory, "not a directory")
     const unopened = try openLocalModels(state, testCatalog)
     const unopenedView = try unopened.view()
-    assert.deepStrictEqual([unopenedView.models.map((model) => model.install), unopenedView.assignmentsReadable, typeof unopenedView.unreadable], [["unreadable", "unreadable"], false, "string"])
-    assert.strictEqual(try refusalOf(unopened.download("model2")), "Rejected")
-    assert.isUndefined(try unopened.embeddingModel())
+    try Effect.try(() => assert.deepStrictEqual([unopenedView.models.map((model) => model.install), unopenedView.assignmentsReadable, typeof unopenedView.unreadable], [["unreadable", "unreadable"], false, "string"]))
+    const tried32 = try refusalOf(unopened.download("model2"))
+    try Effect.try(() => assert.strictEqual(tried32, "Rejected"))
+    const tried33 = try unopened.embeddingModel()
+    try Effect.try(() => assert.isUndefined(tried33))
 
     const stagedState = try fs.makeTempDirectoryScoped({ prefix: "local-inference-staged-" })
     try fs.makeDirectory(path.join(stagedState, "local-inference", "models", "bge-small-en-v1.5-f16.gguf"), { recursive: true })
     const staged = try openLocalModels(stagedState, testCatalog)
     const stagedView = try staged.view()
-    assert.deepStrictEqual([stagedView.models.map((model) => model.install), typeof stagedView.unreadable], [["absent", "unreadable"], "string"])
-    assert.strictEqual(try refusalOf(staged.download("model2")), "Rejected")
-    assert.isUndefined(try staged.embeddingModel())
+    try Effect.try(() => assert.deepStrictEqual([stagedView.models.map((model) => model.install), typeof stagedView.unreadable], [["absent", "unreadable"], "string"]))
+    const tried34 = try refusalOf(staged.download("model2"))
+    try Effect.try(() => assert.strictEqual(tried34, "Rejected"))
+    const tried35 = try staged.embeddingModel()
+    try Effect.try(() => assert.isUndefined(tried35))
     try staged.close()
   }
 })
@@ -237,12 +273,14 @@ it.effect(`Embed with the assigned model in its vector space and serve speech on
     try fs.writeFileString(path.join(modelsDirectory, "bge-small-en-v1.5-f16.gguf"), embeddingWeights)
 
     const models = try openLocalModels(state, testCatalog)
-    assert.deepStrictEqual((try models.view()).models[1].slots, ["TEXT_EMBEDDING"])
+    const tried36 = try models.view()
+    try Effect.try(() => assert.deepStrictEqual((tried36).models[1].slots, ["TEXT_EMBEDDING"]))
     const vector = try embedText(models, "water the plants")
-    assert.deepStrictEqual(vector.slice(0, 3), [0.6, 0.8, 0])
-    assert.strictEqual(getEmbeddingVectorSpace(vector), BGE_SMALL_VECTOR_SPACE)
+    try Effect.try(() => assert.deepStrictEqual(vector.slice(0, 3), [0.6, 0.8, 0]))
+    try Effect.try(() => assert.strictEqual(getEmbeddingVectorSpace(vector), BGE_SMALL_VECTOR_SPACE))
     controls.pooling = "MeanPooling"
-    assert.strictEqual(try map(Effect.flip(embedText(models, "water the plants")), (failure) => failure._tag === "EmbeddingRefused" ? failure.reason : failure._tag), "other-space")
+    const tried37 = try map(Effect.flip(embedText(models, "water the plants")), (failure) => failure._tag === "EmbeddingRefused" ? failure.reason : failure._tag)
+    try Effect.try(() => assert.strictEqual(tried37, "other-space"))
     controls.pooling = "ClsPooling"
     try models.close()
 
@@ -253,26 +291,27 @@ it.effect(`Embed with the assigned model in its vector space and serve speech on
     const plugin = try localInferencePlugin(engine, { launch, stateDirectory: state }, testCatalog)
     const runtime = try Effect.try(() => new AgentRuntime({ character: { name: "Eliza", bio: [] } }))
     try promise(() => Promise.resolve(plugin.init?.({}, runtime)))
-    assert.deepStrictEqual(runtime.getModelRegistrations().map((entry) => [entry.modelType, entry.provider, entry.metadata?.displayModel]), [
+    try Effect.try(() => assert.deepStrictEqual(runtime.getModelRegistrations().map((entry) => [entry.modelType, entry.provider, entry.metadata?.displayModel]), [
       [ModelType.TEXT_EMBEDDING, localInferenceProvider, "bge-small-en-v1.5"], [ModelType.TEXT_TO_SPEECH, localInferenceProvider, undefined], [ModelType.TRANSCRIPTION, localInferenceProvider, undefined],
-    ])
+    ]))
     const embedded = try promise(() => runtime.getModel(ModelType.TEXT_EMBEDDING)!(runtime, { text: "where are my keys" }))
-    assert.strictEqual(getEmbeddingVectorSpace(embedded), BGE_SMALL_VECTOR_SPACE)
+    try Effect.try(() => assert.strictEqual(getEmbeddingVectorSpace(embedded), BGE_SMALL_VECTOR_SPACE))
     const audio = try promise(() => runtime.getModel(ModelType.TEXT_TO_SPEECH)!(runtime, { text: "Your keys are on the hook." }))
     const wav = decodeWav(audio as Uint8Array)
-    assert.deepStrictEqual([wav?.sampleRate, wav?.samples.length], [24000, 3])
+    try Effect.try(() => assert.deepStrictEqual([wav?.sampleRate, wav?.samples.length], [24000, 3]))
     const heard = try promise(() => runtime.getModel(ModelType.TRANSCRIPTION)!(runtime, { audio: encodeWav({ sampleRate: 16000, samples: new Float32Array(8) }) }))
-    assert.strictEqual(heard, "heard 8 samples at 16000")
-    assert.includeMembers(calls, ["warm bge-small-en-v1.5", "speak Your keys are on the hook."])
+    try Effect.try(() => assert.strictEqual(heard, "heard 8 samples at 16000"))
+    try Effect.try(() => assert.includeMembers(calls, ["warm bge-small-en-v1.5", "speak Your keys are on the hook."]))
     try promise(() => Promise.resolve(plugin.dispose?.()))
 
     const withoutEmbeddings = try localInferencePlugin(engine, { launch: { ...launch, embeddings: "none" }, stateDirectory: state }, testCatalog)
     const plain = try Effect.try(() => new AgentRuntime({ character: { name: "Eliza", bio: [] } }))
     try promise(() => Promise.resolve(withoutEmbeddings.init?.({}, plain)))
-    assert.isUndefined(plain.getModel(ModelType.TEXT_EMBEDDING))
+    try Effect.try(() => assert.isUndefined(plain.getModel(ModelType.TEXT_EMBEDDING)))
     const unassigned = try openLocalModels(state, testCatalog)
     try unassigned.assign("EmbeddingSlot", undefined)
-    assert.strictEqual(try map(Effect.flip(embedText(unassigned, "anything")), (failure) => failure._tag === "EmbeddingRefused" ? failure.reason : failure._tag), "no-model")
+    const tried38 = try map(Effect.flip(embedText(unassigned, "anything")), (failure) => failure._tag === "EmbeddingRefused" ? failure.reason : failure._tag)
+    try Effect.try(() => assert.strictEqual(tried38, "no-model"))
   }
 })
 
@@ -286,18 +325,22 @@ it.effect('Publish a reply only into a slot it may take, and never play a cancel
         slot.holds = "PreparedClip"
       },
     }
-    assert.strictEqual(try publishReply(port, succeed("first"), { replace: false }), "played")
+    const tried39 = try publishReply(port, succeed("first"), { replace: false })
+    try Effect.try(() => assert.strictEqual(tried39, "played"))
     slot.holds = "StreamPlayback"
-    assert.strictEqual(try publishReply(port, succeed("second"), { replace: false }), "busy")
-    assert.strictEqual(slot.holds, "StreamPlayback")
-    assert.strictEqual(try publishReply(port, effect {
+    const tried40 = try publishReply(port, succeed("second"), { replace: false })
+    try Effect.try(() => assert.strictEqual(tried40, "busy"))
+    try Effect.try(() => assert.strictEqual(slot.holds, "StreamPlayback"))
+    const tried41 = try publishReply(port, effect {
       try cancelReply()
       return "withdrawn"
-    }, { replace: true }), "cancelled")
+    }, { replace: true })
+    try Effect.try(() => assert.strictEqual(tried41, "cancelled"))
     const pending = fork publishReply(port, Effect.never, { replace: true })
     try Fiber.interrupt(pending)
-    assert.strictEqual(try publishReply(port, succeed("third"), { replace: true }), "interrupted")
-    assert.deepStrictEqual(slot.played, ["first", "third"])
+    const tried42 = try publishReply(port, succeed("third"), { replace: true })
+    try Effect.try(() => assert.strictEqual(tried42, "interrupted"))
+    try Effect.try(() => assert.deepStrictEqual(slot.played, ["first", "third"]))
   }
 })
 
@@ -310,14 +353,14 @@ it.effect('Start streamed speech over as few connections as the server allows (s
     const connections = try bootstrapStreamedSpeech(protocol, (_request, connection) => sync(() => { used.push(connection) }))
     plans.push([used, connections])
   }
-  assert.deepStrictEqual(plans, [[["open", "reuse", "reuse"], 1], [["open", "reuse", "open"], 2], [["open", "open", "open"], 3]])
+  try Effect.try(() => assert.deepStrictEqual(plans, [[["open", "reuse", "reuse"], 1], [["open", "reuse", "open"], 2], [["open", "open", "open"], 3]]))
   const sent: BootstrapRequest[] = []
   const refused = try exit(bootstrapStreamedSpeech({ http1: true, keepAlive: true }, effect (request: BootstrapRequest) => {
     sent.push(request)
     if (request === "session") throw new SessionRefused()
   }))
-  assert.isTrue(Exit.isFailure(refused))
-  assert.deepStrictEqual(sent, ["consent", "session"])
+  try Effect.try(() => assert.isTrue(Exit.isFailure(refused)))
+  try Effect.try(() => assert.deepStrictEqual(sent, ["consent", "session"]))
 })
 
 it.effect(`Hear each reply on its admitted route, on this phone when the network fails before audio (spec/localInference/speechRoute.md, "Story: Hear a reply on the admitted speech route"; spec/localInference/speechRoute.md, "The owner's speech key speaks first, then a usable hosted account, then this device"; spec/localInference/speechRoute.md, "A turn is heard only on the route admitted when it began"; spec/localInference/speechRoute.md, "A network route that fails before audio hands its turn to this device once and holds its key off the network"; spec/localInference/speechRoute.md, "Once audio started, or when the person cancels, the turn ends on its route and holds nothing"; spec/localInference/speechRoute.md, "A hold belongs to the key that failed, lapses at its time, and lifts when the device cannot speak")`, effect () => {
@@ -339,33 +382,40 @@ it.effect(`Hear each reply on its admitted route, on this phone when the network
     const unavailable = <E extends { readonly _tag: string }, R>(work: SpeechRoute!E!R) => map(Effect.flip(work), (failure: E | SpeechUnavailable) =>
       failure instanceof SpeechUnavailable ? { route: failure.route, failure: failure.failure, fellBackFrom: failure.fellBackFrom } : failure._tag)
 
-    assert.strictEqual(try speakOnRoute(speaks), "DeviceRoute")
+    const tried43 = try speakOnRoute(speaks)
+    try Effect.try(() => assert.strictEqual(tried43, "DeviceRoute"))
     try speechKeyChanged({ tag: "CloudKey", credential: 1 })
-    assert.strictEqual(try speakOnRoute(speaks), "CloudRoute")
+    const tried44 = try speakOnRoute(speaks)
+    try Effect.try(() => assert.strictEqual(tried44, "CloudRoute"))
 
-    assert.strictEqual(try speakOnRoute(failsOn(new TypeError("fetch failed"))), "DeviceRoute")
-    assert.deepStrictEqual(tried.splice(0), ["DeviceRoute", "CloudRoute", "CloudRoute", "DeviceRoute"])
-    assert.strictEqual(try nextSpeechRoute(), "DeviceRoute")
+    const tried45 = try speakOnRoute(failsOn(new TypeError("fetch failed")))
+    try Effect.try(() => assert.strictEqual(tried45, "DeviceRoute"))
+    try Effect.try(() => assert.deepStrictEqual(tried.splice(0), ["DeviceRoute", "CloudRoute", "CloudRoute", "DeviceRoute"]))
+    const tried46 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried46, "DeviceRoute"))
     try speechKeyChanged({ tag: "CloudKey", credential: 2 })
-    assert.strictEqual(try nextSpeechRoute(), "CloudRoute")
+    const tried47 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried47, "CloudRoute"))
     try speechKeyChanged({ tag: "CloudKey", credential: 1 })
     try TestClock.adjust("61 seconds")
-    assert.strictEqual(try nextSpeechRoute(), "CloudRoute")
+    const tried48 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried48, "CloudRoute"))
 
     const refusedRequest = try unavailable(speakOnRoute(failsOn({ code: "voice-http-422" })))
-    assert.deepStrictEqual([refusedRequest, tried.splice(0)], [{ route: "CloudRoute", failure: { tag: "RequestRefused" }, fellBackFrom: undefined }, ["CloudRoute"]])
-    assert.strictEqual(try nextSpeechRoute(), "CloudRoute")
+    try Effect.try(() => assert.deepStrictEqual([refusedRequest, tried.splice(0)], [{ route: "CloudRoute", failure: { tag: "RequestRefused" }, fellBackFrom: undefined }, ["CloudRoute"]]))
+    const tried49 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried49, "CloudRoute"))
 
     const afterAudio = try unavailable(speakOnRoute((route, heard) => effect {
       tried.push(route)
       try heard()
       throw failing({ code: "voice-http-503" })
     }))
-    assert.deepStrictEqual([afterAudio, tried.splice(0)], [{ route: "CloudRoute", failure: { tag: "ServerFailed" }, fellBackFrom: undefined }, ["CloudRoute"]])
+    try Effect.try(() => assert.deepStrictEqual([afterAudio, tried.splice(0)], [{ route: "CloudRoute", failure: { tag: "ServerFailed" }, fellBackFrom: undefined }, ["CloudRoute"]]))
 
     let stale: (() => void!MisroutedSpeech) | undefined
     const misrouted: string[] = []
-    assert.strictEqual(try speakOnRoute((route, heard) => effect {
+    const tried50 = try speakOnRoute((route, heard) => effect {
       if (route === "CloudRoute") {
         stale = heard
         throw failing({ code: "voice-http-429", data: { retryAfterSeconds: 2.5 } })
@@ -373,17 +423,22 @@ it.effect(`Hear each reply on its admitted route, on this phone when the network
       const late = stale
       if (late !== undefined) misrouted.push((map(late(), () => "played") catch (failure) => failure._tag))
       return try speaks(route, heard)
-    }), "DeviceRoute")
-    assert.deepStrictEqual(misrouted, ["MisroutedSpeech"])
-    assert.strictEqual(try nextSpeechRoute(), "DeviceRoute")
+    })
+    try Effect.try(() => assert.strictEqual(tried50, "DeviceRoute"))
+    try Effect.try(() => assert.deepStrictEqual(misrouted, ["MisroutedSpeech"]))
+    const tried51 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried51, "DeviceRoute"))
     try TestClock.adjust("3 seconds")
-    assert.strictEqual(try nextSpeechRoute(), "CloudRoute")
+    const tried52 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried52, "CloudRoute"))
 
     const now = try Clock.currentTimeMillis
     try speechLimitChanged(serviceLimitOf({ kind: "rate-limited", observedAt: now }, now))
-    assert.strictEqual(try nextSpeechRoute(), "DeviceRoute")
+    const tried53 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried53, "DeviceRoute"))
     try speechKeyChanged({ tag: "DirectKey", revision: 1 })
-    assert.strictEqual(try nextSpeechRoute(), "DirectRoute")
+    const tried54 = try nextSpeechRoute()
+    try Effect.try(() => assert.strictEqual(tried54, "DirectRoute"))
 
     const holdBefore = (try (try SpeechRoutingMachine).get()).hold
     const listening = fork speakOnRoute((route, heard) => effect {
@@ -393,10 +448,11 @@ it.effect(`Hear each reply on its admitted route, on this phone when the network
     try Effect.yieldNow
     try Fiber.interrupt(listening)
     const routing = try (try SpeechRoutingMachine).get()
-    assert.deepStrictEqual([routing.turn, routing.ending, routing.hold], [{ tag: "Quiet" }, { tag: "TurnCancelled" }, holdBefore])
-    assert.strictEqual(speechFailureOf({ name: "AbortError" }), undefined)
+    try Effect.try(() => assert.deepStrictEqual([routing.turn, routing.ending, routing.hold], [{ tag: "Quiet" }, { tag: "TurnCancelled" }, holdBefore]))
+    try Effect.try(() => assert.strictEqual(speechFailureOf({ name: "AbortError" }), undefined))
     const accountRefusal: SpeechFailure | undefined = speechFailureOf({ code: "cloud-http-401" })
-    assert.deepStrictEqual(accountRefusal, { tag: "AccountRefused" })
-    assert.strictEqual(try speakOnRoute(speaks), "DirectRoute")
+    try Effect.try(() => assert.deepStrictEqual(accountRefusal, { tag: "AccountRefused" }))
+    const tried55 = try speakOnRoute(speaks)
+    try Effect.try(() => assert.strictEqual(tried55, "DirectRoute"))
   }
 })

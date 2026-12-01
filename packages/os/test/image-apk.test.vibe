@@ -1,4 +1,5 @@
 // spec/os/image/apk.md, "Story: Put only a reviewed release APK into an image"; spec/os/image/apk.md, "Story: Update my installed app without losing its data"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { advancePublisherPolicy, initializePublisherPolicy, parseDescriptorJson, readPublisherPolicy } from "../src/app-update/index.vibe"
@@ -36,8 +37,8 @@ import { androidTools, buildApk, testSigner } from "./support/android-tools.ts"
 import { scratch } from "./support/scratch.vibe"
 
 it("Read the exact signer from apksigner output (spec/os/image/apk.md, \"A signer observation names exactly one certificate for the requested API\")", () => {
-  const first = "A".repeat(64)
-  const second = "b".repeat(64)
+  const first = repeated("A", 64)
+  const second = repeated("b", 64)
   const legacy = "Signer #1 certificate SHA-256 digest: " + first
   const ranged = "Signer (minSdkVersion=24, maxSdkVersion=32) certificate SHA-256 digest: " + first
     + "\nSigner (minSdkVersion=33, maxSdkVersion=2147483647) certificate SHA-256 digest: " + second
@@ -76,14 +77,14 @@ it.effect("Provision a publication policy once and keep its highest verified ver
     const preserved = try files.readFileString(invalid)
     const descriptor = new TextEncoder()
     const duplicateKey = try Effect.flip(parseDescriptorJson(descriptor.encode('{"target":1,"tar\\u0067et":2}')))
-    assert.deepStrictEqual({
+    try Effect.try(() => assert.deepStrictEqual({
       refused: [missing, duplicate, lower, rollback, corrupt].map((failure) => failure._tag),
       createdOnRead, advanced, retry, stored, preserved, duplicateKey: duplicateKey._tag
     }, {
       refused: Array(5).fill("PublisherPolicyFailed"),
       createdOnRead: false, advanced: newer, retry: newer,
       stored: { trustedUpperMs: time, minimumVersions: newer }, preserved: "corrupt", duplicateKey: "PublicationFailed"
-    })
+    }))
   }
 }))
 
@@ -150,7 +151,7 @@ import { PACKAGE, copyInto, manifest, releaseRow, sha256, signTwice } from node
 
 const tools = androidTools()
 const skipped = tools.kind === "missing" ? tools.reason : null
-const OTHER = "f".repeat(64)
+const OTHER = repeated("f", 64)
 const FLAGS_ASSET = BUILD_FLAGS_ENTRY.slice("assets/".length)
 const HEX = (seed: string) => sha256(new TextEncoder().encode(seed))
 
@@ -166,85 +167,107 @@ it.effect.skipIf(skipped !== null)(`Build release, debug and two-signer APKs, re
     const work = try scratch("image-apk")
     const signer = try Effect.try(() => testSigner(tools, work, "release"))
     const rotated = try Effect.try(() => testSigner(tools, work, "second"))
-    const clean = { [FLAGS_ASSET]: JSON.stringify({ testMocks: false }) }
+    const clean = { [FLAGS_ASSET]: (try orDie(Effect.try(() => JSON.stringify({ testMocks: false })))) }
     const build = (name: string, debuggable: boolean, assets: Readonly<Record<string, string>>) =>
       Effect.try(() => buildApk(tools, { directory: path.join(work, "out"), manifest: manifest(debuggable), signer, name, assets }))
     const release = try build("release", false, clean)
     const debug = try build("debug", true, clean)
-    const mocked = try build("mocked", false, { [FLAGS_ASSET]: JSON.stringify({ testMocks: true }) })
+    const mocked = try build("mocked", false, { [FLAGS_ASSET]: (try orDie(Effect.try(() => JSON.stringify({ testMocks: true })))) })
     const flagless = try build("flagless", false, {})
     const twoSigners = path.join(work, "out", "two-signers.apk")
     const twoSignersSha = try Effect.try(() => signTwice(tools, release.apk, twoSigners, signer, rotated))
     const testMocksDir = path.join(work, "test-mocks")
     const mockOutput = try Effect.try(() => copyInto(release.apk, testMocksDir))
 
-    assert.strictEqual(try resolveAndroidSdkRoot({ ANDROID_HOME: tools.sdk }), tools.sdk)
+    const tried1 = try resolveAndroidSdkRoot({ ANDROID_HOME: tools.sdk })
+    try Effect.try(() => assert.strictEqual(tried1, tools.sdk))
     const javaHome = try resolveJavaHome()
-    assert.isDefined(javaHome, "a Java 21 or later home is found")
-    assert.isAtLeast((try javaMajorVersion(javaHome ?? "")) ?? 0, 21)
+    try Effect.try(() => assert.isDefined(javaHome, "a Java 21 or later home is found"))
+    const tried2 = try javaMajorVersion(javaHome ?? "")
+    try Effect.try(() => assert.isAtLeast((tried2) ?? 0, 21))
 
     const entries = try listAndroidArtifactEntries(release.apk)
-    assert.include(entries, "AndroidManifest.xml")
-    assert.include(entries, BUILD_FLAGS_ENTRY)
+    try Effect.try(() => assert.include(entries, "AndroidManifest.xml"))
+    try Effect.try(() => assert.include(entries, BUILD_FLAGS_ENTRY))
     const [flags] = try readAndroidArtifactEntryBuffers(release.apk, [BUILD_FLAGS_ENTRY])
-    assert.deepStrictEqual(try Effect.try(() => JSON.parse(new TextDecoder().decode(flags))), { testMocks: false })
+    try Effect.try(() => assert.deepStrictEqual(JSON.parse(new TextDecoder().decode(flags)), { testMocks: false }))
     const unsafe = (readAndroidArtifactEntryBuffers(release.apk, ["../AndroidManifest.xml"]) catch (error) => error._tag)
-    assert.strictEqual(unsafe, "ArchiveInvalid", "a path outside the archive is refused before reading")
+    try Effect.try(() => assert.strictEqual(unsafe, "ArchiveInvalid", "a path outside the archive is refused before reading"))
     const absent = (readAndroidArtifactEntryBuffers(release.apk, ["assets/none.json"]) catch (error) => error._tag)
-    assert.strictEqual(absent, "ArchiveInvalid")
-    assert.strictEqual(try readApkBuildFlags(release.apk), "MocksOff")
-    assert.strictEqual(try readApkBuildFlags(mocked.apk), "MocksOn")
-    assert.strictEqual(try readApkBuildFlags(flagless.apk), "FlagsMissing")
+    try Effect.try(() => assert.strictEqual(absent, "ArchiveInvalid"))
+    const tried3 = try readApkBuildFlags(release.apk)
+    try Effect.try(() => assert.strictEqual(tried3, "MocksOff"))
+    const tried4 = try readApkBuildFlags(mocked.apk)
+    try Effect.try(() => assert.strictEqual(tried4, "MocksOn"))
+    const tried5 = try readApkBuildFlags(flagless.apk)
+    try Effect.try(() => assert.strictEqual(tried5, "FlagsMissing"))
 
     const releaseFacts = manifestFacts(try aaptManifestTree(release.apk, { aapt: tools.aapt }), try dumpAndroidArtifactBadging(tools.aapt, release.apk))
-    assert.strictEqual(releaseFacts.packageName, PACKAGE)
-    assert.strictEqual(releaseFacts.versionCode, 7)
-    assert.strictEqual(releaseFacts.versionName, "1.7")
-    assert.deepStrictEqual(releaseFacts.permissions, ["android.permission.INTERNET"])
-    assert.deepStrictEqual(releaseFacts.exported.map((component) => component.name), [`${PACKAGE}.MainActivity`])
-    assert.notStrictEqual(releaseFacts.application.debuggable, "0xffffffff")
-    assert.strictEqual(manifestFacts(try aaptManifestTree(debug.apk, { aapt: tools.aapt })).application.debuggable, "0xffffffff")
+    try Effect.try(() => assert.strictEqual(releaseFacts.packageName, PACKAGE))
+    try Effect.try(() => assert.strictEqual(releaseFacts.versionCode, 7))
+    try Effect.try(() => assert.strictEqual(releaseFacts.versionName, "1.7"))
+    try Effect.try(() => assert.deepStrictEqual(releaseFacts.permissions, ["android.permission.INTERNET"]))
+    try Effect.try(() => assert.deepStrictEqual(releaseFacts.exported.map((component) => component.name), [`${PACKAGE}.MainActivity`]))
+    try Effect.try(() => assert.notStrictEqual(releaseFacts.application.debuggable, "0xffffffff"))
+    const tried6 = try aaptManifestTree(debug.apk, { aapt: tools.aapt })
+    try Effect.try(() => assert.strictEqual(manifestFacts(tried6).application.debuggable, "0xffffffff"))
 
-    assert.strictEqual(try readApkSignerDigest(release.apk, { apksigner: tools.apksigner }), signer.certificateSha256)
-    assert.deepStrictEqual(try readApkSigner(twoSigners, { apksigner: tools.apksigner }), { tag: "SignerRefused" })
+    const tried7 = try readApkSignerDigest(release.apk, { apksigner: tools.apksigner })
+    try Effect.try(() => assert.strictEqual(tried7, signer.certificateSha256))
+    const tried8 = try readApkSigner(twoSigners, { apksigner: tools.apksigner })
+    try Effect.try(() => assert.deepStrictEqual(tried8, { tag: "SignerRefused" }))
     const twoSignerError = (readApkSignerDigest(twoSigners, { apksigner: tools.apksigner }) catch (error) => error._tag)
-    assert.strictEqual(twoSignerError, "ApkSignerUnread", "two signers are not one reviewed signer")
+    try Effect.try(() => assert.strictEqual(twoSignerError, "ApkSignerUnread", "two signers are not one reviewed signer"))
 
     const reviewed = { reviewedSigner: signer.certificateSha256 }
     const request = (apk: string, rows: readonly Readonly<Record<string, unknown>>[], extra: Partial<ImageApkRequest> = {}): ImageApkRequest =>
       ({ apk, testMocksDir, aapt: tools.aapt, apksigner: tools.apksigner, manifest: { testMocks: false, results: rows }, review: reviewed, ...extra })
 
     const admitted = try admitImageApk(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)]))
-    assert.strictEqual(admitted.sha256, release.sha256)
-    assert.deepStrictEqual(admitted.blockers, [])
-    assert.deepStrictEqual(admitted.facts, { sha256: { tag: "Sha256", hex: release.sha256 }, location: "StagingInput", bundle: "MocksOff", buildType: "ReleaseBuild", signer: { tag: "OneSigner", certificate: { tag: "Sha256", hex: signer.certificateSha256 } } })
+    try Effect.try(() => assert.strictEqual(admitted.sha256, release.sha256))
+    try Effect.try(() => assert.deepStrictEqual(admitted.blockers, []))
+    try Effect.try(() => assert.deepStrictEqual(admitted.facts, { sha256: { tag: "Sha256", hex: release.sha256 }, location: "StagingInput", bundle: "MocksOff", buildType: "ReleaseBuild", signer: { tag: "OneSigner", certificate: { tag: "Sha256", hex: signer.certificateSha256 } } }))
 
-    assert.strictEqual(try refusal(request(release.apk, [])), "NeedsReleaseRow")
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(debug.sha256, signer.certificateSha256)])), "NeedsReleaseRow", "a row counts only for this APK's digest")
+    const tried9 = try refusal(request(release.apk, []))
+    try Effect.try(() => assert.strictEqual(tried9, "NeedsReleaseRow"))
+    const tried10 = try refusal(request(release.apk, [releaseRow(debug.sha256, signer.certificateSha256)]))
+    try Effect.try(() => assert.strictEqual(tried10, "NeedsReleaseRow", "a row counts only for this APK's digest"))
     const undistributable = (admitImageApk(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256, { distributable: false })])) catch (error) => error._tag === "ImageApkRefused" ? [error.refusal, ...error.blockers] : [error._tag])
-    assert.deepStrictEqual(undistributable, ["RowNotDistributable", "NotRecordedDistributable"])
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(release.sha256, OTHER)], { review: { reviewedSigner: OTHER } })), "NotAReleaseApk", "the APK's own signer must be the reviewed one")
-    assert.strictEqual(try refusal(request(twoSigners, [releaseRow(twoSignersSha, signer.certificateSha256)])), "NotAReleaseApk")
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { review: {} })), "RowNotDistributable", "no reviewed signer releases nothing")
-    assert.strictEqual(try refusal(request(mockOutput, [releaseRow(release.sha256, signer.certificateSha256)])), "InTestMocksOutput")
-    assert.strictEqual(try refusal(request(mocked.apk, [releaseRow(mocked.sha256, signer.certificateSha256)])), "BundleBuiltWithMocks")
-    assert.strictEqual(try refusal(request(flagless.apk, [releaseRow(flagless.sha256, signer.certificateSha256)])), "BundleFlagsUnread")
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { manifest: { testMocks: true, results: [releaseRow(release.sha256, signer.certificateSha256)] } })), "RowRecordsMocks")
+    try Effect.try(() => assert.deepStrictEqual(undistributable, ["RowNotDistributable", "NotRecordedDistributable"]))
+    const tried11 = try refusal(request(release.apk, [releaseRow(release.sha256, OTHER)], { review: { reviewedSigner: OTHER } }))
+    try Effect.try(() => assert.strictEqual(tried11, "NotAReleaseApk", "the APK's own signer must be the reviewed one"))
+    const tried12 = try refusal(request(twoSigners, [releaseRow(twoSignersSha, signer.certificateSha256)]))
+    try Effect.try(() => assert.strictEqual(tried12, "NotAReleaseApk"))
+    const tried13 = try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { review: {} }))
+    try Effect.try(() => assert.strictEqual(tried13, "RowNotDistributable", "no reviewed signer releases nothing"))
+    const tried14 = try refusal(request(mockOutput, [releaseRow(release.sha256, signer.certificateSha256)]))
+    try Effect.try(() => assert.strictEqual(tried14, "InTestMocksOutput"))
+    const tried15 = try refusal(request(mocked.apk, [releaseRow(mocked.sha256, signer.certificateSha256)]))
+    try Effect.try(() => assert.strictEqual(tried15, "BundleBuiltWithMocks"))
+    const tried16 = try refusal(request(flagless.apk, [releaseRow(flagless.sha256, signer.certificateSha256)]))
+    try Effect.try(() => assert.strictEqual(tried16, "BundleFlagsUnread"))
+    const tried17 = try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { manifest: { testMocks: true, results: [releaseRow(release.sha256, signer.certificateSha256)] } }))
+    try Effect.try(() => assert.strictEqual(tried17, "RowRecordsMocks"))
 
-    assert.strictEqual(try refusal(request(debug.apk, [])), "NeedsReleaseRow", "production never stages a debug build")
-    assert.strictEqual(try refusal(request(debug.apk, [], { development: true })), "ApkAdmitted")
-    assert.strictEqual(try refusal(request(release.apk, [], { development: true })), "NotADebugBuild")
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { development: true })), "ApkAdmitted")
-    assert.strictEqual(try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256, { licenceBlockers: ["gpl"] })], { development: true, review: { ...reviewed, licenceBlocks: (item) => item === "gpl" } })), "RowNotDistributable", "a blocked release is never staged by relabelling")
+    const tried18 = try refusal(request(debug.apk, []))
+    try Effect.try(() => assert.strictEqual(tried18, "NeedsReleaseRow", "production never stages a debug build"))
+    const tried19 = try refusal(request(debug.apk, [], { development: true }))
+    try Effect.try(() => assert.strictEqual(tried19, "ApkAdmitted"))
+    const tried20 = try refusal(request(release.apk, [], { development: true }))
+    try Effect.try(() => assert.strictEqual(tried20, "NotADebugBuild"))
+    const tried21 = try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256)], { development: true }))
+    try Effect.try(() => assert.strictEqual(tried21, "ApkAdmitted"))
+    const tried22 = try refusal(request(release.apk, [releaseRow(release.sha256, signer.certificateSha256, { licenceBlockers: ["gpl"] })], { development: true, review: { ...reviewed, licenceBlocks: (item) => item === "gpl" } }))
+    try Effect.try(() => assert.strictEqual(tried22, "RowNotDistributable", "a blocked release is never staged by relabelling"))
 
     const before = try snapshotAndroidArtifact(release.apk)
-    assert.strictEqual(before.sha256, release.sha256)
+    try Effect.try(() => assert.strictEqual(before.sha256, release.sha256))
     try assertAndroidArtifactSnapshotUnchanged(release.apk, before, try snapshotAndroidArtifact(release.apk))
     try files.writeFile(release.apk, try files.readFile(debug.apk))
     const changed = (assertAndroidArtifactSnapshotUnchanged(release.apk, before, try snapshotAndroidArtifact(release.apk)) catch (error) => error._tag)
-    assert.strictEqual(changed, "ArtifactChanged")
+    try Effect.try(() => assert.strictEqual(changed, "ArtifactChanged"))
     const tooLarge = (snapshotAndroidArtifact(release.apk, { maxArtifactBytes: 16 }) catch (error) => error._tag)
-    assert.strictEqual(tooLarge, "ArtifactTooLarge")
+    try Effect.try(() => assert.strictEqual(tooLarge, "ArtifactTooLarge"))
   }
 }, 300_000)
 
@@ -283,44 +306,45 @@ it("Compute release blockers for the cloud-speech and image profiles and check a
 
 it.effect("Refuse an update that changes the signer or keeps the version, and record whether the app's data survived (spec/os/image/apk.md, \"Story: Update my installed app without losing its data\"; spec/os/image/apk.md, \"An in-place update keeps the installed signer and raises the version code\"; spec/os/image/apk.md, \"A missing readback stays distinct from a failed one, and only a missing walk falls back to the integrity export\"; spec/os/image/apk.md, \"Preserved data needs a non-empty before inventory and the same file digests after, in any order\"; spec/os/image/apk.md, \"The update receipt names the installed candidate and says whether data preservation was observed\")", effect () => {
   const signer = HEX("signer")
-  assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: 6, installedSigner: signer, newVersionCode: 7, newSigner: signer }), [])
-  assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: 7, installedSigner: signer, newVersionCode: 7, newSigner: HEX("other") }).sort(), ["SignerChanged", "VersionNotRaised"])
-  assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: null, installedSigner: undefined, newVersionCode: 7, newSigner: signer }).sort(), ["SignerChanged", "VersionNotRaised"], "an unread installed package admits nothing")
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: 6, installedSigner: signer, newVersionCode: 7, newSigner: signer }), []))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: 7, installedSigner: signer, newVersionCode: 7, newSigner: HEX("other") }).sort(), ["SignerChanged", "VersionNotRaised"]))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateAdmission({ installedVersionCode: null, installedSigner: undefined, newVersionCode: 7, newSigner: signer }).sort(), ["SignerChanged", "VersionNotRaised"], "an unread installed package admits nothing"))
 
   const settings = HEX("settings")
   const database = HEX("database")
   const walk = (rows: readonly (readonly [string, string])[], exit = 0) => [...rows.map(([digest, file]) => `${digest}  ./${file}`), `READBACK_EXIT=${exit}`].join("\n")
   const before = readbackInventory(walk([[settings, "shared_prefs/a.xml"], [database, "databases/b.db"]]))
-  assert.deepStrictEqual(before, { tag: "InventoryRead", files: [{ domain: "shared_prefs", file: "shared_prefs/a.xml", digest: settings }, { domain: "databases", file: "databases/b.db", digest: database }] })
+  try Effect.try(() => assert.deepStrictEqual(before, { tag: "InventoryRead", files: [{ domain: "shared_prefs", file: "shared_prefs/a.xml", digest: settings }, { domain: "databases", file: "databases/b.db", digest: database }] }))
   const reordered = readbackInventory(walk([[database, "databases/b.db"], [settings, "shared_prefs/a.xml"]]))
-  assert.deepStrictEqual(compareDomains(before, reordered), { evidence: "DataPreserved", differences: [] })
+  try Effect.try(() => assert.deepStrictEqual(compareDomains(before, reordered), { evidence: "DataPreserved", differences: [] }))
   const lost = readbackInventory(walk([[HEX("changed"), "shared_prefs/a.xml"], [HEX("new"), "files/c.bin"]]))
-  assert.deepStrictEqual(compareDomains(before, lost), { evidence: "DataNotPreserved", differences: ["databases/b.db was lost", "files/c.bin appeared", "shared_prefs/a.xml changed"] })
-  assert.deepStrictEqual(readbackInventory(walk([[settings, "shared_prefs/a.xml"]], 1)), { tag: "InventoryFailed" })
+  try Effect.try(() => assert.deepStrictEqual(compareDomains(before, lost), { evidence: "DataNotPreserved", differences: ["databases/b.db was lost", "files/c.bin appeared", "shared_prefs/a.xml changed"] }))
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(walk([[settings, "shared_prefs/a.xml"]], 1)), { tag: "InventoryFailed" }))
 
   const refused = "run-as: package not debuggable: example.fixture.apk"
-  assert.deepStrictEqual(readbackInventory(refused), { tag: "InventoryUnavailable" })
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(refused), { tag: "InventoryUnavailable" }))
   const exported = (rows: readonly (readonly [string, string, string])[], count = rows.length) =>
     [...rows.map(([domain, key, digest], index) => `Row: ${index} domain=${domain}, key=${key}, digest=${digest}`), `Row: ${rows.length} domain=#end, key=${count}, digest=${HEX("end")}`].join("\n")
   const key = HEX("key")
-  assert.deepStrictEqual(readbackInventory(refused, exported([["databases", key, database]])), { tag: "InventoryRead", files: [{ domain: "databases", file: `databases/${key}`, digest: database }] })
-  assert.deepStrictEqual(readbackInventory(refused, exported([["databases", key, database]], 2)), { tag: "InventoryFailed" }, "an end row that does not count its rows fails")
-  assert.deepStrictEqual(readbackInventory(refused, "Error while accessing provider: Permission Denial"), { tag: "InventoryFailed" })
-  assert.deepStrictEqual(readbackInventory(refused, "Could not find provider: example.fixture.apk.integrity"), { tag: "InventoryUnavailable" })
-  assert.deepStrictEqual(readbackInventory(walk([], 1), exported([["databases", key, database]])), { tag: "InventoryFailed" }, "a failed walk never falls back")
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(refused, exported([["databases", key, database]])), { tag: "InventoryRead", files: [{ domain: "databases", file: `databases/${key}`, digest: database }] }))
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(refused, exported([["databases", key, database]], 2)), { tag: "InventoryFailed" }, "an end row that does not count its rows fails"))
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(refused, "Error while accessing provider: Permission Denial"), { tag: "InventoryFailed" }))
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(refused, "Could not find provider: example.fixture.apk.integrity"), { tag: "InventoryUnavailable" }))
+  try Effect.try(() => assert.deepStrictEqual(readbackInventory(walk([], 1), exported([["databases", key, database]])), { tag: "InventoryFailed" }, "a failed walk never falls back"))
 
   const nonce = HEX("nonce").slice(0, 32)
-  assert.deepStrictEqual(try integrityQuery("example.fixture.apk.integrity", nonce), ["shell", "content", "query", "--uri", `'content://example.fixture.apk.integrity/domains?nonce=${nonce}'`])
+  const tried23 = try integrityQuery("example.fixture.apk.integrity", nonce)
+  try Effect.try(() => assert.deepStrictEqual(tried23, ["shell", "content", "query", "--uri", `'content://example.fixture.apk.integrity/domains?nonce=${nonce}'`]))
   const injected = (integrityQuery("x; reboot", nonce) catch (error) => error._tag)
-  assert.strictEqual(injected, "IntegrityQueryRefused")
+  try Effect.try(() => assert.strictEqual(injected, "IntegrityQueryRefused"))
 
   const candidate = HEX("candidate")
   const identity = { uid: "10123", firstInstall: "2026-11-01 10:00:00" }
   const readback = { candidate: { sha256: candidate, versionCode: 7 }, installed: { sha256: candidate, versionCode: 7 }, before: identity, after: identity }
-  assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: before, dataAfter: reordered }), { packageMatches: true, data: "DataPreserved", passed: true })
-  assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: before, dataAfter: lost }), { packageMatches: true, data: "DataNotPreserved", passed: false })
-  assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: readbackInventory(refused), dataAfter: readbackInventory(refused) }), { packageMatches: true, data: "DataUnobserved", passed: true })
-  assert.deepStrictEqual(apkUpdateReceipt({ ...readback, after: { ...identity, uid: "10124" }, dataBefore: before, dataAfter: reordered }), { packageMatches: false, data: "DataPreserved", passed: false }, "a reinstall is not an in-place update")
-  assert.deepStrictEqual(apkUpdateReceipt({ ...readback, installed: { sha256: undefined, versionCode: 7 }, candidate: { sha256: undefined, versionCode: 7 }, dataBefore: before, dataAfter: reordered }).passed, false)
-  assert.deepStrictEqual(parseDigest("NOT-A-DIGEST"), { tag: "NotADigest" })
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: before, dataAfter: reordered }), { packageMatches: true, data: "DataPreserved", passed: true }))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: before, dataAfter: lost }), { packageMatches: true, data: "DataNotPreserved", passed: false }))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateReceipt({ ...readback, dataBefore: readbackInventory(refused), dataAfter: readbackInventory(refused) }), { packageMatches: true, data: "DataUnobserved", passed: true }))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateReceipt({ ...readback, after: { ...identity, uid: "10124" }, dataBefore: before, dataAfter: reordered }), { packageMatches: false, data: "DataPreserved", passed: false }, "a reinstall is not an in-place update"))
+  try Effect.try(() => assert.deepStrictEqual(apkUpdateReceipt({ ...readback, installed: { sha256: undefined, versionCode: 7 }, candidate: { sha256: undefined, versionCode: 7 }, dataBefore: before, dataAfter: reordered }).passed, false))
+  try Effect.try(() => assert.deepStrictEqual(parseDigest("NOT-A-DIGEST"), { tag: "NotADigest" }))
 })

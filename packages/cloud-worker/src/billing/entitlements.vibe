@@ -87,14 +87,14 @@ function publishedKeys(keys: ReadonlyArray<{ readonly kid: string; readonly x: s
 effect function signEntitlement(tx: Tx, caller: { readonly userId: string; readonly organizationId: string }, now: number, cache?: InferenceCache): string!(StoreFailure | RowCorrupt | PolicyUnreadable | SecretMissing | EntitlementUnavailable | Refused)!Deployment {
   const deployment = try Deployment
   const { entitlement, capabilities } = deployment.settings
-  const pkcs8 = try deployment.secret(entitlement.signingKeyEnv)
+  const pkcs8 = try (try orDie(Effect.try(() => deployment.secret(entitlement.signingKeyEnv))))
   const point = try Effect.try({ try: () => publicPoint(pkcs8), catch: () => new EntitlementUnavailable({ problem: "the signing key is not a base64 PKCS#8 P-256 key" }) })
-  if (!entitlement.publicKeys.some((key) => key.kid === entitlement.keyId && key.x === point.x && key.y === point.y)) {
+  if (!(try orDie(Effect.try(() => entitlement.publicKeys.some((key) => key.kid === entitlement.keyId && key.x === point.x && key.y === point.y))))) {
     throw new EntitlementUnavailable({ problem: `the signing key is not the published key ${entitlement.keyId}` })
   }
   const { period } = try readSpendableFunding(tx, caller.organizationId, now, cache)
   const policy = try readPolicy(tx, caller.organizationId, now)
-  const issued = issueEntitlement(policy, period, capabilities.map((capability) => capabilityOf[capability]), now)
+  const issued = issueEntitlement(policy, period, (try orDie(Effect.try(() => capabilities.map((capability) => capabilityOf[capability])))), now)
   const allowance = issued.allowance
   const claims: EntitlementClaims = {
     iss: deployment.settings.api,

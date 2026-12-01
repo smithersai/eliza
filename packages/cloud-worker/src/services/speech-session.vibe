@@ -1,4 +1,5 @@
 // spec/cloud/services/speechRelay.md, "Story: Start speech only from a consent I gave"; spec/cloud/services/speechSession.md, "Story: Start speech only from a consent I gave"; spec/cloud/services/speechRelay.md, "Story: Keep a live session funded and close it with receipts"; spec/cloud/services/speechSession.md, "Story: Keep a live session funded and close it with receipts"; spec/cloud/billing/plans.md, "Story: Share realtime speech fairly"; spec/cloud/index.md, "Story: Use a cloud speech session"; spec/cloud/index.md, "Speech requires consent and the applicable daily allowance"
+import { jsonText, uriComponent } from "@elizaos/total"
 import { apply, canClose, canSettleWindow, consentLifetime, decodeState, firstSessionDeadline, initial, nextWindowDeadline, Rejected, retryWindowAdmitted, windowLength, windowTtsChars, windowRequestAdmitted, type Event, type Session, type NotAState } from "../../gen/cloud__services__speechRelay.effect.vibe"
 import { realtimeSpeechAdmits, realtimeSpeechPerDay, realtimeSpeechResetsAt, utcDayStart } from "../../gen/cloud__billing__plans.effect.vibe"
 import { providerUseOf, settlementOf } from "../../gen/cloud__services__speechSession.effect.vibe"
@@ -600,7 +601,7 @@ return 1`
 
 const consentKey = (cache: InferenceCache, nonce: string) => cache.prefix + 'speech:consent:' + nonce
 const socketKey = (cache: InferenceCache, id: string) => cache.prefix + 'speech:socket:' + id
-const dayKey = (cache: InferenceCache, user: string, now: number) => cache.prefix + 'speech:day:owner:' + encodeURIComponent(user) + ':' + utcDayStart(now)
+const dayKey = (cache: InferenceCache, user: string, now: number) => cache.prefix + 'speech:day:owner:' + uriComponent(user) + ':' + utcDayStart(now)
 const observedDayKey = (cache: InferenceCache, user: string, day: number) => cache.prefix + "speech:day:" + user + ":" + day
 const pendingDailyUse = (cache: InferenceCache) => cache.prefix + 'speech:day:pending'
 const dueDailyUse = (cache: InferenceCache) => cache.prefix + 'speech:day:due'
@@ -611,7 +612,7 @@ const decodeDailyUse = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.S
   admittedAt: Schema.Int, complimentary: Schema.optionalKey(Schema.Boolean)
 })))
 const decodeFrozenDay = Schema.decodeUnknownEffect(Schema.Tuple([Schema.NonEmptyString, Schema.NonEmptyString, Schema.Int, Schema.NonEmptyString, Schema.Int, Schema.Int]))
-const consentOwner = (caller: Signed, credential: Credential) => JSON.stringify([caller.userId, caller.organizationId, credential.kind, credential.ref])
+const consentOwner = (caller: Signed, credential: Credential) => jsonText([caller.userId, caller.organizationId, credential.kind, credential.ref])
 
 effect function cacheCommand(cache: InferenceCache, args: ReadonlyArray<string | number>) {
   return try tryPromise({ try: () => cache.command(args), catch: () => refused("ServiceUnavailable") })
@@ -712,7 +713,7 @@ effect function cachedMint(context: RouteContext, access: CachedInference, calle
   const keys = [socketKey(access.cache, id), daily, inferenceDrainKey(access.cache)]
   if (source.kind === "nonce") keys.push(consentKey(access.cache, source.nonce))
   const result = try cacheCommand(access.cache, ["EVAL", mintTicket, keys.length, ...keys,
-    consentOwner(caller, credential), JSON.stringify(ticket), caller.userId, expiresAt, expiresAt + consentLifetime, prior, windowLength, realtimeSpeechPerDay, now, access.grant.complimentaryCompute ? "complimentary" : "ordinary", access.readOnly ? "observed" : "reserved"])
+    consentOwner(caller, credential), (try orDie(Effect.try(() => JSON.stringify(ticket)))), caller.userId, expiresAt, expiresAt + consentLifetime, prior, windowLength, realtimeSpeechPerDay, now, access.grant.complimentaryCompute ? "complimentary" : "ordinary", access.readOnly ? "observed" : "reserved"])
   if (result === "consent") throw refused("SpeechConsentRequired")
   if (result === "allowance") throw refused("AllowanceExhausted", "NoReason", realtimeSpeechResetsAt(now))
   if (result !== "minted") throw refused("ServiceUnavailable", "NoReason", now + 1000)
@@ -746,7 +747,7 @@ export effect function migrateSpeechTickets(cache: InferenceCache) {
       for (const row of consents) {
         const nonce = toText(row.nonce)
         if (!nonce) continue
-        const owner = JSON.stringify([row.user_id, row.organization_id, row.credential_kind, row.credential_ref])
+        const owner = (try orDie(Effect.try(() => JSON.stringify([row.user_id, row.organization_id, row.credential_kind, row.credential_ref]))))
         const imported = try cacheCommand(cache, ["EVAL", copyConsent, 2, consentKey(cache, nonce), inferenceDrainKey(cache), owner, toInt(row.expires_at)])
         if (imported === "conflict") throw refused("ServiceUnavailable")
         if (imported !== 1) continue
@@ -766,7 +767,7 @@ export effect function migrateSpeechTickets(cache: InferenceCache) {
           credential: { kind: row.credential_kind === "device_key" ? "deviceKey" : "session", digest },
           expiresAt: opened.state.expiresAt, credentialExpiresAt: opened.credentialExpiresAt, mintedAt: opened.state.mintedAt }
         const imported = try cacheCommand(cache, ["EVAL", copyMinted, 2, socketKey(cache, id), inferenceDrainKey(cache),
-          JSON.stringify(ticket), ticket.userId, ticket.expiresAt, ticket.expiresAt + consentLifetime])
+          (try orDie(Effect.try(() => JSON.stringify(ticket)))), ticket.userId, ticket.expiresAt, ticket.expiresAt + consentLifetime])
         if (imported === "conflict") throw refused("ServiceUnavailable")
         if (imported !== 1) continue
         try stepSession(tx, id, { type: "retire" }, now)

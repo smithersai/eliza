@@ -27,15 +27,16 @@
   },
   "dependencies": {
     "@elizaos/core": "workspace:*",
+    "@elizaos/total": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.1",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vibelang": "0.0.13",
-    "vibelang-vite": "0.0.13",
+    "vibelang": "0.0.15",
+    "vibelang-vite": "0.0.15",
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"

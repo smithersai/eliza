@@ -1,4 +1,5 @@
 // spec/cloud/deployment.md, "Story: Serve the deployment from a Worker"; spec/cloud/nativeClients/registry.md, "Story: Apply my app's registration from its reviewed file"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, describe, it } from "@effect/vitest"
 import { operate, type OperatorDocument, type OperatorOutcome } from "../../src/operator/admin.vibe"
 import { deploymentLayer, parseProfile } from "@elizaos/cloud"
@@ -69,7 +70,7 @@ describe('Serve the deployment from a Worker (spec/cloud/deployment.md, "Story: 
     })
 
     const env = {
-      CLOUD_PROFILE: JSON.stringify(profile), CLOUD_ENVIRONMENT: "staging", DATABASE_URL: database.url,
+      CLOUD_PROFILE: (try orDie(Effect.try(() => JSON.stringify(profile)))), CLOUD_ENVIRONMENT: "staging", DATABASE_URL: database.url,
       CLOUD_IDENTITY_DIGEST: testDatabaseIdentity, PUBLIC_API_ORIGIN: api, WEB_ORIGIN: web,
       GOOGLE_CLIENT_ID: profile.environments.staging.google.clientId, ...secrets
     } satisfies CloudBindings
@@ -100,11 +101,11 @@ describe('Serve the deployment from a Worker (spec/cloud/deployment.md, "Story: 
     const mailed: Array<{ from: string; to: string; text: string }> = []
     const bound = {
       ...env,
-      CLOUD_PROFILE: JSON.stringify({ ...profile, environments: { ...profile.environments, staging: { ...profile.environments.staging, mail: { kind: "binding", binding: "SIGN_IN_EMAIL" } } } }),
+      CLOUD_PROFILE: (try orDie(Effect.try(() => JSON.stringify({ ...profile, environments: { ...profile.environments, staging: { ...profile.environments.staging, mail: { kind: "binding", binding: "SIGN_IN_EMAIL" } } } })))),
       SIGN_IN_EMAIL: { send: async (message: { from: string; to: string; text: string }) => { mailed.push(message) } }
     } satisfies CloudBindings
     const { SIGN_IN_EMAIL: _unbound, ...unbound } = bound
-    const codeRequest = () => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "ada@example.com", clientId: phone.clientId, codeChallenge: "c".repeat(43), codeChallengeMethod: "S256" }) })
+    const codeRequest = () => ({ method: "POST", headers: { "content-type": "application/json" }, body: jsonText({ email: "ada@example.com", clientId: phone.clientId, codeChallenge: repeated("c", 43), codeChallengeMethod: "S256" }) })
     const boundSend = try call("/api/v1/auth/email/code/send", bound, codeRequest())
     const unboundSend = try call("/api/v1/auth/email/code/send", unbound, codeRequest())
     try tryPromise(() => worker.scheduled({ scheduledTime: Date.UTC(2026, 10, 22, 12, 0) }, env))

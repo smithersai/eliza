@@ -1,11 +1,12 @@
 // spec/reminders/lists.md, "Story: Keep my reminder lists on the agent"; spec/reminders/lists.md, "The default list always exists and is never deleted, and deleting another list moves its reminders to the default list or deletes them with it"
+import { uriComponent } from "@elizaos/total"
 import { HttpClientRequest } from "effect/http"
 import { ReminderItemAnswer, ReminderListAnswer, RemindersRefusal, RemindersSnapshot, type ReminderItem, type ReminderList, type ReminderListRemoval } from "./wire.schema.vibe"
 
 export const remindersRoutePrefix = "/api/reminders"
 
-const itemPath = (id: string, verb = "") => `${remindersRoutePrefix}/items/${encodeURIComponent(id)}${verb === "" ? "" : `/${verb}`}`
-const listPath = (id: string) => `${remindersRoutePrefix}/lists/${encodeURIComponent(id)}`
+const itemPath = (id: string, verb = "") => `${remindersRoutePrefix}/items/${uriComponent(id)}${verb === "" ? "" : `/${verb}`}`
+const listPath = (id: string) => `${remindersRoutePrefix}/lists/${uriComponent(id)}`
 
 export type ReminderItemFields = Partial<Omit<ReminderItem, "agentTaskId" | "revision" | "createdAtMs" | "updatedAtMs" | "history">>
 export type ReminderListFields = Partial<Pick<ReminderList, "id" | "name" | "color" | "icon">>

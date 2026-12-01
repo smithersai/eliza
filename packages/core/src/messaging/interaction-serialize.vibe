@@ -1,4 +1,5 @@
 // spec/core/messaging.md, "Story: Dispatch through a selected connector account"
+import { jsonText } from "@elizaos/total"
 import type {
   ChoiceInteraction,
   FollowupsInteraction,
@@ -17,7 +18,7 @@ function serializeForm(block: FormInteraction): string {
     ...(block.submitLabel ? { submitLabel: block.submitLabel } : {}),
     fields: block.fields,
   }
-  return `[FORM]\n${JSON.stringify(body)}\n[/FORM]`
+  return `[FORM]\n${jsonText(body)}\n[/FORM]`
 }
 
 function serializeChoice(block: ChoiceInteraction): string {

@@ -17,8 +17,9 @@
   },
   "dependencies": {
     "@effect/platform-node": "4.1.1",
+    "@elizaos/total": "workspace:*",
     "effect": "4.1.1",
-    "vibelang-runtime": "0.0.13"
+    "vibelang-runtime": "0.0.15"
   },
   "devDependencies": {
     "@effect/vitest": "4.1.1",

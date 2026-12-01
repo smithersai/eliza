@@ -1,4 +1,5 @@
 // spec/embeddings/index.md, "Story: Embed every input in the configured vector space"
+import { jsonText } from "@elizaos/total"
 import { assert, describe, it } from "@effect/vitest"
 import {
   AgentRuntime,
@@ -270,7 +271,7 @@ describe('Wire format, Unicode sanitization, index ordering, validation, and MOD
       const parsed = parseJson<{ input: string | string[]; dimensions?: number }>(captured.body)
       res.writeHead(200, { "content-type": "application/json" })
       if (Array.isArray(parsed.input)) {
-        res.end(JSON.stringify({
+        res.end(jsonText({
           data: [
             { index: 2, embedding: vectorOf(384, 3) },
             { index: 0, embedding: vectorOf(384, 1) },
@@ -281,13 +282,13 @@ describe('Wire format, Unicode sanitization, index ordering, validation, and MOD
         return
       }
       if (parsed.dimensions === undefined) {
-        res.end(JSON.stringify({
+        res.end(jsonText({
           data: [{ index: 0, embedding: vectorOf(1536, 7) }],
           usage: null,
         }))
         return
       }
-      res.end(JSON.stringify({
+      res.end(jsonText({
         data: [{ index: 0, embedding: vectorOf(384, 5) }],
         usage: { prompt_tokens: 6, total_tokens: 6 },
       }))
@@ -391,13 +392,13 @@ describe('Wire format, Unicode sanitization, index ordering, validation, and MOD
       }
       res.writeHead(200, { "content-type": "application/json" })
       if (mode === "duplicate") {
-        res.end(JSON.stringify({ data: [{ index: 0, embedding: vectorOf(384, 1) }, { index: 0, embedding: vectorOf(384, 2) }] }))
+        res.end(jsonText({ data: [{ index: 0, embedding: vectorOf(384, 1) }, { index: 0, embedding: vectorOf(384, 2) }] }))
       } else if (mode === "out-of-range") {
-        res.end(JSON.stringify({ data: [{ index: 2, embedding: vectorOf(384, 1) }] }))
+        res.end(jsonText({ data: [{ index: 2, embedding: vectorOf(384, 1) }] }))
       } else if (mode === "wrong-count") {
-        res.end(JSON.stringify({ data: [] }))
+        res.end(jsonText({ data: [] }))
       } else if (mode === "wrong-width") {
-        res.end(JSON.stringify({ data: [{ index: 0, embedding: vectorOf(512, 1) }] }))
+        res.end(jsonText({ data: [{ index: 0, embedding: vectorOf(512, 1) }] }))
       }
     })
     try {
@@ -439,7 +440,7 @@ describe('Confidential inference, bounded fallback, HTTP diagnostics, and cancel
       const input = parseJson<{ input: string | string[] }>(captured.body)
       const count = Array.isArray(input.input) ? input.input.length : 1
       res.writeHead(responseStatus, { "content-type": "application/json" })
-      res.end(JSON.stringify({
+      res.end(jsonText({
         data: Array.from({ length: count }, (_item, index) => ({
           index,
           embedding: Array.from({ length: 384 }, (_v, i) =>
@@ -569,11 +570,11 @@ describe('Confidential inference, bounded fallback, HTTP diagnostics, and cancel
           abortOnPrimary.abort(new Error("caller cancelled after primary failure"))
         }
         res.writeHead(503, { "content-type": "application/json", "retry-after": "5" })
-        res.end(JSON.stringify({ error: { message: "primary overloaded" } }))
+        res.end(jsonText({ error: { message: "primary overloaded" } }))
         return
       }
       res.writeHead(502, { "content-type": "application/json" })
-      res.end(JSON.stringify({ error: { message: "fallback bad gateway" } }))
+      res.end(jsonText({ error: { message: "fallback bad gateway" } }))
     })
     try {
       const { runtime: primaryOnly } = makeRuntime({

@@ -127,7 +127,7 @@ effect function keep(tx: Tx, registration: Registration, now: number, replacing:
        native_google = EXCLUDED.native_google, enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at`,
     [
       registration.clientId, wireEnvironment[registration.environment], registration.displayName, registration.androidPackage,
-      JSON.stringify(registration.certFingerprints), returnText(registration.signInReturn), returnText(registration.billingReturn),
+      (try orDie(Effect.try(() => JSON.stringify(registration.certFingerprints)))), returnText(registration.signInReturn), returnText(registration.billingReturn),
       registration.connectReturn.tag === "ConnectsTo" ? returnText(registration.connectReturn.url) : null,
       registration.credentialTtl, registration.nativeGoogle, registration.enabled, now
     ]
@@ -160,8 +160,8 @@ effect function readConfig(context: RouteContext) {
   if (url === undefined) throw refused("RedirectMismatch")
   const deployment = try Deployment
   const answer = configAnswer(registration, rowOf(deployment.profile.name, deployment.settings).signIn, deployment.settings.google?.serverClientId ?? "")
-  const nativeClientId = deployment.secret("NATIVE_CLIENT_ID") catch () => undefined
-  const sealKey = deployment.secret("DEVICE_LEASE_SEAL_KEY") catch () => undefined
+  const nativeClientId = (try orDie(Effect.try(() => deployment.secret("NATIVE_CLIENT_ID")))) catch () => undefined
+  const sealKey = (try orDie(Effect.try(() => deployment.secret("DEVICE_LEASE_SEAL_KEY")))) catch () => undefined
   const mailLease = nativeClientId === answer.clientId && sealKey !== undefined && /^[A-Za-z0-9+/]{43}=$/.test(sealKey)
   return json({
     clientId: answer.clientId,

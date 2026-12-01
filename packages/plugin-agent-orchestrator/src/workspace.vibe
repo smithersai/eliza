@@ -492,7 +492,7 @@ export class CodingWorkspaceService extends Service {
     const response = safeFetch(url, {
       method,
       headers,
-      ...(payload ? { body: JSON.stringify(payload) } : {}),
+      ...(payload ? { body: (try orDie(Effect.try(() => JSON.stringify(payload)))) } : {}),
     }) catch effect (err) => {
       throw new WorkspaceOperationError({ workspaceId: repoInput, code: "GITHUB_FETCH_BLOCKED", reason: err.reason })
     }
@@ -549,7 +549,7 @@ export class CodingWorkspaceService extends Service {
   }
 
   effect listIssuesEffect(repoInput: string, state: "open" | "closed" | "all" = "open", labels?: readonly string[]): readonly GitHubIssueSummary[]!WorkspaceOperationError {
-    const labelParam = labels && labels.length > 0 ? `&labels=${encodeURIComponent(labels.join(","))}` : ""
+    const labelParam = labels && labels.length > 0 ? `&labels=${(try orDie(Effect.try(() => encodeURIComponent(labels.join(",")))))}` : ""
     const rows = try this.githubRequest(repoInput, "GET", `/issues?state=${state}&per_page=25${labelParam}`)
     if (!Array.isArray(rows)) {
       throw new WorkspaceOperationError({ workspaceId: repoInput, code: "GITHUB_RESPONSE_INVALID", reason: "GitHub answered the issue listing with something other than a list." })

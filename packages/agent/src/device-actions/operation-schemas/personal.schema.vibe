@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/operations.md, "A proposal is valid only when its shape, its need and its binding all hold"; spec/agent/deviceActions/operations.md, "A calendar event has a nonblank title, bounded text, a known zone and a span of at most 370 days"; spec/agent/deviceActions/operations.md, "A reminder has a nonblank title of at most 200 units, a body of at most 4,000 and an alert at most a week before it is due"; spec/agent/deviceActions/operations.md, "A Clock handoff names a real time, a short label and zone, and a snooze of at most an hour"; spec/agent/deviceActions/operations.md, "A Maps read reports a bounded place or route"; spec/agent/deviceActions/operations.md, "A receipt is admitted only when its evidence agrees with what it reports"; spec/agent/deviceActions/capabilities.md, "A newer operation cannot use an older capability version"; spec/calendar/availability.md, "Choose a bounded interval and accept occupancy-only rows"; spec/calendar/availability.md, "Return sorted rows and preserve their multiplicity"; spec/notes/read.md, "A query receipt carries the original query, an allowed basis and a record only on a match"; spec/notes/read.md, "Wire and authored content have different boundaries"
+import { jsonText } from "@elizaos/total"
 import { sampledSchema } from "./sampled-schema.vibe"
 import {
   calendarDescriptionUnits, calendarLocationUnits, calendarTitleUnits, clockLabelAdmitted, clockLabelUnits, clockZoneUnits, eventSpanAdmitted, fieldTextAdmitted,
@@ -41,7 +42,7 @@ export function realDate(date: string) {
 }
 
 export function utf8Bytes(value: unknown) {
-  return new TextEncoder().encode(JSON.stringify(value)).byteLength
+  return new TextEncoder().encode(jsonText(value)).byteLength
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

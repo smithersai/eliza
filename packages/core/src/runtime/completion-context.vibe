@@ -579,7 +579,7 @@ effect function referencePlannerQueryTokens(context: ContextObject): {
       sha256: try hashStableJson(queryTokens),
       restoreTool: "RESTORE_CONTEXT",
     }
-    if (JSON.stringify(queryTokens).length <= JSON.stringify(reference).length) {
+    if ((try orDie(Effect.try(() => JSON.stringify(queryTokens)))).length <= (try orDie(Effect.try(() => JSON.stringify(reference)))).length) {
       events.push(event)
       continue
     }

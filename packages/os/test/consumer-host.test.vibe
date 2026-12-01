@@ -57,31 +57,35 @@ it.effect('Build and register only the plugins my host selected: a parent pnpm w
     const outsider = try scratch("outsider")
     try writeTree(workspace, {
       "pnpm-workspace.yaml": "packages: []\n",
-      "packages/capacitor-android/package.json": JSON.stringify({ name: "@capacitor/android" }),
+      "packages/capacitor-android/package.json": (try orDie(Effect.try(() => JSON.stringify({ name: "@capacitor/android" })))),
       "packages/capacitor-android/capacitor/build.gradle": "",
       "apps/host/node_modules/@capacitor/android": { kind: "symlink", target: path.join(workspace, "packages/capacitor-android") },
     })
     const dependencyRoot = path.join(workspace, "apps/host/node_modules")
 
-    assert.match(try generateFor(outsider, dependencyRoot), /dependency link escapes/)
-    assert.isFalse(try files.exists(path.join(outsider, "android")))
+    const tried1 = try generateFor(outsider, dependencyRoot)
+    try Effect.try(() => assert.match(tried1, /dependency link escapes/))
+    const tried2 = try files.exists(path.join(outsider, "android"))
+    try Effect.try(() => assert.isFalse(tried2))
 
     const member = path.join(workspace, "apps/consumer")
-    assert.strictEqual(try generateFor(member, dependencyRoot), "generated")
-    assert.isTrue(try files.exists(path.join(member, "android/.eliza-consumer-host.json")))
+    const tried3 = try generateFor(member, dependencyRoot)
+    try Effect.try(() => assert.strictEqual(tried3, "generated"))
+    const tried4 = try files.exists(path.join(member, "android/.eliza-consumer-host.json"))
+    try Effect.try(() => assert.isTrue(tried4))
 
     const payload = path.join(member, "runtime")
     try writeTree(member, {
       "runtime/android/app/src/main/assets/agent/agent.mjs": "",
       "runtime/android/app/src/main/assets/agent/inventory.json": "{}",
-      "agent/host.json": JSON.stringify({
+      "agent/host.json": (try orDie(Effect.try(() => JSON.stringify({
         schema: 1, service: "example.consumer.EmbeddedService", persistMemory: false,
         notification: { channel: "Agent", title: "Agent", text: "Running" },
         cloud: { baseUrl: "https://cloud.example.invalid", smallModel: "small", largeModel: "large" },
         routes: [{ method: "GET", path: "/api/health", stream: false }],
-      }),
-      "agent/character.json": JSON.stringify({ name: "Fixture", system: "You are the fixture agent." }),
-      "agent/policy.json": JSON.stringify({ schema: 1, actions: { allowed: { REPLY: {} } }, plugins: { load: [] } }),
+      })))),
+      "agent/character.json": (try orDie(Effect.try(() => JSON.stringify({ name: "Fixture", system: "You are the fixture agent." })))),
+      "agent/policy.json": (try orDie(Effect.try(() => JSON.stringify({ schema: 1, actions: { allowed: { REPLY: {} } }, plugins: { load: [] } })))),
     })
     const embedded = { ...PROFILE, embeddedAgent: {
       host: { root: "consumer", path: "agent/host.json" },
@@ -98,16 +102,21 @@ it.effect('Build and register only the plugins my host selected: a parent pnpm w
       "ai/eliza/plugins/securestore/nativeonly/CloudPasswordBackup.java",
       "ai/eliza/plugins/securestore/google/NativeGoogleAuthorization.java",
     ]
-    assert.strictEqual(try generateFor(member, dependencyRoot, embedded, payload), "generated")
-    for (const entry of copied) assert.isTrue(try files.exists(path.join(java, entry)), entry)
+    const tried5 = try generateFor(member, dependencyRoot, embedded, payload)
+    try Effect.try(() => assert.strictEqual(tried5, "generated"))
+    const tried6 = try files.exists(path.join(java, entry))
+    for (const entry of copied) (try orDie(Effect.try(() => assert.isTrue(tried6, entry))))
     const canonical = ["sign-in", "secure-store", "agent-service", "runtime-files"].map((module) => ({
       name: `eliza-${module}`, source: { root: "upstream", path: `packages/os/android/${module}` },
     }))
-    assert.strictEqual(try generateFor(member, dependencyRoot, { ...embedded, modules: [CAPACITOR, ...canonical] }, payload), "generated")
-    for (const entry of copied) assert.isFalse(try files.exists(path.join(java, entry)), entry)
+    const tried7 = try generateFor(member, dependencyRoot, { ...embedded, modules: [CAPACITOR, ...canonical] }, payload)
+    try Effect.try(() => assert.strictEqual(tried7, "generated"))
+    const tried8 = try files.exists(path.join(java, entry))
+    for (const entry of copied) (try orDie(Effect.try(() => assert.isFalse(tried8, entry))))
     const normalized = try files.readFileString(path.join(member, "android/.eliza-consumer-profile.json"))
-    assert.match(normalized, /"embeddedAgentProjects":\s*\[\s*"eliza-runtime-files",\s*"eliza-secure-store"\s*\]/)
-    assert.isTrue(try files.exists(path.join(java, "ai/eliza/plugins/agent/embedded/EmbeddedAgentService.java")))
+    try Effect.try(() => assert.match(normalized, /"embeddedAgentProjects":\s*\[\s*"eliza-runtime-files",\s*"eliza-secure-store"\s*\]/))
+    const tried9 = try files.exists(path.join(java, "ai/eliza/plugins/agent/embedded/EmbeddedAgentService.java"))
+    try Effect.try(() => assert.isTrue(tried9))
   }
 })
 
@@ -126,10 +135,10 @@ it.effect('Keep building my product against the paths and names I import (spec/o
       const loaded: Readonly<Record<string, unknown>> = try Effect.promise(() => import(path.join(root, file)))
       if (name in loaded) names.push(promised)
     }
-    assert.deepStrictEqual(
+    try Effect.try(() => assert.deepStrictEqual(
       { paths: withdrawnFromConsumers(paths, consumerPaths), names: withdrawnFromConsumers(names, consumerPathNames), build: withdrawnFromConsumers(Object.keys(buildEntry), consumerBuildNames), image: withdrawnFromConsumers(Object.keys(imageEntry), consumerImageNames) },
       { paths: [], names: [], build: [], image: [] },
-    )
+    ))
   }
 })
 

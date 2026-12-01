@@ -564,7 +564,7 @@ effect function send(endpoint: Endpoint, credential: Redacted.Redacted<string>, 
   if (body === undefined) throw providerIssue()
   const encoded = try Effect.try({ try: () => JSON.stringify(body), catch: () => providerIssue() })
   const request = HttpClientRequest.bodyText(HttpClientRequest.setHeaders(
-    HttpClientRequest.post(endpoint.url), { authorization: "Bearer " + Redacted.value(credential), "idempotency-key": callKey.value },
+    HttpClientRequest.post(endpoint.url), { authorization: "Bearer " + (try orDie(Effect.try(() => Redacted.value(credential)))), "idempotency-key": callKey.value },
   ), encoded, "application/json")
   const response = Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" })
   const streamed = sink.stream === true
@@ -761,7 +761,7 @@ export function describeImage(binding: Binding, endpoint: Endpoint) {
 }
 
 export effect function listModels(baseUrl: string, credential: Redacted.Redacted<string>) {
-  const request = HttpClientRequest.setHeader(HttpClientRequest.get(baseUrl + "/models"), "authorization", "Bearer " + Redacted.value(credential))
+  const request = HttpClientRequest.setHeader(HttpClientRequest.get(baseUrl + "/models"), "authorization", "Bearer " + (try orDie(Effect.try(() => Redacted.value(credential)))))
   const response = Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" })
   const result = timeout(response, "20 seconds") catch effect () => { throw new Refused({ cloud: { tag: "CloudNetwork" } }) }
   if (result.status < 200 || result.status >= 300) throw try refusalFrom(result, false)

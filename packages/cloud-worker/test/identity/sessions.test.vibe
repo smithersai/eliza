@@ -75,7 +75,7 @@ describe("WP1 Identity: sessions and accounts", () => {
     const hereAfter = try cloud.call("/api/v1/user", { headers: bearer(pair.accessToken) })
     const thereAfter = try cloud.call("/api/v1/user", { headers: bearer(there.accessToken) })
     const refreshAfter = try cloud.call("/api/v1/auth/refresh", { json: { refreshToken: pair.refreshToken } })
-    const unknown = try cloud.call("/api/v1/auth/logout", { method: "POST", headers: bearer(`eliza_session_${"x".repeat(43)}`) })
+    const unknown = try cloud.call("/api/v1/auth/logout", { method: "POST", headers: bearer(`eliza_session_${(try orDie(Effect.try(() => "x".repeat(43))))}`) })
     const epoch = try sql(cloud, "SELECT sessions_revoked_before FROM accounts WHERE key = $1", [here.user.id])
     try check(() => assert.deepStrictEqual(
       [oldAccess.status, failure(oldAccess.body), first.status, again.status, endedAgain, hereAfter.status, failure(hereAfter.body), thereAfter.status, refreshAfter.status, failure(refreshAfter.body), unknown.status, failure(unknown.body), Number(epoch[0]?.sessions_revoked_before)],

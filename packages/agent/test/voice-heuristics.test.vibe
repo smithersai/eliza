@@ -86,7 +86,7 @@ it.effect('Send my words once I finish speaking: the end-of-turn heuristic score
 })
 
 it.effect("Send my words once I finish speaking: the query scores 1 to 4,096 units and only a complete score finishes", () => effect {
-  const sizes = ["", "  ", "a".repeat(4096), `${"a".repeat(4094)}   b`, "a".repeat(4097)].map(endOfTurnText)
+  const sizes = ["", "  ", (try orDie(Effect.try(() => "a".repeat(4096)))), `${(try orDie(Effect.try(() => "a".repeat(4094))))}   b`, (try orDie(Effect.try(() => "a".repeat(4097))))].map(endOfTurnText)
   const replies: Array<[number, unknown]> = [
     [200, { available: true, complete: true, latencyMs: 40 }],
     [200, { available: true, complete: false }],

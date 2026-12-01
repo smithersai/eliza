@@ -1,4 +1,5 @@
 // spec/computerUse/index.md, "Story: Control an authorized computer session"; spec/computerUse/batching.md, "Story: Execute a bounded sequence of desktop actions in a single LLM turn"; spec/computerUse/approvals.md, "Story: Gate computer-use commands by approval mode and operator decisions"; spec/computerUse/index.md, "A session grants only the operations its bound target can carry out, and each command is its own operation"
+import { ranSync } from "@elizaos/total"
 import { ElizaError, Service, type IAgentRuntime } from "@elizaos/core"
 import {
   apply as applyBatch,
@@ -397,7 +398,7 @@ export class ComputerUseService extends Service {
   }
 
   stepBatch(event: BatchEvent): { readonly accepted: boolean; readonly state: BatchMachine } {
-    const res = Effect.runSync(Effect.result(applyBatch(this.batchMachine, event)))
+    const res = ranSync(Effect.result(applyBatch(this.batchMachine, event)))
     if (Result.isFailure(res)) {
       return { accepted: false, state: this.batchMachine }
     }

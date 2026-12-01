@@ -1,5 +1,6 @@
 // spec/calendar/aggregateMerge.md, "Story: See one occurrence with its precise source evidence"; spec/calendar/managedFeed.md, "Story: Keep each cached copy under its own source and its provider's edit time"
 
+import { jsonText } from "@elizaos/total"
 export type CalendarProvider = "eliza" | "google" | "microsoft" | "apple_calendar" | "ics" | "device"
 
 export type ConnectorSide = "owner" | "agent"
@@ -107,7 +108,7 @@ export function utcInstant(value: unknown): number | undefined {
 }
 
 export function sourceKeyId(key: CalendarSourceKey): string {
-  return JSON.stringify([key.provider, key.side, key.grantId, key.connectorAccountId, key.calendarId])
+  return jsonText([key.provider, key.side, key.grantId, key.connectorAccountId, key.calendarId])
 }
 
 export function sameSourceKey(left: CalendarSourceKey, right: CalendarSourceKey): boolean {

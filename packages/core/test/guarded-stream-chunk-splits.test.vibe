@@ -136,7 +136,7 @@ const chunkings = (text: string) => {
 it.effect("GuardedStreamScanner releases no fragment of a detected value at any chunk boundary (spec/core/guardedStream.md, \"Story: Retain incomplete sensitive text across stream chunks\")", effect () => {
   const exercised = new Set(samples.map((sample) => sample.kind))
   for (const detector of PII_DETECTORS) {
-    assert.strictEqual(exercised.has(detector.kind), true, `no sample streams the "${detector.kind}" detector`)
+    try Effect.try(() => assert.strictEqual(exercised.has(detector.kind), true, `no sample streams the "${detector.kind}" detector`))
   }
 
   let plansChecked = 0
@@ -145,20 +145,20 @@ it.effect("GuardedStreamScanner releases no fragment of a detected value at any 
     const text = framed(sample)
     const matches = try Effect.try(() => detectPii(text))
     const kinds = matches.map((match) => match.kind)
-    assert.strictEqual(kinds.includes(sample.kind), true, `${sample.label}: detectPii must classify the whole text before streaming it (${JSON.stringify(kinds)})`)
+    try Effect.try(() => assert.strictEqual(kinds.includes(sample.kind), true, `${sample.label}: detectPii must classify the whole text before streaming it (${JSON.stringify(kinds)})`))
 
     for (const plan of chunkings(text)) {
       const output = try scan(plan.chunks)
       const sensitive = sample.core ? [sample.core] : matches.map((match) => match.value)
       assertNoFragmentReleased(output.safe, sensitive)
-      assert.strictEqual(output.safe.includes("__ELIZA_"), true, `${sample.label}, ${plan.name}: no placeholder was emitted (${JSON.stringify(output.safe)})`)
+      try Effect.try(() => assert.strictEqual(output.safe.includes("__ELIZA_"), true, `${sample.label}, ${plan.name}: no placeholder was emitted (${JSON.stringify(output.safe)})`))
 
       if (personalKinds.has(sample.kind)) {
-        assert.strictEqual(output.visible, text, `${sample.label}, ${plan.name}: the visible output must restore the personal detail`)
+        try Effect.try(() => assert.strictEqual(output.visible, text, `${sample.label}, ${plan.name}: the visible output must restore the personal detail`))
       }
       plansChecked += 1
     }
   }
 
-  assert.isAtLeast(plansChecked, 1500)
+  try Effect.try(() => assert.isAtLeast(plansChecked, 1500))
 })

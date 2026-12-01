@@ -1,4 +1,5 @@
 // spec/calendar/aggregateMerge.md, "Story: See one occurrence with its precise source evidence"; spec/calendar/aggregateMerge.md, "Exact link revisions or portable occurrence identity determine which copies can share a row"; spec/calendar/aggregateMerge.md, "Current mapped local row or ordered provider metadata selects the visible copy"; spec/calendar/managedFeed.md, "A successful provider feed only offers pull for an exact clean mapping"
+import { jsonText } from "@elizaos/total"
 import { calendarChallengerWins, calendarMergeGroup, calendarMergeOutput, canonicalMappingPairs, type CalendarRank, type CompleteCalendarLink,
   type PortableCalendarOccurrence, type RankedCalendarRow } from "../../gen/calendar__aggregateMerge.effect.vibe"
 import { managedAggregateState } from "../../gen/calendar__managedFeed.effect.vibe"
@@ -131,7 +132,7 @@ function referenceOf({ event, calendar }: Candidate): MergedSourceReference {
 
 function exactSourceKey(candidate: Candidate): string {
   const reference = referenceOf(candidate)
-  return JSON.stringify([reference.provider, reference.side, reference.grantId, reference.connectorAccountId, reference.calendarId, reference.eventId])
+  return jsonText([reference.provider, reference.side, reference.grantId, reference.connectorAccountId, reference.calendarId, reference.eventId])
 }
 
 function referenceOrder(reference: MergedSourceReference): string {
@@ -170,7 +171,7 @@ export function mergeFeedEvents(components: readonly FeedComponent[], links: rea
       const candidate: Candidate = { event: withSource(raw, calendar), calendar }
       const pairing = paired.get(raw.id)
       const group = calendarMergeGroup(pairing?.link ?? noLink, pairing?.remote ?? noOccurrence, portableOccurrence(candidate.event), exactSourceKey(candidate))
-      const key = JSON.stringify([group.groupKind, group.firstIdentity, group.secondIdentity, group.allDay])
+      const key = jsonText([group.groupKind, group.firstIdentity, group.secondIdentity, group.allDay])
       const members = groups.get(key)
       if (members === undefined) groups.set(key, [candidate])
       else members.push(candidate)

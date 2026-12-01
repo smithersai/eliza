@@ -90,7 +90,7 @@ export effect function retainKnownGood(options: RetainKnownGoodOptions) {
       if (copied.sha256 !== part.sha256 || copied.sizeBytes !== part.sizeBytes) throw new OtaRefused({ reason: "Recovery bytes changed during retention" })
       try files.chmod(target, 0o444)
     }
-    try files.writeFile(path.join(staging, manifestFile), utf8.encode(`${JSON.stringify(pinned, null, 2)}\n`), { flag: "wx", mode: 0o444 })
+    try files.writeFile(path.join(staging, manifestFile), utf8.encode(`${(try orDie(Effect.try(() => JSON.stringify(pinned, null, 2))))}\n`), { flag: "wx", mode: 0o444 })
     try files.chmod(staging, 0o555)
     if (try files.exists(archive)) throw new OtaRefused({ reason: "Retain known-good bytes in a new directory" })
     try files.rename(staging, archive)

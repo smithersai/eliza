@@ -1,4 +1,5 @@
 // spec/cloud/services/maps.md, "Story: Answer a maps request once and pay for it once"; spec/cloud/services/maps.md, "Story: Keep maps requests within the provider's terms"; spec/cloud/services/maps.md, "A search ranked by distance needs a point to measure from"; spec/cloud/services/maps.md, "A search ranked by distance reads the provider's largest page and answers its nearest places first"
+import { jsonText } from "@elizaos/total"
 import { answerKeptFor, closestFirst, courseOf, entryOf, keepsAnswer, limitOf, mapsHoldKey, mayDispatch, providerQuote, searchLimitDefault, searchPageSize, searchRankAccepted, settlementOf, stillKept, type MapsOperation, type MapsOutcome, type MapsSettlement, type SearchRank, type TravelMode as SpecMode } from "../../gen/cloud__services__maps.effect.vibe"
 import { planRpm } from "../billing/plans.vibe"
 import { laneFor, readPolicy } from "../billing/policy.vibe"
@@ -211,7 +212,7 @@ effect function record(holdKey: string, status: string, answer: KeptAnswer | und
   const store = try Store
   try store.transaction((tx) => tx.query(
     "UPDATE maps_requests SET status = $2, result = $3::jsonb, kept_at = $4 WHERE hold_key = $1",
-    [holdKey, status, answer === undefined ? null : JSON.stringify(answer), answer === undefined ? null : now]
+    [holdKey, status, answer === undefined ? null : jsonText(answer), answer === undefined ? null : now]
   ))
 }
 

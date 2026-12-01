@@ -1,4 +1,5 @@
 // spec/agent/deviceActions/replyDraft.md, "A draft request is exactly the open thread's tail, ending in a received message"; spec/agent/deviceActions/replyDraft.md, "Only an admitted thread with a person to answer reaches the model, and only once"; spec/agent/deviceActions/replyDraft.md, "Message text reaches the model only as escaped data inside one thread block"; spec/agent/deviceActions/replyDraft.md, "The answer is one draft of at most 320 units, or none, and nothing is sent"
+import { jsonText } from "@elizaos/total"
 import { ModelType, logger, type AgentRuntime } from "@elizaos/core"
 import { clockAt } from "../../gen/agent__models__binding.effect.vibe"
 import { decision, drafterCanCall, handle, httpStatus, keptUnits, requestLimitBytes, speakerOf, type Direction, type DraftAnswer, type DraftRequest, type ModelResult, type Participant, type ThreadMessage } from "../../gen/agent__deviceActions__replyDraft.effect.vibe"
@@ -72,7 +73,7 @@ function requestOf(thread: ReadThread | undefined): DraftRequest {
 }
 
 function userText(thread: ReadThread): string {
-  const data = JSON.stringify(thread.messages.map((message) => ({
+  const data = jsonText(thread.messages.map((message) => ({
     from: speakerOf(directionOf(message)) === "Owner" ? "owner" : "them",
     text: message.body,
   }))).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e")

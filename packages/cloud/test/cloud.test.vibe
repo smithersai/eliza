@@ -45,13 +45,14 @@ it.effect('The browser-safe cloud root barrel serves client, profile and Clef de
   try Effect.promise(() => client.models())
   token = "eliza_mobile_two"
   try Effect.promise(() => client.models())
-  assert.deepStrictEqual(seen, [
+  try Effect.try(() => assert.deepStrictEqual(seen, [
     "/api/v1/models:Bearer eliza_mobile_one",
     "/api/v1/models:Bearer eliza_mobile_two",
-  ])
-  assert.strictEqual(try parseEnvironment("staging"), "staging")
-  assert.strictEqual(CLEF_DECISIONS_PATH, "/api/v1/decisions")
-  assert.strictEqual(normalizeSubscriptionCode("abcd-efgh-jkmn-pqrs"), "ABCDEFGHJKMNPQRS")
+  ]))
+  const tried1 = try parseEnvironment("staging")
+  try Effect.try(() => assert.strictEqual(tried1, "staging"))
+  try Effect.try(() => assert.strictEqual(CLEF_DECISIONS_PATH, "/api/v1/decisions"))
+  try Effect.try(() => assert.strictEqual(normalizeSubscriptionCode("abcd-efgh-jkmn-pqrs"), "ABCDEFGHJKMNPQRS"))
 })
 
 it.effect('Read retry advice from a Cloud refusal (spec/cloud/client.md, "Every refusal reads as one CloudError and none touches the credential")', effect () => {
@@ -76,5 +77,5 @@ it.effect('Read retry advice from a Cloud refusal (spec/cloud/client.md, "Every 
     { header: "120", bodyRetryAt, expected: bodyRetryAt },
   ]
   const observed = try Effect.promise(() => retryTimes(now, cases))
-  assert.deepStrictEqual(cases.map(({ header }, index) => [header, observed[index]]), cases.map(({ header, expected }) => [header, expected]))
+  try Effect.try(() => assert.deepStrictEqual(cases.map(({ header }, index) => [header, observed[index]]), cases.map(({ header, expected }) => [header, expected])))
 })

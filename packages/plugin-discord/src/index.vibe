@@ -58,7 +58,7 @@ export effect function connectDiscordAccount(runtime: IAgentRuntime, config: Dis
       files.push({ attachment: media.buffer, name: media.fileName ?? attachment.filename ?? "attachment" })
     }
     const channel = try tryPromise({ try: () => client.channels.fetch(channelId), catch: () => new DiscordRequestFailed({ stage: "channel" }) })
-    if (!channel?.isSendable() || !(try admission.get()).connected) return { kind: "not_delivered", code: "DISCORD_CHANNEL_UNAVAILABLE", message: "The selected Discord channel does not accept messages." }
+    if (!(try orDie(Effect.try(() => channel?.isSendable()))) || !(try admission.get()).connected) return { kind: "not_delivered", code: "DISCORD_CHANNEL_UNAVAILABLE", message: "The selected Discord channel does not accept messages." }
     const parts = text === "" ? [""] : try Effect.try({ try: () => chunkText(text, 2000), catch: () => new DiscordRequestFailed({ stage: "text" }) })
     const ids: string[] = []
     for (const [index, part] of parts.entries()) {
@@ -110,9 +110,9 @@ export effect function connectDiscordAccount(runtime: IAgentRuntime, config: Dis
     }))
   }
 
-  client.on(Events.MessageCreate, (message) => {
+  try orDie(Effect.try(() => client.on(Events.MessageCreate, (message) => {
     void runPromise(exit(inbound(message)))
-  })
+  })))
   try tryPromise({ try: () => client.login(Redacted.value(config.token)), catch: () => new DiscordRequestFailed({ stage: "login" }) })
   try Effect.try({ try: () => runtime.registerMessageConnector({ source: "discord", accountId: config.accountId, accountRouting: "connector", label: "Discord", sendHandler: (_runtime, target, content) => runPromise(send(target, content)) }), catch: () => new DiscordRequestFailed({ stage: "registration" }) })
   return {

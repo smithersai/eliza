@@ -77,7 +77,7 @@ effect function keepReceipt(tx: Tx, userId: string, deletion: Deletion, target: 
      WHERE deletion_receipts.user_id = EXCLUDED.user_id AND deletion_receipts.step = EXCLUDED.step
        AND ($4::text IS NULL OR deletion_receipts.target = $4)
      RETURNING provider_key`,
-    [key, userId, wireName(currentStep(deletion.phase)), target ?? null, JSON.stringify(deletion.receipt), now]
+    [key, userId, wireName(currentStep(deletion.phase)), target ?? null, (try orDie(Effect.try(() => JSON.stringify(deletion.receipt)))), now]
   )
   if (kept.length !== 1 || toText(kept[0]?.provider_key) !== key)
     throw new RowCorrupt({ table: "deletion_receipts", key, cause: "the provider call changed its recorded identity" })
@@ -221,7 +221,7 @@ effect function openCall(tx: Tx, deletion: Deletion, step: ProviderStep, target:
     try stepDeletion(tx, userId, { type: "completeStep", workLeft: false, billingBoundary }, now)
     return done
   }
-  const encoded = JSON.stringify(target)
+  const encoded = (try orDie(Effect.try(() => JSON.stringify(target))))
   const providerKey: ProviderKey = { providerKind: kindFor(step), providerId: `del_${sha256Hex([userId, step, encoded, deletion.usedKeys.length].join("\n")).slice(0, 32)}` }
   const digest = targetDigest(deletion, step, encoded)
   try stepDeletion(tx, userId, { type: "prepareCall", digest, providerKey, staleAfter, expiresAt: now + callLife, billingBoundary }, now, encoded)

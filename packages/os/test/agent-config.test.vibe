@@ -1,4 +1,5 @@
 // spec/os/agentService/config.md, "Story: Start my agent with my character, policy and model"; spec/agent/host/launch.md, "Story: Keep the credential out of every file and reply"; spec/os/android/taskKeys.md, "Story: Keep each account's tasks under its own key"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { decodeLaunchDocument, decodeLaunchFrame } from "@elizaos/agent"
@@ -162,13 +163,13 @@ const NOTICE_WORDS = { channel: "Agent", title: "Agent", text: "Your agent is ru
 const CHARACTER = { name: "Agent", system: "Answer briefly." }
 const POLICY = { schema: 1, actions: { allowed: ["REPLY"] }, plugins: { load: ["inbox"] } }
 const ACCOUNT = { userId: "user-1", organizationId: "org-1" }
-const WORKER = { runtimeDir: "agent/workflow-worker", executable: "worker.mjs", sha256: "a".repeat(64) }
+const WORKER = { runtimeDir: "agent/workflow-worker", executable: "worker.mjs", sha256: repeated("a", 64) }
 const OWN_KEY_HOST = { ...HOST, model: { backend: "own-key", ownKeyBaseUrl: "https://own.example/v1", ownKeySmall: "small", ownKeyLarge: "large" } }
 
 const files = (host: object, character: object = CHARACTER, policy: object = POLICY): Files =>
-  ({ host: JSON.stringify(host), character: JSON.stringify(character), policy: JSON.stringify(policy) })
+  ({ host: jsonText(host), character: jsonText(character), policy: jsonText(policy) })
 
-const credentialFrame = (units: number) => ({ token: "launch-token", epoch: 1, credential: { version: 1, value: "k".repeat(units) } })
+const credentialFrame = (units: number) => ({ token: "launch-token", epoch: 1, credential: { version: 1, value: repeated("k", units) } })
 
 const ADMITTED: readonly { readonly name: string; readonly files: Files; readonly ask: Omit<Ask, AgentFile> }[] = [
   {
@@ -228,11 +229,11 @@ const ADMITTED: readonly { readonly name: string; readonly files: Files; readonl
 ]
 
 const REFUSED: readonly { readonly name: string; readonly files: Files }[] = [
-  { name: "a host file over 256 KiB", files: { ...files(HOST), host: JSON.stringify({ ...HOST, cloud: { baseUrl: "https://cloud.example" } }) + " ".repeat(262_144) } },
-  { name: "a host file with a UTF-8 byte order mark", files: { ...files(HOST), host: `\uFEFF${JSON.stringify({ ...HOST, model: { backend: "none" } })}` } },
+  { name: "a host file over 256 KiB", files: { ...files(HOST), host: jsonText({ ...HOST, cloud: { baseUrl: "https://cloud.example" } }) + repeated(" ", 262_144) } },
+  { name: "a host file with a UTF-8 byte order mark", files: { ...files(HOST), host: `\uFEFF${jsonText({ ...HOST, model: { backend: "none" } })}` } },
   { name: "a schema 2 policy", files: files({ ...HOST, cloud: { baseUrl: "https://cloud.example" } }, CHARACTER, { ...POLICY, schema: 2 }) },
   { name: "an unqualified service class", files: files({ ...HOST, service: "AgentService", model: { backend: "none" } }) },
-  { name: "notification text of 201 characters", files: files({ ...HOST, notification: { ...HOST.notification, text: "x".repeat(201) }, model: { backend: "none" } }) },
+  { name: "notification text of 201 characters", files: files({ ...HOST, notification: { ...HOST.notification, text: repeated("x", 201) }, model: { backend: "none" } }) },
   { name: "no failure words", files: files({ ...HOST, notification: { channel: "Agent", title: "Agent", text: "Running" }, model: { backend: "none" } }) },
   { name: "a blank failure title", files: files({ ...HOST, notification: { ...HOST.notification, failure: { ...HOST.notification.failure, title: "   " } }, model: { backend: "none" } }) },
   { name: "failure words on the status channel's name", files: files({ ...HOST, notification: { ...HOST.notification, failure: { ...HOST.notification.failure, channel: " Agent" } }, model: { backend: "none" } }) },
@@ -247,7 +248,7 @@ const REFUSED: readonly { readonly name: string; readonly files: Files }[] = [
   { name: "local embeddings without dimensions", files: files({ ...HOST, model: { backend: "none" }, embeddings: "local" }) },
   { name: "two views sharing a name", files: files({ ...HOST, model: { backend: "none" }, views: [{ id: "chat", label: "Chat", path: "/chat" }, { id: "notes", label: "Notes", path: "/notes", aliases: ["chat"] }] }) },
   { name: "an agent id in the host file", files: files({ ...HOST, model: { backend: "none" }, agentId: "agent-1" }) },
-  { name: "a character name of 51 characters", files: files({ ...HOST, model: { backend: "none" } }, { ...CHARACTER, name: "n".repeat(51) }) },
+  { name: "a character name of 51 characters", files: files({ ...HOST, model: { backend: "none" } }, { ...CHARACTER, name: repeated("n", 51) }) },
   { name: "a policy allowing nothing", files: files({ ...HOST, model: { backend: "none" } }, CHARACTER, { ...POLICY, actions: { allowed: [] } }) },
   { name: "a product plugin also in the load list", files: files({ ...HOST, model: { backend: "none" } }, CHARACTER, { ...POLICY, plugins: { load: ["inbox"], product: "inbox" } }) },
 ]
@@ -265,7 +266,7 @@ effect function buildVerdict(data: Files) {
 }
 
 effect function admittedAnswer(answer: Answer | undefined) {
-  if (answer?.kind !== "admitted") throw new LaunchProjectionRefused({ answer: JSON.stringify(answer) })
+  if (answer?.kind !== "admitted") throw new LaunchProjectionRefused({ answer: (try orDie(Effect.try(() => JSON.stringify(answer)))) })
   return answer
 }
 
@@ -287,64 +288,66 @@ it.effect(`Start my agent with my character, policy and model: the service and t
     for (const [index, entry] of ADMITTED.entries()) {
       const answer = try admittedAnswer(answers[index])
       const built = try buildVerdict(entry.files)
-      assert.deepStrictEqual(built, { service: answer.service, notification: answer.notification, needsAccount: answer.needsAccount }, entry.name)
-      assert.deepStrictEqual(answer.notification, NOTICE_WORDS)
+      try Effect.try(() => assert.deepStrictEqual(built, { service: answer.service, notification: answer.notification, needsAccount: answer.needsAccount }, entry.name))
+      try Effect.try(() => assert.deepStrictEqual(answer.notification, NOTICE_WORDS))
       const document = try decodeLaunchDocument(answer.document)
       const raw: Record<string, unknown> = try Effect.try(() => JSON.parse(answer.document))
-      assert.notProperty(raw, "agentId")
-      assert.deepStrictEqual(document.account, entry.ask.account, entry.name)
-      assert.deepStrictEqual(document.workflowWorker, entry.ask.workflowWorker, entry.name)
+      try Effect.try(() => assert.notProperty(raw, "agentId"))
+      try Effect.try(() => assert.deepStrictEqual(document.account, entry.ask.account, entry.name))
+      try Effect.try(() => assert.deepStrictEqual(document.workflowWorker, entry.ask.workflowWorker, entry.name))
     }
     const [full, record, replaced, savedOnly, ownKey, keyless, missingOwnKey] = ADMITTED.map((_, index) => answers[index])
     const fullAnswer = try admittedAnswer(full)
-    assert.deepStrictEqual([fullAnswer.rendererGroups, fullAnswer.nativeGroups, fullAnswer.needsAccount], [1, 1, true])
+    try Effect.try(() => assert.deepStrictEqual([fullAnswer.rendererGroups, fullAnswer.nativeGroups, fullAnswer.needsAccount], [1, 1, true]))
     const fullDocument = try decodeLaunchDocument(fullAnswer.document)
-    assert.deepStrictEqual(
+    try Effect.try(() => assert.deepStrictEqual(
       [fullDocument.model, fullDocument.embeddingDimensions, fullDocument.callerRole, fullDocument.views, fullDocument.retention, fullDocument.environment, fullDocument.timeZone],
       [{ backend: "cloud", cloudBaseUrl: "https://cloud.example", smallModel: "small", largeModel: "large", imageModel: "image" }, 384, "user",
         [{ id: "chat", label: "Chat", path: "/chat", aliases: ["home"] }, { id: "notes", label: "Notes", path: "/notes" }],
         { days: 0.5, maxRowsPerRoom: 1000, intervalMinutes: 60 }, { PLUGIN_SETTING: "on" }, "Europe/Paris"],
-    )
-    assert.strictEqual(fullDocument.hostContextRevision, Number.MAX_SAFE_INTEGER)
+    ))
+    try Effect.try(() => assert.strictEqual(fullDocument.hostContextRevision, Number.MAX_SAFE_INTEGER))
     const recordDocument = try decodeLaunchDocument((try admittedAnswer(record)).document)
-    assert.deepStrictEqual([recordDocument.model, recordDocument.timeZone, recordDocument.hostContextRevision],
-      [{ backend: "cloud", cloudBaseUrl: "https://cloud.example", smallModel: "", largeModel: "", imageModel: "" }, "Asia/Tokyo", undefined])
+    try Effect.try(() => assert.deepStrictEqual([recordDocument.model, recordDocument.timeZone, recordDocument.hostContextRevision],
+      [{ backend: "cloud", cloudBaseUrl: "https://cloud.example", smallModel: "", largeModel: "", imageModel: "" }, "Asia/Tokyo", undefined]))
     // spec/os/agentService/config.md, "A launch carries the Google consent the owner saved, else the host file's"
     const consents: unknown[] = []
     for (const answer of [full, record, replaced, savedOnly]) consents.push((try decodeLaunchDocument((try admittedAnswer(answer)).document)).google)
-    assert.deepStrictEqual(consents,
-      [{ gmailChanges: false, calendarEdits: true }, undefined, { gmailChanges: true, calendarEdits: true }, { gmailChanges: false, calendarEdits: true }])
+    try Effect.try(() => assert.deepStrictEqual(consents,
+      [{ gmailChanges: false, calendarEdits: true }, undefined, { gmailChanges: true, calendarEdits: true }, { gmailChanges: false, calendarEdits: true }]))
     const [hostOnly] = try Effect.try(() => project([{ ...ADMITTED[2]!.files, account: ACCOUNT }]))
     const replacedText = (try admittedAnswer(replaced)).document
     const hostText = (try admittedAnswer(hostOnly)).document
     const replacedDocument: unknown = try Effect.try(() => JSON.parse(replacedText))
     const hostDocument: Record<string, unknown> = try Effect.try(() => JSON.parse(hostText))
-    assert.deepStrictEqual(replacedDocument, { ...hostDocument, google: { gmailChanges: true, calendarEdits: true } })
-    assert.isFalse((try admittedAnswer(ownKey)).needsAccount)
+    try Effect.try(() => assert.deepStrictEqual(replacedDocument, { ...hostDocument, google: { gmailChanges: true, calendarEdits: true } }))
+    const tried1 = try admittedAnswer(ownKey)
+    try Effect.try(() => assert.isFalse((tried1).needsAccount))
     const keylessDocument = try decodeLaunchDocument((try admittedAnswer(keyless)).document)
-    assert.deepStrictEqual(keylessDocument.policy, { actions: { allowed: ["REPLY", "SEARCH"] }, plugins: { load: ["inbox"], product: "assistant" } })
+    try Effect.try(() => assert.deepStrictEqual(keylessDocument.policy, { actions: { allowed: ["REPLY", "SEARCH"] }, plugins: { load: ["inbox"], product: "assistant" } }))
 
     const frameText = fullAnswer.frame ?? ""
-    assert.isTrue(frameText.endsWith("\n") && frameText.indexOf("\n") === frameText.length - 1)
-    assert.deepStrictEqual(Object.keys(try Effect.try(() => JSON.parse(frameText))), ["version", "token", "epoch", "credential", "storageKey"])
+    try Effect.try(() => assert.isTrue(frameText.endsWith("\n") && frameText.indexOf("\n") === frameText.length - 1))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(JSON.parse(frameText)), ["version", "token", "epoch", "credential", "storageKey"]))
     const frame = try decodeLaunchFrame(frameText.trimEnd())
     const next = try decodeLaunchFrame((fullAnswer.next ?? "").trimEnd())
-    assert.deepStrictEqual([frame.epoch, frame.credential?.version, next.epoch, next.credential?.version, next.storageKey], [3, 7, 4, 8, undefined])
-    assert.strictEqual(fullAnswer.shown, "LaunchFrame(epoch=3, credentialVersion=7)")
-    for (const secret of ["launch-token", "device-key", "storage-key"]) assert.notInclude(fullAnswer.shown ?? "", secret)
-    assert.isFalse(fullAnswer.pushOfHeldVersion)
+    try Effect.try(() => assert.deepStrictEqual([frame.epoch, frame.credential?.version, next.epoch, next.credential?.version, next.storageKey], [3, 7, 4, 8, undefined]))
+    try Effect.try(() => assert.strictEqual(fullAnswer.shown, "LaunchFrame(epoch=3, credentialVersion=7)"))
+    for (const secret of ["launch-token", "device-key", "storage-key"]) (try orDie(Effect.try(() => assert.notInclude(fullAnswer.shown ?? "", secret))))
+    try Effect.try(() => assert.isFalse(fullAnswer.pushOfHeldVersion))
     const keyFree = try decodeLaunchFrame(((try admittedAnswer(ownKey)).frame ?? "").trimEnd())
-    assert.deepStrictEqual([keyFree.epoch, keyFree.credential, keyFree.storageKey], [1, undefined, undefined])
+    try Effect.try(() => assert.deepStrictEqual([keyFree.epoch, keyFree.credential, keyFree.storageKey], [1, undefined, undefined]))
 
     const missingProvider = try admittedAnswer(missingOwnKey)
     const launchRoot = try scratch("missing-own-key")
     try writeTree(launchRoot, { "launch.json": missingProvider.document })
     const agentCli = import.meta.resolve("@elizaos/agent-host")
-    assert.deepStrictEqual(try Effect.try(() => launchOutcome(agentCli, launchRoot, missingProvider.frame ?? "")), { exit: 77, stateCreated: false })
+    try Effect.try(() => assert.deepStrictEqual(launchOutcome(agentCli, launchRoot, missingProvider.frame ?? ""), { exit: 77, stateCreated: false }))
 
     for (const [index, entry] of REFUSED.entries()) {
-      assert.strictEqual(answers[ADMITTED.length + index]?.kind, "refused", `the service admitted ${entry.name}`)
-      assert.isString(try buildVerdict(entry.files), `the build admitted ${entry.name}`)
+      try Effect.try(() => assert.strictEqual(answers[ADMITTED.length + index]?.kind, "refused", `the service admitted ${entry.name}`))
+      const tried2 = try buildVerdict(entry.files)
+      try Effect.try(() => assert.isString(tried2, `the build admitted ${entry.name}`))
     }
     const [below, at, over, badConfig, badConfigWithoutKey, cloud] = answers.slice(ADMITTED.length + REFUSED.length)
     const admittedFrames = [below, at, cloud]
@@ -353,16 +356,16 @@ it.effect(`Start my agent with my character, policy and model: the service and t
       const answer = try admittedAnswer(admitted)
       const wire = answer.frame ?? ""
       const frame = try decodeLaunchFrame(wire.trimEnd())
-      assert.deepStrictEqual([frame.credential?.version, wire.match(/k{2,}/)?.[0].length], [1, expectedUnits[index]])
+      try Effect.try(() => assert.deepStrictEqual([frame.credential?.version, wire.match(/k{2,}/)?.[0].length], [1, expectedUnits[index]]))
     }
-    assert.deepStrictEqual(
+    try Effect.try(() => assert.deepStrictEqual(
       [over, badConfig].map((answer) => answer?.kind === "refused" ? [answer.cause, Object.keys(answer).sort()] : answer?.kind),
       [["Config", ["cause", "kind", "reason"]], ["Config", ["cause", "kind", "reason"]]],
-    )
-    assert.deepStrictEqual(badConfig, badConfigWithoutKey)
+    ))
+    try Effect.try(() => assert.deepStrictEqual(badConfig, badConfigWithoutKey))
     const providerReason = over?.kind === "refused" ? over.reason : ""
-    assert.isNotEmpty(providerReason)
-    assert.notStrictEqual(providerReason, badConfig?.kind === "refused" ? badConfig.reason : "")
+    try Effect.try(() => assert.isNotEmpty(providerReason))
+    try Effect.try(() => assert.notStrictEqual(providerReason, badConfig?.kind === "refused" ? badConfig.reason : ""))
   }
 }, 180_000)
 
@@ -375,12 +378,12 @@ it.effect('Only a cloud launch whose broker opened is handed the mail broker, by
     const handed: readonly (readonly [string, string])[] = answer.needsAccount && entry.ask.account !== undefined && broker === "open"
       ? [["ELIZA_MANAGED_GMAIL_READ_BROKER", url], ["ELIZA_MANAGED_GMAIL_READ_BROKER_TOKEN", "bearer"]]
       : []
-    assert.deepStrictEqual(answer.broker, handed, `${entry.name} with a broker that is ${broker}`)
-    for (const name of ["ELIZA_MANAGED_GMAIL_READ_BROKER", "__owner-gmail", "b".repeat(64)]) {
-      assert.notInclude(answer.document, name, `${entry.name}: the launch document names ${name}`)
+    try Effect.try(() => assert.deepStrictEqual(answer.broker, handed, `${entry.name} with a broker that is ${broker}`))
+    for (const name of ["ELIZA_MANAGED_GMAIL_READ_BROKER", "__owner-gmail", (try orDie(Effect.try(() => "b".repeat(64))))]) {
+      try Effect.try(() => assert.notInclude(answer.document, name, `${entry.name}: the launch document names ${name}`))
     }
   }
-  assert.isTrue(cases.some(({ broker }, index) => broker === "open" && answers[index]?.kind === "admitted" && (answers[index]?.broker ?? []).length === 2))
+  try Effect.try(() => assert.isTrue(cases.some(({ broker }, index) => broker === "open" && answers[index]?.kind === "admitted" && (answers[index]?.broker ?? []).length === 2)))
 }, 180_000)
 
 effect function taskStoreAfterBoot(name: string, document: string, frame: string) {
@@ -396,25 +399,27 @@ it.effect(`A signed-in launch is framed with its account's 32-byte task key for 
     const seen = try Effect.promise(() => walkTaskKeys())
     const [first, relaunch, second, signedInAgain, afterRestart, wrappingKeyLost] = try Effect.try(() =>
       [seen.first, seen.relaunch, seen.second, seen.signedInAgain, seen.afterRestart, seen.wrappingKeyLost].map(framed))
-    assert.deepStrictEqual(
+    try Effect.try(() => assert.deepStrictEqual(
       [first, relaunch, second, signedInAgain, afterRestart, wrappingKeyLost].map((frame) => [frame?.epoch, frame?.credentialVersion, frame?.keyBytes]),
-      [[1, 1, 32], [2, 1, 32], [4, 2, 32], [5, 3, 32], [6, 3, 32], [7, 3, 0]])
-    assert.deepStrictEqual([relaunch?.key, signedInAgain?.key, afterRestart?.key], [first?.key, first?.key, first?.key])
-    assert.notStrictEqual(second?.key, first?.key)
-    assert.deepStrictEqual(
+      [[1, 1, 32], [2, 1, 32], [4, 2, 32], [5, 3, 32], [6, 3, 32], [7, 3, 0]]))
+    try Effect.try(() => assert.deepStrictEqual([relaunch?.key, signedInAgain?.key, afterRestart?.key], [first?.key, first?.key, first?.key]))
+    try Effect.try(() => assert.notStrictEqual(second?.key, first?.key))
+    try Effect.try(() => assert.deepStrictEqual(
       [seen.signedOutHasNoCredential, seen.sameEpochAskedAgain, seen.anotherAccountAsked, seen.retiredBySignOut, seen.askedAfterSignOut, seen.signOutDuringVerify],
-      [true, true, true, true, true, true])
+      [true, true, true, true, true, true]))
     const [retiredBeforeFramed, unnamedAccount] = try Effect.try(() => [seen.retiredBeforeFramed, seen.unnamedAccount].map(framed))
-    assert.deepStrictEqual([retiredBeforeFramed, unnamedAccount].map((frame) => [frame?.epoch, frame?.keyBytes]), [[3, 0], [8, 0]])
-    assert.deepStrictEqual(seen.refusals, ["StaleEpoch", "NotVerifiedAccount", "NotVerifiedAccount", "KeyUnavailable", "NotVerifiedAccount"])
+    try Effect.try(() => assert.deepStrictEqual([retiredBeforeFramed, unnamedAccount].map((frame) => [frame?.epoch, frame?.keyBytes]), [[3, 0], [8, 0]]))
+    try Effect.try(() => assert.deepStrictEqual(seen.refusals, ["StaleEpoch", "NotVerifiedAccount", "NotVerifiedAccount", "KeyUnavailable", "NotVerifiedAccount"]))
 
     const [launch] = try Effect.try(() => project([{
       ...files({ ...HOST, model: { backend: "none" }, callerRole: "owner" }, CHARACTER, { ...POLICY, plugins: { load: [tasksModuleName] } }),
       account: ACCOUNT,
     }]))
     const document = (try admittedAnswer(launch)).document
-    assert.deepStrictEqual(try taskStoreAfterBoot("task-key-framed", document, seen.first), { exit: 0, files: ["tasks.sqlite"] })
-    assert.deepStrictEqual(try taskStoreAfterBoot("task-key-refused", document, seen.wrappingKeyLost), { exit: 0, files: [] })
+    const tried3 = try taskStoreAfterBoot("task-key-framed", document, seen.first)
+    try Effect.try(() => assert.deepStrictEqual(tried3, { exit: 0, files: ["tasks.sqlite"] }))
+    const tried4 = try taskStoreAfterBoot("task-key-refused", document, seen.wrappingKeyLost)
+    try Effect.try(() => assert.deepStrictEqual(tried4, { exit: 0, files: [] }))
   }
 }, 240_000)
 
@@ -437,8 +442,8 @@ const OWN_KEY_ADDRESSES: readonly { readonly name: string; readonly url: string 
 
 it.effect('The service compiles its address patterns with no flag Android refuses, admits a cloud and an own-key https address, and refuses an own-key address with a user, a space of any script, a byte order mark, a query, a fragment or plain http (spec/os/agentService/config.md, "Story: Start my agent with my character, policy and model"; spec/os/agentService/config.md, "The character, policy and launch settings are admitted exactly as the agent admits them")', effect () => {
   const fields = try Effect.try(() => patternFlags())
-  assert.include(fields.map((entry) => entry.field), "HTTPS_URL")
-  assert.deepStrictEqual(fields.filter(refusedOnAndroid), [])
+  try Effect.try(() => assert.include(fields.map((entry) => entry.field), "HTTPS_URL"))
+  try Effect.try(() => assert.deepStrictEqual(fields.filter(refusedOnAndroid), []))
   const cloud = files({ ...HOST, model: { backend: "cloud", cloudBaseUrl: "https://cloud.example", smallModel: "small", largeModel: "large", imageModel: "image" } })
   const ownKey = (url: string) => files({ ...OWN_KEY_HOST, model: { ...OWN_KEY_HOST.model, ownKeyBaseUrl: url } })
   const answers = try Effect.try(() => project([
@@ -446,11 +451,11 @@ it.effect('The service compiles its address patterns with no flag Android refuse
     ownKey("https://own.example/v1"),
     ...OWN_KEY_ADDRESSES.map((entry) => ownKey(entry.url)),
   ]))
-  assert.deepStrictEqual(answers.slice(0, 2).map((answer) => answer.kind), ["admitted", "admitted"])
-  assert.deepStrictEqual(
+  try Effect.try(() => assert.deepStrictEqual(answers.slice(0, 2).map((answer) => answer.kind), ["admitted", "admitted"]))
+  try Effect.try(() => assert.deepStrictEqual(
     answers.slice(2).map((answer, index) => [OWN_KEY_ADDRESSES[index]?.name, answer.kind === "refused" ? answer.reason : answer.kind]),
     OWN_KEY_ADDRESSES.map((entry) => [entry.name, "The agent own-key address is an https URL"]),
-  )
+  ))
 }, 120_000)
 
 it('The Android flag guard catches the flag passed to compile and every inline (?U) group, and nothing else (spec/os/agentService/config.md, "The character, policy and launch settings are admitted exactly as the agent admits them")', () => {
@@ -480,11 +485,12 @@ it.effect('The build reads the three agent data files from their asset names and
     const data = files({ ...HOST, cloud: { baseUrl: "https://cloud.example" } })
     try writeTree(root, { [AGENT_ASSETS.host]: data.host, [AGENT_ASSETS.character]: data.character, [AGENT_ASSETS.policy]: data.policy })
     const paths = { host: path.join(root, AGENT_ASSETS.host), character: path.join(root, AGENT_ASSETS.character), policy: path.join(root, AGENT_ASSETS.policy) }
-    assert.deepStrictEqual(try admitAgentData(paths), { service: HOST.service, notification: NOTICE_WORDS, needsAccount: true })
+    const tried5 = try admitAgentData(paths)
+    try Effect.try(() => assert.deepStrictEqual(tried5, { service: HOST.service, notification: NOTICE_WORDS, needsAccount: true }))
     const missing = (effect { try admitAgentData({ ...paths, policy: path.join(root, "agent", "absent.json") }); return "admitted" } catch (error) => match (error) {
       when AgentConfigRefused: error.detail;
     })
-    assert.strictEqual(missing, "The agent policy file is missing")
+    try Effect.try(() => assert.strictEqual(missing, "The agent policy file is missing"))
   }
 })
 
@@ -496,12 +502,12 @@ it.effect('A launch that never answers ready, or exits before it does, is restar
     { type: "observeExit", code: 70 }, ...spawn,
     { type: "observeExit", code: 78 },
   ]))
-  assert.deepStrictEqual([5, 6, 10, 14].map((at) => [steps[at]?.outcome, steps[at]?.state.phase, steps[at]?.state.epoch, steps[at]?.state.attempt, steps[at]?.out]), [
+  try Effect.try(() => assert.deepStrictEqual([5, 6, 10, 14].map((at) => [steps[at]?.outcome, steps[at]?.state.phase, steps[at]?.state.epoch, steps[at]?.state.attempt, steps[at]?.out]), [
     ["accepted", { tag: "Stopping" }, 1, 0, [{ tag: "Kill", epoch: 1 }]],
     ["accepted", { tag: "Starting", stage: "Checking" }, 2, 1, [{ tag: "Check", epoch: 2, account: "account-a", delayMs: 1000 }]],
     ["accepted", { tag: "Starting", stage: "Checking" }, 3, 2, [{ tag: "Check", epoch: 3, account: "account-a", delayMs: 2000 }]],
     ["accepted", { tag: "Failed", cause: "Config" }, 3, 2, []],
-  ])
+  ]))
 }, 120_000)
 
 it.effect(`A replaced mail broker restarts a starting or running agent without counting a crash, and never changes what a stopping agent's exit decides (spec/os/agentService/lifecycle.md, "A replaced mail broker restarts a starting or running agent, and leaves a stopping agent's exit to decide what follows")`, effect () => {
@@ -512,7 +518,7 @@ it.effect(`A replaced mail broker restarts a starting or running agent without c
     { type: "brokerReplaced" }, { type: "stop" }, { type: "brokerReplaced" }, { type: "observeExit", code: 0 }, { type: "brokerReplaced" },
     { type: "start" }, ...spawn, { type: "observeReady", epoch: 3 }, { type: "signedOut" }, { type: "brokerReplaced" }, { type: "observeExit", code: 0 },
   ]))
-  assert.deepStrictEqual([5, 6, 11, 12, 13, 14, 15, 21, 22, 23].map((at) => [steps[at]?.outcome, steps[at]?.state.phase, steps[at]?.state.afterExit, steps[at]?.state.epoch, steps[at]?.state.attempt, steps[at]?.out]), [
+  try Effect.try(() => assert.deepStrictEqual([5, 6, 11, 12, 13, 14, 15, 21, 22, 23].map((at) => [steps[at]?.outcome, steps[at]?.state.phase, steps[at]?.state.afterExit, steps[at]?.state.epoch, steps[at]?.state.attempt, steps[at]?.out]), [
     ["accepted", { tag: "Stopping" }, { tag: "Start" }, 1, 0, [{ tag: "Kill", epoch: 1 }]],
     ["accepted", { tag: "Starting", stage: "Checking" }, { tag: "Stop" }, 2, 0, [{ tag: "Check", epoch: 2, account: "account-a", delayMs: 0 }]],
     ["accepted", { tag: "Stopping" }, { tag: "Start" }, 2, 0, [{ tag: "Kill", epoch: 2 }]],
@@ -523,7 +529,7 @@ it.effect(`A replaced mail broker restarts a starting or running agent without c
     ["accepted", { tag: "Stopping" }, { tag: "Fail", cause: "Credential" }, 3, 0, [{ tag: "Kill", epoch: 3 }]],
     ["refused", { tag: "Stopping" }, { tag: "Fail", cause: "Credential" }, 3, 0, []],
     ["accepted", { tag: "Failed", cause: "Credential" }, { tag: "Stop" }, 3, 0, []],
-  ])
+  ]))
 }, 120_000)
 
 it.effect(`See a failed agent even when I silence its status: starting, running and stopping keep the status channel, and only the failure moves the notice to the alerts channel (spec/os/agentService/lifecycle.md, "Story: See a failed agent even when I silence its status"; spec/os/agentService/lifecycle.md, "A failed agent's notice is on the alerts channel with the failure words, and a starting, running or stopping agent's on the status channel")`, effect () => {
@@ -534,7 +540,7 @@ it.effect(`See a failed agent even when I silence its status: starting, running 
     { type: "start" }, ...spawn, { type: "observeExit", code: 78 },
     { type: "start" }, { type: "signedOut" },
   ]))
-  assert.deepStrictEqual(steps.map((step) => [step.outcome, step.state.phase.tag, step.state.notice]), [
+  try Effect.try(() => assert.deepStrictEqual(steps.map((step) => [step.outcome, step.state.phase.tag, step.state.notice]), [
     ["accepted", "Stopped", "NoNotice"],
     ["accepted", "Starting", "StatusChannel"],
     ["accepted", "Starting", "StatusChannel"],
@@ -550,11 +556,11 @@ it.effect(`See a failed agent even when I silence its status: starting, running 
     ["accepted", "Failed", "AlertsChannel"],
     ["accepted", "Starting", "StatusChannel"],
     ["accepted", "Failed", "AlertsChannel"],
-  ])
+  ]))
 }, 120_000)
 
 it.effect('The service writes to the agent socket only when the kernel names this app as its peer, as the rule decides for every peer (spec/os/agentService/channel.md, "The token is written only to a socket whose peer is this app")', effect () => {
   const answers = try Effect.try(() => peerAnswers())
-  assert.deepStrictEqual(answers.map((answer) => [answer.peer, answer.appUid, answer.trusted]), [[1, 1, true], [1, 2, false], [2, 1, false], [2, 2, true], [null, 1, false], [null, 2, false]])
-  assert.deepStrictEqual(answers.map((answer) => peerTrusted(answer.peer === null ? { tag: "PeerUnread" } : { tag: "PeerOfUser", uid: answer.peer }, answer.appUid)), answers.map((answer) => answer.trusted))
+  try Effect.try(() => assert.deepStrictEqual(answers.map((answer) => [answer.peer, answer.appUid, answer.trusted]), [[1, 1, true], [1, 2, false], [2, 1, false], [2, 2, true], [null, 1, false], [null, 2, false]]))
+  try Effect.try(() => assert.deepStrictEqual(answers.map((answer) => peerTrusted(answer.peer === null ? { tag: "PeerUnread" } : { tag: "PeerOfUser", uid: answer.peer }, answer.appUid)), answers.map((answer) => answer.trusted)))
 }, 120_000)

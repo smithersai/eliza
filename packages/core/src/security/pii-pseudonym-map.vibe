@@ -86,7 +86,7 @@ export effect function assertValidSnapshot(
   const s = snapshot as Partial<PseudonymMapSnapshot>
   if (s.version !== 1) {
     throw new PseudonymMapIntegrityError(
-      `unsupported snapshot version ${JSON.stringify(s.version)}`,
+      `unsupported snapshot version ${(try orDie(Effect.try(() => JSON.stringify(s.version))))}`,
     )
   }
   if (typeof s.salt !== "string" || s.salt.length === 0) {
@@ -110,13 +110,13 @@ export effect function assertValidSnapshot(
     }
     if (clusterIds.has(cluster.clusterId)) {
       throw new PseudonymMapIntegrityError(
-        `duplicate cluster ${JSON.stringify(cluster.clusterId)}`,
+        `duplicate cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))}`,
       )
     }
     clusterIds.add(cluster.clusterId)
     if (typeof cluster.kind !== "string" || cluster.kind.length === 0) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has no kind`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has no kind`,
       )
     }
     if (
@@ -124,13 +124,13 @@ export effect function assertValidSnapshot(
       || cluster.pseudonym.length === 0
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has no pseudonym`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has no pseudonym`,
       )
     }
     const pseudonymLower = cluster.pseudonym.toLowerCase()
     if (pseudonymsLower.has(pseudonymLower)) {
       throw new PseudonymMapIntegrityError(
-        `pseudonym ${JSON.stringify(cluster.pseudonym)} is shared by two clusters (mapping is no longer bijective)`,
+        `pseudonym ${(try orDie(Effect.try(() => JSON.stringify(cluster.pseudonym))))} is shared by two clusters (mapping is no longer bijective)`,
       )
     }
     pseudonymsLower.add(pseudonymLower)
@@ -139,7 +139,7 @@ export effect function assertValidSnapshot(
       || cluster.aliases.some((a) => typeof a !== "string")
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has malformed aliases`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has malformed aliases`,
       )
     }
     if (
@@ -153,7 +153,7 @@ export effect function assertValidSnapshot(
       )
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has malformed identities`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has malformed identities`,
       )
     }
     for (const identity of cluster.identities as readonly PseudonymClusterIdentity[]) {
@@ -170,12 +170,12 @@ export effect function assertValidSnapshot(
       || cluster.evidence.some((e) => typeof e !== "string")
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has malformed evidence`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has malformed evidence`,
       )
     }
     if (typeof cluster.firstSeen !== "number") {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has no firstSeen`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has no firstSeen`,
       )
     }
     if (
@@ -183,7 +183,7 @@ export effect function assertValidSnapshot(
       || cluster.rulesetVersion.length === 0
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has no rulesetVersion`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has no rulesetVersion`,
       )
     }
     if (
@@ -191,7 +191,7 @@ export effect function assertValidSnapshot(
       || cluster.supersededPseudonyms.some((p) => typeof p !== "string")
     ) {
       throw new PseudonymMapIntegrityError(
-        `cluster ${JSON.stringify(cluster.clusterId)} has malformed supersededPseudonyms`,
+        `cluster ${(try orDie(Effect.try(() => JSON.stringify(cluster.clusterId))))} has malformed supersededPseudonyms`,
       )
     }
   }

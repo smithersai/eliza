@@ -1,4 +1,5 @@
 // spec/os/signIn/cloudRequests.md, "A cancel disconnects only the page's own call still in flight, which then settles once as cancelled"; spec/os/signIn/cloudRequests.md, "A Mail route is sent only with the lease, never with the device key"; spec/os/signIn/cloudRequests.md, "A request is sent only to the deployment origin, admitted by the gate, with headers its route admits"; spec/os/signIn/cloudRequests.md, "A reply body up to 8 MiB returns inline, up to 64 MiB through a one-use cache grant, and a larger one is refused"; spec/os/signIn/cloudRequests.md, "Only an HTTPS page on the web host or a listed payment or consent host opens, in the system browser"
+import { uriComponent } from "@elizaos/total"
 import { replyLimit } from "../../gen/os__signIn__cloudRequests.ts"
 import { type BridgeUnavailable, MalformedReply, NativeRejection, nativeCall, rejectionCode, settled } from "./bridge.vibe"
 import type { BodyGrantId, CloudClient, CloudFailure, CloudReply, CloudRequest, ElizaCloudPlugin, ExternalLinkOptions } from "./definitions/cloud.ts"
@@ -108,7 +109,7 @@ effect function answer<A, I>(method: string, shape: Schema.Codec<A, I>, run: () 
 }
 
 function targetOf(request: CloudRequest): string {
-  const pairs = Object.entries(request.query ?? {}).map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+  const pairs = Object.entries(request.query ?? {}).map(([key, value]) => `${uriComponent(key)}=${uriComponent(value)}`)
   return pairs.length === 0 ? request.path : `${request.path}?${pairs.join("&")}`
 }
 
@@ -138,7 +139,7 @@ effect function requested(plugin: ElizaCloudPlugin, request: CloudRequest, id: s
     method,
     target: targetOf(request),
     headers: request.headers ?? {},
-    ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
+    ...(request.body === undefined ? {} : { body: (try orDie(Effect.try(() => JSON.stringify(request.body)))) }),
     ...(environment === undefined ? {} : { environment }),
     ...(id === undefined ? {} : { id }),
     ...(request.expectedCredentialId === undefined ? {} : { expectedCredentialId: request.expectedCredentialId }),

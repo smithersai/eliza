@@ -109,7 +109,7 @@ effect function exchange(request: HttpClientRequest.HttpClientRequest, maxBytes:
 export effect function googleJson(access: string, method: GoogleMethod, path: string, options: JsonOptions = {}): unknown!GoogleFailure!GoogleContext {
   const google = try googleProfile()
   let request = HttpClientRequest.make(method)(`${google.apiUrl}${path}`).pipe(HttpClientRequest.bearerToken(access), HttpClientRequest.acceptJson)
-  if (options.body !== undefined) request = HttpClientRequest.bodyText(request, JSON.stringify(options.body), "application/json")
+  if (options.body !== undefined) request = HttpClientRequest.bodyText(request, (try orDie(Effect.try(() => JSON.stringify(options.body)))), "application/json")
   if (options.ifMatch !== undefined) request = HttpClientRequest.setHeader(request, "if-match", options.ifMatch)
   const answer = try exchange(request, options.maxBytes ?? defaultMaxBytes)
   if (answer.status >= 200 && answer.status < 300) return answer.body
@@ -133,7 +133,7 @@ effect function sealingOnly<A>(program: A!(SecretMissing | SealingFailed)!Deploy
 }
 
 export effect function sealTokens(tokens: GoogleTokens): string!SealingFailed!Deployment {
-  return try sealingOnly(seal("google-tokens", JSON.stringify(tokens)))
+  return try sealingOnly(seal("google-tokens", (try orDie(Effect.try(() => JSON.stringify(tokens))))))
 }
 
 export effect function openTokens(sealed: string): GoogleTokens!SealingFailed!Deployment {
@@ -163,7 +163,8 @@ export effect function refreshWith(refreshToken: string, clientId: string, clien
 export effect function refreshAccess(sealedTokens: string): Refreshed!(GoogleFailure | SealingFailed)!GoogleContext {
   const google = try googleProfile()
   const held = try openTokens(sealedTokens)
-  const secret = try orDie((try Deployment).secret(google.clientSecretEnv))
+  const tried1 = try Deployment
+  const secret = try orDie((try orDie(Effect.try(() => (tried1).secret(google.clientSecretEnv)))))
   const reply = try refreshWith(held.refreshToken, google.clientId, secret)
   const now = try Clock.currentTimeMillis
   const tokens: GoogleTokens = { refreshToken: reply.refresh_token ?? held.refreshToken, accessToken: reply.access_token, expiresAt: now + reply.expires_in * millisPerSecond }

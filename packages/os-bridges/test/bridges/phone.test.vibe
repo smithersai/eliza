@@ -574,7 +574,7 @@ it.effect("retired voicemail callbacks stay inert while a replacement waits for 
 it.effect("carries an exact listed voicemail witness and preserves a definitive stale result", () => effect {
   const phone = device({ voicemailGrant: true, sources: "ready" })
   const native = androidTelephony(phone)
-  const witness = `v1:${"a".repeat(64)}`
+  const witness = `v1:${(try orDie(Effect.try(() => "a".repeat(64))))}`
   const offered: unknown[] = []
   let publishesWitness = true
   const client = phoneClient({

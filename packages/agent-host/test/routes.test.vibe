@@ -1,4 +1,5 @@
 // spec/agent/access/routes.md, "Story: Admit only the routes a product lists"
+import { jsonText, repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { flatParam, pathLimit } from "../gen/agent__access__routes.ts"
 import { createRouter } from "../src/access/router.vibe"
@@ -52,8 +53,8 @@ it('A list refused whole leaves a gate that refuses everything (spec/agent/acces
   ]
   for (const list of refused) {
     assert.strictEqual(gate.load(flat).tag, "Loaded")
-    assert.strictEqual(gate.load(list).tag, "Refused", JSON.stringify(list))
-    assert.strictEqual(gate.admit(status).tag, "RouteRefused", JSON.stringify(list))
+    assert.strictEqual(gate.load(list).tag, "Refused", jsonText(list))
+    assert.strictEqual(gate.admit(status).tag, "RouteRefused", jsonText(list))
   }
 })
 
@@ -80,12 +81,12 @@ it('A pinned ownerVisibleOnly=1 must be present with its value and no undeclared
 })
 
 it('A stream call matches only a streaming route and a buffered call only a buffered one (spec/agent/access/routes.md, "A request matches a route by method, delivery, every segment and every query key")', () => {
-  const body = JSON.stringify({ text: "hi" })
+  const body = jsonText({ text: "hi" })
   assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages/stream", body, true)), "Admitted")
   assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages/stream", body, false)), "RouteRefused")
   assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", body, false)), "Admitted")
   assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", body, true)), "RouteRefused")
-  assert.strictEqual(tag(flat, call("POST", `/api/conversations/${"c".repeat(129)}/messages`, body)), "RouteRefused")
+  assert.strictEqual(tag(flat, call("POST", `/api/conversations/${repeated("c", 129)}/messages`, body)), "RouteRefused")
 })
 
 it('A flawed request or body is refused before any route is tried (spec/agent/access/routes.md, "A flawed request is refused before any route is tried")', () => {
@@ -104,19 +105,19 @@ it('A flawed request or body is refused before any route is tried (spec/agent/ac
     call("GET", "/api/records/tasks?ownerVisibleOnly=1&view=%E0%A4%A"),
     call("GET", "/api/./status"),
     call("GET", "/api//status"),
-    call("GET", `/api/records/tasks?ownerVisibleOnly=1&view=${"w".repeat(pathLimit)}`),
+    call("GET", `/api/records/tasks?ownerVisibleOnly=1&view=${repeated("w", pathLimit)}`),
     call("HEAD", "/api/status"),
   ]
   for (const request of refused) assert.strictEqual(tag(list, request), "RouteRefused", request.target.slice(0, 80))
   const fits = "/api/records/tasks?ownerVisibleOnly=1&view="
-  assert.strictEqual(tag(list, call("GET", fits + "w".repeat(pathLimit - fits.length))), "Admitted")
-  assert.strictEqual(tag(list, call("GET", fits + "w".repeat(pathLimit - fits.length + 1))), "RouteRefused")
+  assert.strictEqual(tag(list, call("GET", fits + repeated("w", pathLimit - fits.length))), "Admitted")
+  assert.strictEqual(tag(list, call("GET", fits + repeated("w", pathLimit - fits.length + 1))), "RouteRefused")
 })
 
 it.effect('A matched body over its route limit is too large and answered 413 (spec/agent/access/routes.md, "The first matching route of the claiming group admits a request, or finds its body too large")', effect () => {
-  const body = JSON.stringify({ text: "a longer message" })
-  assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", body)), "TooLarge")
-  assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", JSON.stringify({ text: "short" }))), "Admitted")
+  const body = (try orDie(Effect.try(() => JSON.stringify({ text: "a longer message" }))))
+  try Effect.try(() => assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", body)), "TooLarge"))
+  try Effect.try(() => assert.strictEqual(tag(flat, call("POST", "/api/conversations/c1/messages", JSON.stringify({ text: "short" }))), "Admitted"))
   const router = try Effect.try(() => createRouter({
     token: Redacted.make("launch-token"),
     epoch: 1,
@@ -124,5 +125,5 @@ it.effect('A matched body over its route limit is too large and answered 413 (sp
     routes: flat.map((route) => ({ ...route, method: route.method as "POST" | "GET", handler: () => ({ status: 200, body: {} }) })),
   }))
   const answer = try host("route over its limit", () => router({ ...call("POST", "/api/conversations/c1/messages", body), authorization: "Bearer launch-token" }, new AbortController().signal))
-  assert.strictEqual(answer.status, 413)
+  try Effect.try(() => assert.strictEqual(answer.status, 413))
 })

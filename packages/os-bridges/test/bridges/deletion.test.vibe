@@ -1,4 +1,5 @@
 // spec/os/android/deletionWindow.md, "Story: Undo a reviewed deletion before it is sent"; spec/os/android/deferredDeletion.md, "Story: Keep one winner between Undo and the provider"; spec/os/android/deferredDeletion.md, "Story: Undo a deleted message, conversation, voicemail or contact"; spec/os/android/reset.md, "Story: Erase the app's data only after I confirm"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { MalformedReply } from "../../src/bridges/bridge.vibe"
 import {
@@ -151,8 +152,8 @@ effect function refusal(call: () => Promise<unknown>) {
   return cause
 }
 
-const scope = "a".repeat(64)
-const hash = "b".repeat(64)
+const scope = repeated("a", 64)
+const hash = repeated("b", 64)
 
 it.live("A reviewed deletion keeps Undo for ten seconds on its review clock, and Undo and the provider have one winner (spec/os/android/deletionWindow.md, \"Story: Undo a reviewed deletion before it is sent\"; spec/os/android/deletionWindow.md, \"The notice offers Undo only while Undo can still win, and never for an uncertain outcome\")", () => effect {
   const clock: DeletionClock = { continuity: "boot-1", elapsed: 1_000, wall: 1_800_000_000_000 }
@@ -274,8 +275,8 @@ it.live("A deleted message, conversation, voicemail or contact is hidden from it
       { id: "op-1", kind: "message", phase: "queued", window: "open", target: { id: "sms:11", kind: "sms", threadId: "thread:1", date: 1000 } },
       { id: "op-2", kind: "thread", phase: "queued", window: "expired", target: { threadId: "thread:2", through: 500 } },
       { id: "op-3", kind: "voicemail", phase: "queued", window: "clock-changed", target: { id: "13" } },
-      { id: "op-4", kind: "contact", phase: "paused", blocked: "role-required", target: { id: "1", version: "a".repeat(64) } },
-      { id: "op-5", kind: "contact", phase: "undone", target: { id: "2", version: "b".repeat(64) } },
+      { id: "op-4", kind: "contact", phase: "paused", blocked: "role-required", target: { id: "1", version: (try orDie(Effect.try(() => "a".repeat(64)))) } },
+      { id: "op-5", kind: "contact", phase: "undone", target: { id: "2", version: (try orDie(Effect.try(() => "b".repeat(64)))) } },
       { id: "op-6", kind: "calendar", phase: "queued", window: "open", target: { id: "event-1" } },
     ],
   }

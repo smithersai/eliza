@@ -1,4 +1,5 @@
 // spec/calendar/linkedSync.md, "Story: Link my resident calendar to a verified provider destination"; spec/calendar/linkedSync.md, "A link writes only to a verified owner destination, and a saved destination never switches"; spec/calendar/linkedSync.md, "Report sync only after a current control and mapping readback"; spec/calendar/linkedSync.md, "Story: Pause, resume or recover without replacing a newer sync decision"; spec/calendar/linkedSync.md, "A control transition checks revision and writes its receipt atomically"; spec/calendar/linkedSync.md, "Failed control writes preserve the previously committed row"; spec/calendar/linkedSync.md, "Story: Keep a link local or move it to the selected destination only while sync is drained"; spec/calendar/linkedSync.md, "A mapping edit commits only while paused with no admitted dispatch, against the exact revision"; spec/calendar/linkedSync.md, "A mapping receipt replays only the same request at its committed revision"
+import { jsonText } from "@elizaos/total"
 import {
   apply, decodeState, editedMapping, initial, linkChoice, mappingEditAllowed, mappingReplay, mayWriteDestination, replayControl, syncReport,
   type ControlLedger, type ControlOp, type DestinationChoice, type DestinationEvidence, type LinkMapping, type MappingEditOp, type MappingReceipt,
@@ -113,10 +114,10 @@ const reports: Record<string, LinkedCalendarSyncReport> = {
 const refused = (code: string, message: string) => new LinkedControlRefused({ code, message })
 const rejected = () => refused("LINKED_CALENDAR_CONTROL_TRANSITION_REJECTED", "Calendar sync changed or is not ready for this transition. Refresh its review.")
 const invalid = () => refused("LINKED_CALENDAR_CONTROL_INVALID", "The saved calendar sync control is invalid.")
-const destinationName = (destination: LinkedCalendarDestination) => JSON.stringify(["destination", destination.connectorAccountId, destination.providerCalendarId])
+const destinationName = (destination: LinkedCalendarDestination) => jsonText(["destination", destination.connectorAccountId, destination.providerCalendarId])
 const sameDestination = (left: LinkedCalendarDestination | null, right: LinkedCalendarDestination | null) =>
   left !== null && right !== null && left.connectorAccountId === right.connectorAccountId && left.providerCalendarId === right.providerCalendarId
-const reviewOf = (mapping: LinkedCalendarMapping) => JSON.stringify([mapping.linkId, mapping.localEventId, mapping.destination?.connectorAccountId ?? null,
+const reviewOf = (mapping: LinkedCalendarMapping) => jsonText([mapping.linkId, mapping.localEventId, mapping.destination?.connectorAccountId ?? null,
   mapping.destination?.providerCalendarId ?? null, mapping.providerEventId, mapping.handoffKey, mapping.localOnly, mapping.staged, mapping.state])
 // eslint-disable-next-line no-control-regex -- Link control text excludes C0 controls and DEL.
 const plain = (value: unknown, max = 1024) => typeof value === "string" && value.trim() !== "" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value)
@@ -149,7 +150,7 @@ export function destinationWritable(check: LinkedCalendarDestinationCheck): bool
 
 export effect function controlOperationKey(owner: string, operation: LinkedCalendarControlRequest["operation"] | "retain_local" | "rebind", revision: number,
   destination: LinkedCalendarDestination | null): string!CalendarSyncRefused {
-  return `linked-calendar-control:${try digestText(JSON.stringify([owner, operation, revision, destination?.connectorAccountId ?? null, destination?.providerCalendarId ?? null]))}`
+  return `linked-calendar-control:${try digestText((try orDie(Effect.try(() => JSON.stringify([owner, operation, revision, destination?.connectorAccountId ?? null, destination?.providerCalendarId ?? null])))))}`
 }
 
 export effect function linkedCalendarControl(ports: LinkedCalendarControlPorts) {
@@ -283,7 +284,7 @@ export effect function linkedCalendarControl(ports: LinkedCalendarControlPorts) 
       ? [request.destination?.connectorAccountId.trim() ?? null, request.destination?.providerCalendarId.trim() ?? null]
       : request.operation === "recover" ? [request.dispatchReference] : []
     const normalized = [request.operation, request.expectedRevision, request.review ?? null, ...detail]
-    return try mapError(digestText(JSON.stringify(normalized)), () => invalid())
+    return try mapError(digestText((try orDie(Effect.try(() => JSON.stringify(normalized))))), () => invalid())
   }
 
   return {
@@ -362,7 +363,7 @@ export effect function linkedCalendarControl(ports: LinkedCalendarControlPorts) 
       if (!mappingEditAllowed(control, modelMapping, modelEdit)) throw refused("LINKED_CALENDAR_MAPPING_EDIT_REJECTED", "Pause sync and let it drain before changing this link.")
       const edited = editedMapping(modelMapping, modelEdit)
       const keyId = intern(names, `key:${operationKey}`)
-      const fingerprintId = intern(names, `fingerprint:${try mapError(digestText(JSON.stringify([edit.linkId, op, edit.expectedRevision, requestDestination])), invalid)}`)
+      const fingerprintId = intern(names, `fingerprint:${try mapError(digestText((try orDie(Effect.try(() => JSON.stringify([edit.linkId, op, edit.expectedRevision, requestDestination]))))), invalid)}`)
       const ledger = try mapError(apply(document.ledger, { type: "commitReviewed", op: "PauseControl", operationKey: keyId, fingerprint: fingerprintId, casSaved: true,
         proof: { authority: ports.authority(), lexicalRequest: true, expectedRevision: edit.expectedRevision, wantsDestination: control.destination,
           destinationVerified: true, mappingsCompatible: true, dispatchActive: false, linkExact: true, recoverySettled: true, capturedToken: control.pendingToken } }), rejected)

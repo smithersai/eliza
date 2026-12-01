@@ -302,12 +302,12 @@ effect function refuse(holds: boolean, reason: string) {
 }
 
 export effect function adbSerial(value: string) {
-  try refuse(SERIAL.test(value), `invalid adb serial ${JSON.stringify(value)}`)
+  try refuse(SERIAL.test(value), `invalid adb serial ${(try orDie(Effect.try(() => JSON.stringify(value))))}`)
   return value as AdbSerial
 }
 
 export effect function androidPackage(value: string) {
-  try refuse(PACKAGE.test(value), `invalid Android package ${JSON.stringify(value)}`)
+  try refuse(PACKAGE.test(value), `invalid Android package ${(try orDie(Effect.try(() => JSON.stringify(value))))}`)
   return value as AndroidPackage
 }
 
@@ -423,7 +423,7 @@ effect function writeExclusive(file: string, content: string) {
 effect function withMutationLock<A, E, R>(leasePath: string, body: A!E!R) {
   const files = try FileSystem.FileSystem
   const lockPath = `${leasePath}.lock`
-  const own = JSON.stringify({ pid: processId(), token: uniqueToken() })
+  const own = (try orDie(Effect.try(() => JSON.stringify({ pid: processId(), token: uniqueToken() }))))
   const started = try Clock.currentTimeMillis
   while (!(try writeExclusive(lockPath, own))) {
     const held = try snapshot(lockPath)
@@ -475,7 +475,7 @@ effect function claim(deviceKey: string, leasePath: string, options: LeaseOption
     const temporary = `${leasePath}.${processId()}.${uniqueToken()}.tmp`
     try scoped(effect {
       const pending = try files.open(temporary, { flag: "wx", mode: 0o600 })
-      try pending.writeAll(new TextEncoder().encode(`${JSON.stringify(lease, null, 2)}\n`))
+      try pending.writeAll(new TextEncoder().encode(`${(try orDie(Effect.try(() => JSON.stringify(lease, null, 2))))}\n`))
       try pending.sync
     })
     const link = effect {
@@ -539,7 +539,7 @@ export effect function markDeviceLeaseForWrites(held: DeviceLease) {
       throw new LeaseLockConflict({ lockPath: held.path })
     }
     if (current.lease.writeMarked !== true) {
-      try writeDurableDeviceState(held.path, `${JSON.stringify({ ...current.lease, writeMarked: true }, null, 2)}\n`)
+      try writeDurableDeviceState(held.path, `${(try orDie(Effect.try(() => JSON.stringify({ ...current.lease, writeMarked: true }, null, 2))))}\n`)
     }
   })
 }
@@ -584,7 +584,7 @@ export effect function requireCallerLease(held: DeviceLease, deviceKey: string, 
   try refuse(held.path === deviceLeasePath(deviceKey, stateDir), "the lease is not this device's")
   try refuse(held.lease.pid === processId(), "the caller must own the lease")
   try refuse(held.lease.ttlMs === HELD_FOR_THE_RUN, "the caller's lease must cover the whole run")
-  try refuse(current.kind === "parsed" && JSON.stringify(current.lease) === JSON.stringify(held.lease), "the device lease changed")
+  try refuse(current.kind === "parsed" && (try orDie(Effect.try(() => JSON.stringify(current.lease)))) === (try orDie(Effect.try(() => JSON.stringify(held.lease)))), "the device lease changed")
   try refuse(leaseActive(held.lease, now), "the caller's lease is stale")
 }
 
@@ -1309,7 +1309,7 @@ export effect function runIsolatedAndroidTest(options: IsolatedTestOptions) {
       }
       report.cleanupErrors = cleanupErrors
       const reportFile = path.join(options.directory, "verification.json")
-      try files.writeFileString(reportFile, `${JSON.stringify(report, null, 2)}\n`)
+      try files.writeFileString(reportFile, `${(try orDie(Effect.try(() => JSON.stringify(report, null, 2))))}\n`)
       const clean = report.cleaned === true && report.homeUnchanged === true && (!cuttlefish || report.browserUnchanged === true) && cleanupErrors.length === 0
       if (Exit.isSuccess(outcome) && !clean) throw new IsolatedTestFailed({ reason: "Isolated test cleanup or HOME verification failed", report: reportFile })
     }

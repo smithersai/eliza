@@ -82,7 +82,7 @@ effect function providerRead<A>(path: string, schema: Schema.Codec<A>, plan: str
   const deployment = try Deployment
   const billing = deployment.settings.billing
   if (billing === undefined) throw new CatalogMismatch({ plan, problem: "billing is not configured" })
-  const key = try deployment.secret(billing.secretKeyEnv)
+  const key = try (try orDie(Effect.try(() => deployment.secret(billing.secretKeyEnv))))
   const client = try HttpClient.HttpClient
   return effect {
     const response = try client.get(`${billing.apiUrl}${path}`, { headers: { authorization: `Bearer ${key}` } })
@@ -95,8 +95,8 @@ effect function providerRead<A>(path: string, schema: Schema.Codec<A>, plan: str
 }
 
 effect function observePrice(wire: PaidPlanKey, binding: PlanBinding): ObservedPrice!(CatalogMismatch | SecretMissing)!(Deployment | HttpClient.HttpClient) {
-  const price = try providerRead(`/v1/prices/${encodeURIComponent(binding.priceId)}`, ProviderPrice, wire)
-  const product = try providerRead(`/v1/products/${encodeURIComponent(binding.productId)}`, ProviderProduct, wire)
+  const price = try providerRead(`/v1/prices/${(try orDie(Effect.try(() => encodeURIComponent(binding.priceId))))}`, ProviderPrice, wire)
+  const product = try providerRead(`/v1/products/${(try orDie(Effect.try(() => encodeURIComponent(binding.productId))))}`, ProviderProduct, wire)
   return {
     active: price.active,
     currency: price.currency === "usd" && !Object.keys(price.currency_options ?? {}).some((currency) => currency !== "usd") ? "Usd" : "OtherCurrency",

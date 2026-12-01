@@ -319,12 +319,13 @@ function googleMapsProvider(settings: GoogleSettings): MapsProvider {
   const url = (host: "places" | "maps" | "routes" | "tile", path: string) => `${base.replace("{host}", host)}${path}`
 
   effect function apiKey() {
-    return try orDie((try Deployment).secret(settings.apiKeyEnv))
+    const tried1 = try Deployment
+    return try orDie((try orDie(Effect.try(() => (tried1).secret(settings.apiKeyEnv)))))
   }
 
   effect function google(path: string, fields: string, body: object) {
     const key = try apiKey()
-    return HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders({ "x-goog-api-key": key, "x-goog-fieldmask": fields }), HttpClientRequest.bodyText(JSON.stringify(body), "application/json"))
+    return HttpClientRequest.post(path).pipe(HttpClientRequest.setHeaders({ "x-goog-api-key": key, "x-goog-fieldmask": fields }), HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify(body)))), "application/json"))
   }
 
   effect function places(replies: ReadonlyArray<GooglePlace>) {
@@ -354,7 +355,7 @@ function googleMapsProvider(settings: GoogleSettings): MapsProvider {
   effect function createTileSession(): TileSession!Refused!MapsContext {
     const key = try apiKey()
     const request = HttpClientRequest.post(url("tile", "/v1/createSession"), { urlParams: { key } }).pipe(
-      HttpClientRequest.bodyText(JSON.stringify({ mapType: "roadmap", language: "en-US", region: "US", scale: "scaleFactor2x", highDpi: true }), "application/json"))
+      HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify({ mapType: "roadmap", language: "en-US", region: "US", scale: "scaleFactor2x", highDpi: true })))), "application/json"))
     const got = send({ observed: 0 }, request, 0) catch effect (stop) => { throw new Refused({ code: stop._tag === "Refused" ? stop.code : "ProviderUnavailable" }) }
     const reply = try decoded(got, SessionReply)
     const token = reply.session
@@ -454,7 +455,7 @@ function googleMapsProvider(settings: GoogleSettings): MapsProvider {
     details: (request) => metered(effect (meter) => {
       if (!placeId.test(request.id)) return single(undefined)
       const key = try apiKey()
-      const got = try send(meter, HttpClientRequest.get(url("places", `/v1/places/${encodeURIComponent(request.id)}`)).pipe(HttpClientRequest.setHeaders({ "x-goog-api-key": key, "x-goog-fieldmask": detailFields })), detailsPrice, [400])
+      const got = try send(meter, HttpClientRequest.get(url("places", `/v1/places/${(try orDie(Effect.try(() => encodeURIComponent(request.id))))}`)).pipe(HttpClientRequest.setHeaders({ "x-goog-api-key": key, "x-goog-fieldmask": detailFields })), detailsPrice, [400])
       if (got.status === 404) return single(undefined)
       if (got.status === 400) throw new Lost({ cause: "status 400", code: placeIdRefused("PlaceDetails", got.status, refusesTheArgument(got.bytes)) ? "InvalidRequest" : "ProviderInvalidResponse" })
       const [place] = try places([try decoded(got, GooglePlace)])
@@ -491,7 +492,7 @@ function googleMapsProvider(settings: GoogleSettings): MapsProvider {
           providerId: "google", from: request.from, to: request.to, mode: request.mode, geometry: simplified(geometry, steps), distanceMeters,
           durationSeconds, steps, attribution: googleAttribution, traffic: live ? "live" : "none", ...(live && staticSeconds !== undefined ? { staticDurationSeconds: staticSeconds } : {}),
         } as const
-        const built = { id: routeId(JSON.stringify({ index, departAt, ...candidate })), ...candidate, fetchedAt: now }
+        const built = { id: routeId((try orDie(Effect.try(() => JSON.stringify({ index, departAt, ...candidate }))))), ...candidate, fetchedAt: now }
         if (!isRoute(built)) throw new Refused({ code: "ProviderInvalidResponse" })
         found.push(built)
       }

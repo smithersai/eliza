@@ -104,12 +104,12 @@ export function meteredChatStream({ upstream, publicModelId, quoted, holdKey, pr
       const billed = try billedFromUsage(usage)
       if (billed.tag === "Reported") {
         reported = billed.counts
-        if (includeUsage) usageFrame = chunkFrame(JSON.stringify({ ...served, choices: [], usage }))
+        if (includeUsage) usageFrame = chunkFrame((try orDie(Effect.try(() => JSON.stringify({ ...served, choices: [], usage })))))
       }
     }
     if (payload.choices.length === 0) return undefined
     for (const choice of payload.choices) deliveredChars += deliveredCharsOf(choice)
-    return encoder.encode(chunkFrame(JSON.stringify(served)))
+    return encoder.encode(chunkFrame((try orDie(Effect.try(() => JSON.stringify(served))))))
   })).pipe(Stream.filter((bytes) => bytes !== undefined))
   const terminal = Stream.suspend(() => settled ? Stream.empty : Stream.fail(new ProviderInvalidResponse()))
 
@@ -118,7 +118,7 @@ export function meteredChatStream({ upstream, publicModelId, quoted, holdKey, pr
       failed = true
       const refusal = failure instanceof ProviderInvalidResponse || failure instanceof ProviderUnreachable || failure instanceof ProviderTimedOut || failure instanceof ProviderRefused
         ? providerRefusal(failure, try Clock.currentTimeMillis) : refused("ServiceUnavailable")
-      return encoder.encode(errorFrame(JSON.stringify(refusalBody(refusal.refusal))) + doneFrame)
+      return encoder.encode(errorFrame((try orDie(Effect.try(() => JSON.stringify(refusalBody(refusal.refusal)))))) + doneFrame)
     })),
     Stream.ensuring(effect {
       if (settled) return

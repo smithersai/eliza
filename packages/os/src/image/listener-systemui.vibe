@@ -186,7 +186,7 @@ export effect function prepareListenerSystemuiSet(source: string, output: string
       receipts.push(try verify(derived, "after", bundle, selected))
     }
     const evidence = receipts.length === 1 ? receipts[0] : { schema: 1, receipts, systemUiCompiled: false, imageBuilt: false }
-    try files.writeFileString(path.join(derived, "derived-source.json"), `${JSON.stringify(evidence, null, 2)}
+    try files.writeFileString(path.join(derived, "derived-source.json"), `${(try orDie(Effect.try(() => JSON.stringify(evidence, null, 2))))}
 `, { flag: "wx" })
     if (try files.exists(target)) throw new ListenerSourceRefused({ reason: "Derived SystemUI output already exists" })
     try files.rename(derived, target)

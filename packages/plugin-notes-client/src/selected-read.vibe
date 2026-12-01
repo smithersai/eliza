@@ -139,7 +139,7 @@ function fields(note: Note): Fields {
 effect function reviewedFields(note: Note): Fields!NotesReadRefused {
   const value = fields(note)
   if (note.kind === "list" || (value.title.trim() === "" && value.body.trim() === "")) throw new NotesReadRefused({ code: "not_shareable" })
-  if (!transferFieldsAdmitted(value.title.length, value.body.length, new TextEncoder().encode(JSON.stringify(value)).byteLength,
+  if (!transferFieldsAdmitted(value.title.length, value.body.length, new TextEncoder().encode((try orDie(Effect.try(() => JSON.stringify(value))))).byteLength,
     !value.title.includes("\0") && !value.body.includes("\0"))) throw new NotesReadRefused({ code: "oversize" })
   return value
 }

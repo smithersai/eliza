@@ -1,4 +1,5 @@
 // spec/os/image/verification.md, "Story: Know whether a booted image is what I staged"; spec/os/image/qualification.md, "Story: Qualify a device read-only"
+import { jsonText } from "@elizaos/total"
 import {
   clockAlarmActions,
   imageReport,
@@ -176,7 +177,7 @@ function stable(before: Snapshot, after: Snapshot, user: string): Reading {
   const pairs = [[before.paths, after.paths], [before.home, after.home]]
   if (required.some(([first, last, wanted]) =>
     (first !== undefined && wanted !== undefined && first !== wanted) || (last !== undefined && wanted !== undefined && last !== wanted))) return reading(false)
-  if (pairs.some(([first, last]) => first !== undefined && last !== undefined && JSON.stringify(first) !== JSON.stringify(last))) return reading(false)
+  if (pairs.some(([first, last]) => first !== undefined && last !== undefined && jsonText(first) !== jsonText(last))) return reading(false)
   if (pairs.some(([first, last]) => first === undefined || last === undefined) || required.some(([first, last]) => first === undefined || last === undefined)) return reading(undefined)
   return reading(true)
 }

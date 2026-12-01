@@ -1,4 +1,5 @@
 // spec/cloud/services/google/mailOperations.md, "Story: Change or send from my mailbox once, as I reviewed it"
+import { uriComponent } from "@elizaos/total"
 import { refused } from "../../http/refusal.vibe"
 import { googleJson } from "../../providers/google.vibe"
 import { composeAddress, composeMailboxAddress } from "../../google-read.vibe"
@@ -267,7 +268,7 @@ function recipientHeader(name: string, addresses: ReadonlyArray<string>): Readon
 }
 
 function dispositionName(name: string): string {
-  return encodeURIComponent(name).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
+  return uriComponent(name).replace(/['()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
 function mimeText(review: MailReview, requestId: string, binding: ReplyBinding | undefined, files: ReadonlyArray<File>): string {

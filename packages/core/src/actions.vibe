@@ -1,4 +1,5 @@
 // spec/core/actionPlanning.md, "Story: Plan and execute tool calls"
+import { jsonText } from "@elizaos/total"
 import { toActionParameterValue } from "./action-parameter-value.vibe"
 import { testSchemaPattern } from "./actions/validate-tool-args.vibe"
 import { type Foreign, thrown } from "./edge.vibe"
@@ -78,7 +79,7 @@ function formatActionCallExample(example: {
     assistantPayload.params = paramsByAction
   }
 
-  return `User: ${example.user}\nAssistant:\n${JSON.stringify(assistantPayload, null, 2)}`
+  return `User: ${example.user}\nAssistant:\n${jsonText(assistantPayload, null, 2)}`
 }
 
 export function composeActionCallExamples(
@@ -238,7 +239,7 @@ export function formatActions(actions: Action[], seed = "actions"): string {
     example: formatActionExampleSummary(action) ?? "",
   }))
 
-  return JSON.stringify({ actions: actionRows }, null, 2)
+  return jsonText({ actions: actionRows }, null, 2)
 }
 
 export function formatActionParameters(parameters: ActionParameter[]): string {

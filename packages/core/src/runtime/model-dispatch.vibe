@@ -1894,7 +1894,7 @@ effect function finishCallbackStream(
       src: "agent",
       agentId: core.runtime.agentId,
       model: model.modelKey,
-      duration: Number(elapsedTime.toFixed(2)),
+      duration: Number((try orDie(Effect.try(() => elapsedTime.toFixed(2))))),
       streaming: true,
     },
     "Model output (stream with callback complete)",
@@ -1963,7 +1963,7 @@ effect function finishResult(
       src: "agent",
       agentId: core.runtime.agentId,
       model: model.modelKey,
-      duration: Number(elapsedTime.toFixed(2)),
+      duration: Number((try orDie(Effect.try(() => elapsedTime.toFixed(2))))),
     },
     "Model output",
   )

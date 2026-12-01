@@ -53,8 +53,8 @@ function mutationOf(options: typeof Parameters.Type): GitHubMutation | undefined
 }
 
 export effect function githubRequest(token: Redacted.Redacted<string>, method: "GET" | "POST" | "PATCH", path: string, body?: object): unknown!GitHubUnavailable!HttpClient.HttpClient {
-  const request = HttpClientRequest.make(method)(`https://api.github.com${path}`).pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${Redacted.value(token)}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "elizaos-github" }))
-  const response = timeout(Effect.provideService(HttpClient.execute(body === undefined ? request : request.pipe(HttpClientRequest.bodyText(JSON.stringify(body), "application/json"))), FetchHttpClient.RequestInit, { redirect: "error" }), "30 seconds") catch effect () => { throw new GitHubUnavailable({ stage: "request", status: 0 }) }
+  const request = HttpClientRequest.make(method)(`https://api.github.com${path}`).pipe(HttpClientRequest.setHeaders({ Authorization: `Bearer ${(try orDie(Effect.try(() => Redacted.value(token))))}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "elizaos-github" }))
+  const response = timeout(Effect.provideService(HttpClient.execute(body === undefined ? request : request.pipe(HttpClientRequest.bodyText((try orDie(Effect.try(() => JSON.stringify(body)))), "application/json"))), FetchHttpClient.RequestInit, { redirect: "error" }), "30 seconds") catch effect () => { throw new GitHubUnavailable({ stage: "request", status: 0 }) }
   if (response.status < 200 || response.status >= 300) throw new GitHubUnavailable({ stage: "http", status: response.status })
   return response.json catch effect () => { throw new GitHubUnavailable({ stage: "response", status: response.status }) }
 }
@@ -116,7 +116,7 @@ export effect function githubActionRun(runtime: IAgentRuntime, message: Memory, 
   if (!validGitHubRequest(proposal)) return failed("The GitHub operation is missing required fields.")
   const credential = try Effect.try(() => gitHubCredentialFingerprint(rawToken))
   const signature = stableStringify({ account, credential, repo, op })
-  const prompt = `${account} account · ${repo.owner}/${repo.name}\n${JSON.stringify(op)}\nReply yes to confirm or no to cancel.`
+  const prompt = `${account} account · ${repo.owner}/${repo.name}\n${(try orDie(Effect.try(() => JSON.stringify(op))))}\nReply yes to confirm or no to cancel.`
   const ask = () => requireConfirmation({ runtime, message, actionName: "GITHUB", pendingKey: account, prompt, ...(callback === undefined ? {} : { callback }), metadata: { signature } })
   let decision = try tryPromise(ask)
   if (decision.status === "confirmed" && decision.metadata?.signature !== signature) decision = try tryPromise(ask)

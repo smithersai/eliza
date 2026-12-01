@@ -49,7 +49,7 @@ it.effect.skipIf(skipped !== null)(`Stage the pinned browser and vault pair whol
     const strangerBrowser = try build("stranger-browser", BROWSER_PACKAGE, stranger)
     const vendorDir = path.join(work, "vendor")
     try writeTree(vendorDir, {
-      "manifests/browser-apps.json": JSON.stringify({ schemaVersion: 1, browser: { x86_64: upstreamPin(BROWSER_PACKAGE, browser.sha256, signer) }, vault: { x86_64: upstreamPin(VAULT_PACKAGE, vault.sha256, signer) } }),
+      "manifests/browser-apps.json": (try orDie(Effect.try(() => JSON.stringify({ schemaVersion: 1, browser: { x86_64: upstreamPin(BROWSER_PACKAGE, browser.sha256, signer) }, vault: { x86_64: upstreamPin(VAULT_PACKAGE, vault.sha256, signer) } })))),
     })
     const request = (overrides: Partial<StageBrowserApps>): StageBrowserApps =>
       ({ vendorDir, browserApk: browser.apk, vaultApk: vault.apk, arch: "x86_64", image: RELEASE_IMAGE, aapt: tools.aapt, apksigner: tools.apksigner, ...overrides })
@@ -58,21 +58,28 @@ it.effect.skipIf(skipped !== null)(`Stage the pinned browser and vault pair whol
       return [try files.exists(destination("Browser")), try files.exists(destination("Vault"))]
     }
 
-    assert.strictEqual(try refusal(stageBrowserApps(request({ browserApk: strangerBrowser.apk }))), "browser:ApkMismatch", "a browser signed by another key is refused")
-    assert.deepStrictEqual(try staged(), [false, false])
-    assert.strictEqual(try refusal(stageBrowserApps(request({ vaultApk: browser.apk }))), "vault:ApkMismatch", "an APK that is not the pinned vault is refused")
-    assert.deepStrictEqual(try staged(), [false, false], "the verified browser is not staged without its vault")
-    assert.strictEqual(try refusal(stageBrowserApps(request({ image: { variant: "ReleaseImage", allowDevelopment: true } }))), "browser:DevelopmentFlagOnRelease")
+    const tried1 = try refusal(stageBrowserApps(request({ browserApk: strangerBrowser.apk })))
+    try Effect.try(() => assert.strictEqual(tried1, "browser:ApkMismatch", "a browser signed by another key is refused"))
+    const tried2 = try staged()
+    try Effect.try(() => assert.deepStrictEqual(tried2, [false, false]))
+    const tried3 = try refusal(stageBrowserApps(request({ vaultApk: browser.apk })))
+    try Effect.try(() => assert.strictEqual(tried3, "vault:ApkMismatch", "an APK that is not the pinned vault is refused"))
+    const tried4 = try staged()
+    try Effect.try(() => assert.deepStrictEqual(tried4, [false, false], "the verified browser is not staged without its vault"))
+    const tried5 = try refusal(stageBrowserApps(request({ image: { variant: "ReleaseImage", allowDevelopment: true } })))
+    try Effect.try(() => assert.strictEqual(tried5, "browser:DevelopmentFlagOnRelease"))
 
     const result = try stageBrowserApps(request({}))
-    assert.deepStrictEqual(result.applications.map((app) => [app.name, app.packageName, app.apk]), [["browser", BROWSER_PACKAGE, destination("Browser")], ["vault", VAULT_PACKAGE, destination("Vault")]])
+    try Effect.try(() => assert.deepStrictEqual(result.applications.map((app) => [app.name, app.packageName, app.apk]), [["browser", BROWSER_PACKAGE, destination("Browser")], ["vault", VAULT_PACKAGE, destination("Vault")]]))
     const stagedBytes = try.all [files.readFile(destination("Browser")), files.readFile(destination("Vault"))]
     const pinnedBytes = try.all [files.readFile(browser.apk), files.readFile(vault.apk)]
-    assert.deepStrictEqual(stagedBytes, pinnedBytes)
-    assert.deepStrictEqual((try files.readDirectory(vendorDir)).sort(), ["apps", "manifests"], "no temporary copy is left beside the vendor tree")
+    try Effect.try(() => assert.deepStrictEqual(stagedBytes, pinnedBytes))
+    const tried6 = try files.readDirectory(vendorDir)
+    try Effect.try(() => assert.deepStrictEqual((tried6).sort(), ["apps", "manifests"], "no temporary copy is left beside the vendor tree"))
 
-    try writeTree(vendorDir, { "manifests/browser-apps.json": JSON.stringify({ schemaVersion: 1, browser: { x86_64: upstreamPin(BROWSER_PACKAGE, browser.sha256, signer) }, vault: {} }) })
-    assert.strictEqual(try refusal(stageBrowserApps(request({}))), "BrowserPinsInvalid", "the browser is never staged without a pinned vault")
+    try writeTree(vendorDir, { "manifests/browser-apps.json": (try orDie(Effect.try(() => JSON.stringify({ schemaVersion: 1, browser: { x86_64: upstreamPin(BROWSER_PACKAGE, browser.sha256, signer) }, vault: {} })))) })
+    const tried7 = try refusal(stageBrowserApps(request({})))
+    try Effect.try(() => assert.strictEqual(tried7, "BrowserPinsInvalid", "the browser is never staged without a pinned vault"))
   }
 }, 300_000)
 
@@ -96,23 +103,33 @@ it.effect.skipIf(skipped !== null)(`Publish the browser overlay with only the pi
     const stage = (webviewApk: string | undefined, described: unknown = descriptor) =>
       stageBrowserOverlay({ descriptor: described, browserApk: browser.apk, webviewApk, output, aapt: tools.aapt, apksigner: tools.apksigner })
 
-    assert.strictEqual(try refusal(validateBrowserOverlayDescriptor({ ...descriptor, webview: pin(BROWSER_PACKAGE, browser.sha256) })), "ProviderIsTheBrowser")
-    assert.strictEqual(try refusal(stage(browser.apk, { ...descriptor, webview: pin(BROWSER_PACKAGE, browser.sha256) })), "ProviderIsTheBrowser", "the browser cannot serve as its own WebView provider")
-    assert.strictEqual(try refusal(stage(strangerProvider.apk)), "ProviderApkMismatch", "a provider signed by another key is refused")
-    assert.strictEqual(try refusal(stage(undefined)), "ProviderApkNotPaired")
-    assert.deepStrictEqual(try files.readDirectory(output), [], "a refused staging leaves neither the overlay nor its temporary folder")
+    const tried8 = try refusal(validateBrowserOverlayDescriptor({ ...descriptor, webview: pin(BROWSER_PACKAGE, browser.sha256) }))
+    try Effect.try(() => assert.strictEqual(tried8, "ProviderIsTheBrowser"))
+    const tried9 = try refusal(stage(browser.apk, { ...descriptor, webview: pin(BROWSER_PACKAGE, browser.sha256) }))
+    try Effect.try(() => assert.strictEqual(tried9, "ProviderIsTheBrowser", "the browser cannot serve as its own WebView provider"))
+    const tried10 = try refusal(stage(strangerProvider.apk))
+    try Effect.try(() => assert.strictEqual(tried10, "ProviderApkMismatch", "a provider signed by another key is refused"))
+    const tried11 = try refusal(stage(undefined))
+    try Effect.try(() => assert.strictEqual(tried11, "ProviderApkNotPaired"))
+    const tried12 = try files.readDirectory(output)
+    try Effect.try(() => assert.deepStrictEqual(tried12, [], "a refused staging leaves neither the overlay nor its temporary folder"))
 
     const overlay = try stage(provider.apk)
-    assert.deepStrictEqual(overlay, { directory: path.join(output, "browser"), partition: "product", modules: { browser: "FixtureOwnedChromium", webview: "FixtureWebViewProvider" }, browser: descriptor.browser, webview: descriptor.webview, releaseQualified: false })
-    assert.deepStrictEqual(try files.readDirectory(output), ["browser"], "the overlay appears whole under its final name")
-    assert.deepStrictEqual(Object.keys(try readTree(overlay.directory)).sort(), ["Android.bp", "OwnedChromium.apk", "WebViewProvider.apk", "browser.mk", WEBVIEW_CONFIG].sort())
-    assert.deepStrictEqual(try files.readFile(path.join(overlay.directory, "WebViewProvider.apk")), try files.readFile(provider.apk))
+    try Effect.try(() => assert.deepStrictEqual(overlay, { directory: path.join(output, "browser"), partition: "product", modules: { browser: "FixtureOwnedChromium", webview: "FixtureWebViewProvider" }, browser: descriptor.browser, webview: descriptor.webview, releaseQualified: false }))
+    const tried13 = try files.readDirectory(output)
+    try Effect.try(() => assert.deepStrictEqual(tried13, ["browser"], "the overlay appears whole under its final name"))
+    const tried14 = try readTree(overlay.directory)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried14).sort(), ["Android.bp", "OwnedChromium.apk", "WebViewProvider.apk", "browser.mk", WEBVIEW_CONFIG].sort()))
+    const tried15 = try files.readFile(path.join(overlay.directory, "WebViewProvider.apk"))
+    const tried16 = try files.readFile(provider.apk)
+    try Effect.try(() => assert.deepStrictEqual(tried15, tried16))
     const blueprint = try files.readFileString(path.join(overlay.directory, "Android.bp"))
-    assert.include(blueprint, 'overrides: ["webview"]')
-    assert.include(blueprint, 'required: ["libwebviewchromium_loader", "libwebviewchromium_plat_support"]')
-    assert.include(blueprint, "dex_preopt: { enabled: false }")
+    try Effect.try(() => assert.include(blueprint, 'overrides: ["webview"]'))
+    try Effect.try(() => assert.include(blueprint, 'required: ["libwebviewchromium_loader", "libwebviewchromium_plat_support"]'))
+    try Effect.try(() => assert.include(blueprint, "dex_preopt: { enabled: false }"))
     const config = try files.readFileString(path.join(overlay.directory, WEBVIEW_CONFIG))
     assert.deepStrictEqual([...config.matchAll(/packageName="([^"]+)"/g)].map((match) => match[1]), [PROVIDER_PACKAGE], "the framework lists only the pinned provider")
-    assert.strictEqual(try refusal(stage(provider.apk)), "BrowserInputInvalid", "a published overlay is never written over")
+    const tried17 = try refusal(stage(provider.apk))
+    try Effect.try(() => assert.strictEqual(tried17, "BrowserInputInvalid", "a published overlay is never written over"))
   }
 }, 300_000)

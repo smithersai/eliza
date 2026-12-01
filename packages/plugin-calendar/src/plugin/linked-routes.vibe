@@ -83,8 +83,8 @@ effect function storageOver(cache: CalendarCache) {
     read: (slot) => runPromise(readSlot(slot)),
     compareExchange: (slot, expected, value) => runPromise(effect {
       const now = try readSlot(slot)
-      if (JSON.stringify(now) !== JSON.stringify(expected ?? null)) return { status: "conflict" as const }
-      try store.set(slot, JSON.stringify(value))
+      if ((try orDie(Effect.try(() => JSON.stringify(now)))) !== (try orDie(Effect.try(() => JSON.stringify(expected ?? null))))) return { status: "conflict" as const }
+      try store.set(slot, (try orDie(Effect.try(() => JSON.stringify(value)))))
       return { status: "saved" as const }
     }),
   }

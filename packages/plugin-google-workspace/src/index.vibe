@@ -1,4 +1,5 @@
 // spec/googleWorkspace/index.md, "Story: Use only the Google account and permissions I connected"; spec/googleWorkspace/index.md, "Story: Send Gmail to the confirmed recipient"
+import { uriComponent } from "@elizaos/total"
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
 import { selectRecipient, workspaceAllowed, type GoogleScope, type MailboxClaim, type WorkspaceAccount } from "../gen/googleWorkspace.effect.vibe"
 
@@ -38,7 +39,7 @@ export effect function queryWorkspace(principal: WorkspacePrincipal, query: Work
     permissions: [target.scope],
   })) throw new WorkspaceAccessRefused({ accountId: principal.accountId })
   const request = HttpClientRequest.get(target.url, { urlParams: target.parameters }).pipe(
-    HttpClientRequest.bearerToken(Redacted.value(credential.token)),
+    HttpClientRequest.bearerToken((try orDie(Effect.try(() => Redacted.value(credential.token))))),
     HttpClientRequest.acceptJson,
   )
   const response = Effect.provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "error" }) catch effect () => {
@@ -63,9 +64,9 @@ export function confirmedMailRecipient(claim: MailboxClaim, contactAddress: stri
 function workspaceQuery(query: WorkspaceQuery): { scope: GoogleScope; url: string; parameters: Record<string, string> } {
   switch (query.kind) {
     case "gmail": return { scope: "GmailRead", url: "https://gmail.googleapis.com/gmail/v1/users/me/messages", parameters: { q: query.query } }
-    case "calendar": return { scope: "CalendarRead", url: "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(query.calendarId) + "/events", parameters: query.updatedMin ? { updatedMin: query.updatedMin } : {} }
+    case "calendar": return { scope: "CalendarRead", url: "https://www.googleapis.com/calendar/v3/calendars/" + uriComponent(query.calendarId) + "/events", parameters: query.updatedMin ? { updatedMin: query.updatedMin } : {} }
     case "drive": return { scope: "DriveRead", url: "https://www.googleapis.com/drive/v3/files", parameters: { q: query.query } }
-    case "meet": return { scope: "MeetRead", url: "https://meet.googleapis.com/v2/spaces/" + encodeURIComponent(query.meetingCode), parameters: {} }
+    case "meet": return { scope: "MeetRead", url: "https://meet.googleapis.com/v2/spaces/" + uriComponent(query.meetingCode), parameters: {} }
     case "contacts": return { scope: "ContactsRead", url: "https://people.googleapis.com/v1/people:searchContacts", parameters: { query: query.query, readMask: "names,emailAddresses,phoneNumbers" } }
   }
 }

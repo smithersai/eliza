@@ -1,4 +1,5 @@
 // spec/agent/access/auth.md, "Story: Admit only the supervising host"
+import { repeated } from "@elizaos/total"
 import { assert, it } from "@effect/vitest"
 import { authRoutes, nativeWalletAuthorizations } from "../src/access/auth.vibe"
 import { createRouter } from "../src/access/router.vibe"
@@ -52,7 +53,7 @@ it('Only the native supervisor can authorize one exact Wallet key export in this
     nativeWalletAuthorizations({ ...binding, userId: "another-user" })?.exportKey(claim, 10_000),
     nativeWalletAuthorizations({ ...binding, organizationId: "another-org" })?.exportKey(claim, 10_000),
     verify({ ...claim, address: claim.address.toLowerCase() }, 10_000),
-    verify({ ...claim, proof: "0".repeat(64) }, 10_000),
+    verify({ ...claim, proof: repeated("0", 64) }, 10_000),
     verify(claim, 10_000),
     verify(claim, 10_001),
     verify(claim, 20_000),

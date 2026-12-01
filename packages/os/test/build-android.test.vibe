@@ -165,7 +165,7 @@ effect function consumer(apks: "standard" | "with-rejections") {
   }
   try writeTree(work, { "gradle.mjs": GRADLE, "verify.mjs": VERIFY })
   const repo = try scratchRepo("android-build-consumer", {
-    "host/.eliza-consumer-profile.json": JSON.stringify({ signing: { storeFile: SIGNING[0], storePassword: SIGNING[1], keyAlias: SIGNING[2], keyPassword: SIGNING[3] }, runtimeMain: null }),
+    "host/.eliza-consumer-profile.json": (try orDie(Effect.try(() => JSON.stringify({ signing: { storeFile: SIGNING[0], storePassword: SIGNING[1], keyAlias: SIGNING[2], keyPassword: SIGNING[3] }, runtimeMain: null })))),
     "host/gradlew": { kind: "executable", content: '#!/bin/sh\nexec "$FIXTURE_NODE" "$FIXTURE_GRADLE" "$@"\n' },
     "extra.txt": EXTRA,
   })
@@ -231,22 +231,32 @@ it.effect.skipIf(skipped !== null)(`Refuse bad requests before Gradle and replac
     if (fixture === undefined) return
     const output = path.join(fixture.root, "artifacts")
 
-    assert.strictEqual(try outcome(fixture.options("signed", "partial")), "SigningPartial")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { variants: [] })), "NoVariants")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { variants: ["launcher", "launcher"] })), "DuplicateVariant")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { record: { name: "apk-manifest.json", metadata: {} } })), "MalformedRequest")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { gradleArguments: ["--init-script=evil.gradle"] })), "MalformedRequest")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { pin: "0".repeat(40) })), "SourceNotAtPin")
-    assert.strictEqual(try gradleRuns(fixture.log), 0, "every refused request stops before Gradle")
-    assert.isFalse(try files.exists(output))
+    const tried1 = try outcome(fixture.options("signed", "partial"))
+    try Effect.try(() => assert.strictEqual(tried1, "SigningPartial"))
+    const tried2 = try outcome(fixture.options("signed", "all", { variants: [] }))
+    try Effect.try(() => assert.strictEqual(tried2, "NoVariants"))
+    const tried3 = try outcome(fixture.options("signed", "all", { variants: ["launcher", "launcher"] }))
+    try Effect.try(() => assert.strictEqual(tried3, "DuplicateVariant"))
+    const tried4 = try outcome(fixture.options("signed", "all", { record: { name: "apk-manifest.json", metadata: {} } }))
+    try Effect.try(() => assert.strictEqual(tried4, "MalformedRequest"))
+    const tried5 = try outcome(fixture.options("signed", "all", { gradleArguments: ["--init-script=evil.gradle"] }))
+    try Effect.try(() => assert.strictEqual(tried5, "MalformedRequest"))
+    const tried6 = try outcome(fixture.options("signed", "all", { pin: "0".repeat(40) }))
+    try Effect.try(() => assert.strictEqual(tried6, "SourceNotAtPin"))
+    const tried7 = try gradleRuns(fixture.log)
+    try Effect.try(() => assert.strictEqual(tried7, 0, "every refused request stops before Gradle"))
+    const tried8 = try files.exists(output)
+    try Effect.try(() => assert.isFalse(tried8))
 
     const built = try buildAndroid(fixture.options("signed", "all", { record: { name: "build.json", metadata: { run: 1 } } }))
     const first = try published(output)
-    assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build.json", "launcher-debug.apk", "launcher-release.apk", "sideload-debug.apk", "sideload-release.apk"])
-    assert.deepStrictEqual(built.manifest, VARIANTS.map((flavor) => ({ flavor, name: `${flavor}-release.apk`, sha256: first[`${flavor}-release.apk`], signer: fixture.signerDigest })))
-    assert.deepStrictEqual(built.files, VARIANTS.flatMap((flavor) => [`${flavor}-debug.apk`, `${flavor}-release.apk`].map((name) => path.join(output, name))))
-    assert.isFalse(try files.exists(path.join(fixture.root, ".artifacts.build", "next")), "the private copy is cleaned up")
-    assert.strictEqual(try git(fixture.root, ["rev-parse", "HEAD"]), fixture.pin)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build.json", "launcher-debug.apk", "launcher-release.apk", "sideload-debug.apk", "sideload-release.apk"]))
+    try Effect.try(() => assert.deepStrictEqual(built.manifest, VARIANTS.map((flavor) => ({ flavor, name: `${flavor}-release.apk`, sha256: first[`${flavor}-release.apk`], signer: fixture.signerDigest }))))
+    try Effect.try(() => assert.deepStrictEqual(built.files, VARIANTS.flatMap((flavor) => [`${flavor}-debug.apk`, `${flavor}-release.apk`].map((name) => path.join(output, name)))))
+    const tried9 = try files.exists(path.join(fixture.root, ".artifacts.build", "next"))
+    try Effect.try(() => assert.isFalse(tried9, "the private copy is cleaned up"))
+    const tried10 = try git(fixture.root, ["rev-parse", "HEAD"])
+    try Effect.try(() => assert.strictEqual(tried10, fixture.pin))
 
     for (const [mode, signing, failure] of [
       ["fail", "all", "GradleFailed"],
@@ -262,17 +272,20 @@ it.effect.skipIf(skipped !== null)(`Refuse bad requests before Gradle and replac
       ["unsigned-claimed", "none", "VerificationFailed"],
       ["dirty", "all", "SourceMoved"],
     ] as const) {
-      assert.strictEqual(try outcome(fixture.options(mode, signing)), failure, `${mode} with ${signing} signing variables`)
-      assert.deepStrictEqual(try published(output), first, `${mode} leaves the published set in place`)
-      assert.isFalse(try files.exists(path.join(fixture.root, ".artifacts.build", "next")), `${mode} leaves no private copy`)
+      const tried11 = try outcome(fixture.options(mode, signing))
+      try Effect.try(() => assert.strictEqual(tried11, failure, `${mode} with ${signing} signing variables`))
+      const tried12 = try published(output)
+      try Effect.try(() => assert.deepStrictEqual(tried12, first, `${mode} leaves the published set in place`))
+      const tried13 = try files.exists(path.join(fixture.root, ".artifacts.build", "next"))
+      try Effect.try(() => assert.isFalse(tried13, `${mode} leaves no private copy`))
       try writeTree(fixture.root, { "extra.txt": EXTRA })
     }
 
     const unsignedOptions = fixture.options("unsigned", "none")
     const unsignedBuild = try buildAndroid({ ...unsignedOptions, environment: { ...unsignedOptions.environment, JAVA_TOOL_OPTIONS: "-Dfile.encoding=UTF-8" } })
     const unsigned = try published(output)
-    assert.deepStrictEqual(unsignedBuild.manifest.map((row) => row.name), VARIANTS.map((flavor) => `${flavor}-release-unsigned.apk`))
-    assert.deepStrictEqual(Object.keys(unsigned), ["apk-manifest.json", "launcher-debug.apk", "launcher-release-unsigned.apk", "sideload-debug.apk", "sideload-release-unsigned.apk"])
+    try Effect.try(() => assert.deepStrictEqual(unsignedBuild.manifest.map((row) => row.name), VARIANTS.map((flavor) => `${flavor}-release-unsigned.apk`)))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(unsigned), ["apk-manifest.json", "launcher-debug.apk", "launcher-release-unsigned.apk", "sideload-debug.apk", "sideload-release-unsigned.apk"]))
   }
 }, 600_000)
 
@@ -286,26 +299,34 @@ it.effect.skipIf(skipped !== null)(`Publish a debug-only set without stale relea
     const archived = path.join(fixture.root, "archive")
     const extra = (sha: string) => ({ output: "archive", metadata: { mode: "service" }, files: () => [{ source: "extra.txt", name: "notes/extra.txt", sha256: sha }] })
 
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { release: false, archive: extra(sha256(EXTRA)) })), "DebugOnlyArchive")
+    const tried14 = try outcome(fixture.options("signed", "all", { release: false, archive: extra(sha256(EXTRA)) }))
+    try Effect.try(() => assert.strictEqual(tried14, "DebugOnlyArchive"))
     try buildAndroid(fixture.options("signed", "all"))
     const debugOnly = try buildAndroid(fixture.options("signed", "all", { release: false }))
-    assert.isNull(debugOnly.archive)
-    assert.deepStrictEqual(Object.keys(try published(output)), ["apk-manifest.json", "launcher-debug.apk", "sideload-debug.apk"], "no earlier release APK stays beside the debug set")
+    try Effect.try(() => assert.isNull(debugOnly.archive))
+    const tried15 = try published(output)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried15), ["apk-manifest.json", "launcher-debug.apk", "sideload-debug.apk"], "no earlier release APK stays beside the debug set"))
 
     const built = try buildAndroid(fixture.options("signed", "all", { archive: extra(sha256(EXTRA)), record: { name: "build.json", metadata: { run: 2 } } }))
-    assert.strictEqual(built.archive, archived)
+    try Effect.try(() => assert.strictEqual(built.archive, archived))
     const first = try published(archived)
-    assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build-checks.json", "build.json", "launcher-debug.apk", "launcher-release.apk", "notes/extra.txt", "service-mode.json", "sideload-debug.apk", "sideload-release.apk"])
-    assert.strictEqual(first["notes/extra.txt"], sha256(EXTRA))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build-checks.json", "build.json", "launcher-debug.apk", "launcher-release.apk", "notes/extra.txt", "service-mode.json", "sideload-debug.apk", "sideload-release.apk"]))
+    try Effect.try(() => assert.strictEqual(first["notes/extra.txt"], sha256(EXTRA)))
     const metadata = try files.readFileString(path.join(archived, "service-mode.json"))
-    assert.deepStrictEqual(try Effect.try(() => JSON.parse(metadata)), { mode: "service" })
-    assert.strictEqual(first["launcher-release.apk"], (try published(output))["launcher-release.apk"])
+    try Effect.try(() => assert.deepStrictEqual(JSON.parse(metadata), { mode: "service" }))
+    const tried16 = try published(output)
+    try Effect.try(() => assert.strictEqual(first["launcher-release.apk"], (tried16)["launcher-release.apk"]))
 
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { archive: extra("0".repeat(64)) })), "ArchiveFilesChanged")
-    assert.deepStrictEqual(try published(archived), first, "the previous archive stays")
-    assert.isTrue(try files.exists(path.join(output, "launcher-release.apk")), "the verified set stands without an archive")
-    assert.strictEqual(try outcome(fixture.options("signed", "all", { archive: { ...extra(sha256(EXTRA)), files: () => [{ source: "extra.txt", name: "apk-manifest.json", sha256: sha256(EXTRA) }] } })), "ArchiveFilesChanged")
-    assert.deepStrictEqual(try published(archived), first)
+    const tried17 = try outcome(fixture.options("signed", "all", { archive: extra("0".repeat(64)) }))
+    try Effect.try(() => assert.strictEqual(tried17, "ArchiveFilesChanged"))
+    const tried18 = try published(archived)
+    try Effect.try(() => assert.deepStrictEqual(tried18, first, "the previous archive stays"))
+    const tried19 = try files.exists(path.join(output, "launcher-release.apk"))
+    try Effect.try(() => assert.isTrue(tried19, "the verified set stands without an archive"))
+    const tried20 = try outcome(fixture.options("signed", "all", { archive: { ...extra(sha256(EXTRA)), files: () => [{ source: "extra.txt", name: "apk-manifest.json", sha256: sha256(EXTRA) }] } }))
+    try Effect.try(() => assert.strictEqual(tried20, "ArchiveFilesChanged"))
+    const tried21 = try published(archived)
+    try Effect.try(() => assert.deepStrictEqual(tried21, first))
   }
 }, 600_000)
 
@@ -356,8 +377,9 @@ it.effect(`The build a consumer runs by path refuses a malformed request before 
       [{ variants: ["Launcher"] }, /Invalid Android distributions/, { wellFormed: false }, "MalformedRequest"],
     ]
     for (const [extra, pattern, facts, refusal] of refusals) {
-      assert.match(try archived.attempt({}, extra), pattern)
-      assert.strictEqual(ruled(facts), refusal)
+      const tried22 = try archived.attempt({}, extra)
+      try Effect.try(() => assert.match(tried22, pattern))
+      try Effect.try(() => assert.strictEqual(ruled(facts), refusal))
     }
     const unparsed: readonly (readonly [Readonly<Record<string, unknown>>, RegExp])[] = [
       [{ variants: ["../outside"] }, /Invalid Android distributions/],
@@ -391,52 +413,68 @@ it.effect(`The build a consumer runs by path refuses a malformed request before 
       [{ prepare: [steps.failing, { command: "sync", args: [] }] }, /prepare failed/],
       [{ prepare: [steps.later] }, /must be synchronous/],
     ]
-    for (const [extra, pattern] of unparsed) assert.match(try archived.attempt({}, extra), pattern, Object.keys(extra).join())
-    assert.deepStrictEqual(archived.calls, [], "a refused request runs no command")
-    assert.isFalse(try files.exists(archived.output))
+    const tried23 = try archived.attempt({}, extra)
+    for (const [extra, pattern] of unparsed) (try orDie(Effect.try(() => assert.match(tried23, pattern, Object.keys(extra).join()))))
+    try Effect.try(() => assert.deepStrictEqual(archived.calls, [], "a refused request runs no command"))
+    const tried24 = try files.exists(archived.output)
+    try Effect.try(() => assert.isFalse(tried24))
 
     try writeTree(archived.root, { "artifacts/stale-other.apk": "unselected" })
     const built = try archived.build()
-    assert.deepStrictEqual(archived.calls.map((call) => [call.command, call.cwd]), [["admit", archived.root], ["./gradlew", path.join(archived.root, "android")], ["verify", archived.root]])
-    assert.deepStrictEqual(archived.calls[1]?.args, ["--no-daemon", ":app:assembleLauncherDebug", ":app:assembleSideloadDebug", ":app:assembleLauncherRelease", ":app:assembleSideloadRelease", ":app:assembleLauncherDebugAndroidTest", ":app:assembleSideloadDebugAndroidTest", ":app:lint"])
-    assert.deepStrictEqual(built, { files: VARIANTS.flatMap((variant) => [`${variant}-debug.apk`, `${variant}-release-unsigned.apk`].map((name) => path.join(archived.output, name))), archive })
-    assert.strictEqual(ruled({}), "Staged")
+    try Effect.try(() => assert.deepStrictEqual(archived.calls.map((call) => [call.command, call.cwd]), [["admit", archived.root], ["./gradlew", path.join(archived.root, "android")], ["verify", archived.root]]))
+    try Effect.try(() => assert.deepStrictEqual(archived.calls[1]?.args, ["--no-daemon", ":app:assembleLauncherDebug", ":app:assembleSideloadDebug", ":app:assembleLauncherRelease", ":app:assembleSideloadRelease", ":app:assembleLauncherDebugAndroidTest", ":app:assembleSideloadDebugAndroidTest", ":app:lint"]))
+    try Effect.try(() => assert.deepStrictEqual(built, { files: VARIANTS.flatMap((variant) => [`${variant}-debug.apk`, `${variant}-release-unsigned.apk`].map((name) => path.join(archived.output, name))), archive }))
+    try Effect.try(() => assert.strictEqual(ruled({}), "Staged"))
     const first = try published(archive)
-    assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release-unsigned.apk", "service-mode.json", "sideload-debug.apk", "sideload-release-unsigned.apk"], "only this build's APKs are archived")
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(first), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release-unsigned.apk", "service-mode.json", "sideload-debug.apk", "sideload-release-unsigned.apk"], "only this build's APKs are archived"))
     const set = try published(archived.output)
-    assert.strictEqual(first["launcher-release-unsigned.apk"], set["launcher-release-unsigned.apk"])
+    try Effect.try(() => assert.strictEqual(first["launcher-release-unsigned.apk"], set["launcher-release-unsigned.apk"]))
     const recorded = try readTree(archive)
-    assert.deepStrictEqual([recorded["service-mode.json"], recorded["build-checks.json"]], [JSON.stringify({ mode: "service" }, null, 2), JSON.stringify({ lint: true, androidTest: true }, null, 2)])
+    try Effect.try(() => assert.deepStrictEqual([recorded["service-mode.json"], recorded["build-checks.json"]], [JSON.stringify({ mode: "service" }, null, 2), JSON.stringify({ lint: true, androidTest: true }, null, 2)]))
 
-    assert.match(try archived.attempt({ omit: "app-sideload-release-unsigned.apk" }), /ENOENT/)
-    assert.strictEqual(ruled({}, { apksPresent: false }), "OutputsIncomplete")
-    assert.deepStrictEqual(try published(archived.output), Object.fromEntries(Object.entries(set).filter(([name]) => name !== "apk-manifest.json")), "a missing APK replaces nothing and withdraws the earlier manifest")
+    const tried25 = try archived.attempt({ omit: "app-sideload-release-unsigned.apk" })
+    try Effect.try(() => assert.match(tried25, /ENOENT/))
+    try Effect.try(() => assert.strictEqual(ruled({}, { apksPresent: false }), "OutputsIncomplete"))
+    const tried26 = try published(archived.output)
+    try Effect.try(() => assert.deepStrictEqual(tried26, Object.fromEntries(Object.entries(set).filter(([name]) => name !== "apk-manifest.json")), "a missing APK replaces nothing and withdraws the earlier manifest"))
     const failures: readonly (readonly [StandIn, RegExp])[] = [[{ fail: "admit" }, /admit failed/], [{ fail: "./gradlew" }, /gradlew failed/], [{ fail: "verify" }, /verify failed/], [{ manifest: false }, /ENOENT/]]
     for (const [behaviour, pattern] of failures) {
-      assert.match(try archived.attempt(behaviour), pattern)
-      assert.deepStrictEqual(try published(archive), first, `${JSON.stringify(behaviour)} leaves the previous archive`)
+      const tried27 = try archived.attempt(behaviour)
+      try Effect.try(() => assert.match(tried27, pattern))
+      const tried28 = try published(archive)
+      try Effect.try(() => assert.deepStrictEqual(tried28, first, `${JSON.stringify(behaviour)} leaves the previous archive`))
     }
-    assert.strictEqual(ruled({}, { succeeded: false }), "GradleFailed")
+    try Effect.try(() => assert.strictEqual(ruled({}, { succeeded: false }), "GradleFailed"))
 
     const signing = { signing: { environment: [...SIGNING] }, environment: Object.fromEntries(SIGNING.map((name) => [name, "set"])) }
-    assert.match(try archived.attempt({}, signing), /are set but Gradle produced an unsigned launcher release/)
-    assert.strictEqual(ruled(EVERY_SIGNING_VARIABLE), "ReleaseUnsigned")
+    const tried29 = try archived.attempt({}, signing)
+    try Effect.try(() => assert.match(tried29, /are set but Gradle produced an unsigned launcher release/))
+    try Effect.try(() => assert.strictEqual(ruled(EVERY_SIGNING_VARIABLE), "ReleaseUnsigned"))
     try writeTree(archived.root, { "extra.txt": EXTRA })
     const notes = (digest: string, name = "notes/extra.txt") => ({ name: "production", metadata: { mode: "service" }, files: () => [{ source: "extra.txt", name, sha256: digest }] })
-    assert.match(try archived.attempt({ signed: true }, { ...signing, archive: notes("0".repeat(64)) }), /changed after verification/)
-    assert.match(try archived.attempt({ signed: true }, { ...signing, archive: notes(sha256(EXTRA), "launcher-debug.apk") }), /Invalid Android archive file/)
-    assert.match(try archived.attempt({ signed: true, withdraw: "launcher-debug.apk" }, signing), /ENOENT/)
-    assert.deepStrictEqual(try published(archive), first, "the previous archive stays")
-    assert.deepStrictEqual((try files.readDirectory(archived.output)).filter((name) => name.startsWith(".android-archive-")), [], "a failed archive leaves no private copy")
+    const tried30 = try archived.attempt({ signed: true }, { ...signing, archive: notes("0".repeat(64)) })
+    try Effect.try(() => assert.match(tried30, /changed after verification/))
+    const tried31 = try archived.attempt({ signed: true }, { ...signing, archive: notes(sha256(EXTRA), "launcher-debug.apk") })
+    try Effect.try(() => assert.match(tried31, /Invalid Android archive file/))
+    const tried32 = try archived.attempt({ signed: true, withdraw: "launcher-debug.apk" }, signing)
+    try Effect.try(() => assert.match(tried32, /ENOENT/))
+    const tried33 = try published(archive)
+    try Effect.try(() => assert.deepStrictEqual(tried33, first, "the previous archive stays"))
+    const tried34 = try files.readDirectory(archived.output)
+    try Effect.try(() => assert.deepStrictEqual((tried34).filter((name) => name.startsWith(".android-archive-")), [], "a failed archive leaves no private copy"))
 
-    assert.strictEqual(try archived.attempt({ signed: true }, { ...signing, archive: notes(sha256(EXTRA)) }), "built")
-    assert.strictEqual(ruled(EVERY_SIGNING_VARIABLE, { releaseSigned: true }), "Staged")
+    const tried35 = try archived.attempt({ signed: true }, { ...signing, archive: notes(sha256(EXTRA)) })
+    try Effect.try(() => assert.strictEqual(tried35, "built"))
+    try Effect.try(() => assert.strictEqual(ruled(EVERY_SIGNING_VARIABLE, { releaseSigned: true }), "Staged"))
     const second = try published(archive)
-    assert.deepStrictEqual(Object.keys(second), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release.apk", "notes/extra.txt", "service-mode.json", "sideload-debug.apk", "sideload-release.apk"])
-    assert.strictEqual(second["notes/extra.txt"], sha256(EXTRA))
-    assert.isFalse(try files.exists(path.join(archived.output, "launcher-release-unsigned.apk")), "a variant keeps one release name")
-    assert.strictEqual(try archived.attempt({ signed: true }, { ...signing, variants: ["launcher"] }), "built")
-    assert.deepStrictEqual(Object.keys(try published(archive)), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release.apk", "service-mode.json"], "an archive reused for fewer variants holds only theirs")
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(second), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release.apk", "notes/extra.txt", "service-mode.json", "sideload-debug.apk", "sideload-release.apk"]))
+    try Effect.try(() => assert.strictEqual(second["notes/extra.txt"], sha256(EXTRA)))
+    const tried36 = try files.exists(path.join(archived.output, "launcher-release-unsigned.apk"))
+    try Effect.try(() => assert.isFalse(tried36, "a variant keeps one release name"))
+    const tried37 = try archived.attempt({ signed: true }, { ...signing, variants: ["launcher"] })
+    try Effect.try(() => assert.strictEqual(tried37, "built"))
+    const tried38 = try published(archive)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried38), ["apk-manifest.json", "build-checks.json", "launcher-debug.apk", "launcher-release.apk", "service-mode.json"], "an archive reused for fewer variants holds only theirs"))
 
     const record = { name: "build-config.json", metadata: { testMocks: false, release: true } }
     const product = try pathConsumer("path-product", { androidTestOutput: "instrumentation", signing: signing.signing, mappings: true, record, archive: null })
@@ -446,58 +484,77 @@ it.effect(`The build a consumer runs by path refuses a malformed request before 
       "artifacts/apk-manifest.json": "an earlier verification", "artifacts/build-config.json": "the previous record", "artifacts/launcher-debug.apk": "the previous debug APK",
       "artifacts/launcher-release.apk": "the previous signed release", "artifacts/instrumentation/stale.apk": "an earlier test APK",
     })
-    assert.match(try product.attempt({ ...watching, fail: "./gradlew" }), /gradlew failed/)
-    assert.deepStrictEqual(try readTree(product.output), { "build-config.json": "the previous record", "launcher-debug.apk": "the previous debug APK", "launcher-release.apk": "the previous signed release" }, "a failed Gradle keeps the previous APKs and record, and no manifest still vouches for them")
+    const tried39 = try product.attempt({ ...watching, fail: "./gradlew" })
+    try Effect.try(() => assert.match(tried39, /gradlew failed/))
+    const tried40 = try readTree(product.output)
+    try Effect.try(() => assert.deepStrictEqual(tried40, { "build-config.json": "the previous record", "launcher-debug.apk": "the previous debug APK", "launcher-release.apk": "the previous signed release" }, "a failed Gradle keeps the previous APKs and record, and no manifest still vouches for them"))
 
     try writeTree(product.root, { [releaseOutput]: "an earlier signed build" })
     const unsigned = { files: ["launcher-debug.apk", "launcher-release-unsigned.apk"].map((name) => path.join(product.output, name)), archive: null }
-    assert.deepStrictEqual(try product.build(watching), unsigned)
-    assert.deepStrictEqual(product.calls.slice(1), [
+    const tried41 = try product.build(watching)
+    try Effect.try(() => assert.deepStrictEqual(tried41, unsigned))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.slice(1), [
       { command: "./gradlew", args: ["--no-daemon", ":app:assembleLauncherDebug", ":app:assembleLauncherRelease", ":app:assembleLauncherDebugAndroidTest", ":app:lint"], cwd: path.join(product.root, "android"), record: "the previous record" },
       { command: "verify", args: [], cwd: product.root, record: `${JSON.stringify(record.metadata, null, 2)}\n` },
-    ], "the previous record stays until this build's APKs replace the earlier ones, and the new one is in place before the verifier runs")
-    assert.deepStrictEqual(Object.keys(try published(product.output)), ["apk-manifest.json", "build-config.json", "instrumentation/launcher-androidTest.apk", "launcher-debug.apk", "launcher-release-unsigned.apk", "mapping/launcher-release-mapping.txt"], "no earlier release, test APK or signed build output is taken for this build's")
-    assert.isFalse(try files.exists(path.join(product.root, releaseOutput)))
-    assert.strictEqual(ruled(ONE_VARIANT), "Staged")
+    ], "the previous record stays until this build's APKs replace the earlier ones, and the new one is in place before the verifier runs"))
+    const tried42 = try published(product.output)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried42), ["apk-manifest.json", "build-config.json", "instrumentation/launcher-androidTest.apk", "launcher-debug.apk", "launcher-release-unsigned.apk", "mapping/launcher-release-mapping.txt"], "no earlier release, test APK or signed build output is taken for this build's"))
+    const tried43 = try files.exists(path.join(product.root, releaseOutput))
+    try Effect.try(() => assert.isFalse(tried43))
+    try Effect.try(() => assert.strictEqual(ruled(ONE_VARIANT), "Staged"))
 
     try files.remove(path.join(product.output, "launcher-debug.apk"))
     try writeTree(product.root, { "artifacts/launcher-debug.apk/blocked": "in the way" })
-    assert.notStrictEqual(try product.attempt(watching), "built")
-    assert.isFalse(try files.exists(path.join(product.output, record.name)), "a copy interrupted after Gradle leaves no record")
+    const tried44 = try product.attempt(watching)
+    try Effect.try(() => assert.notStrictEqual(tried44, "built"))
+    const tried45 = try files.exists(path.join(product.output, record.name))
+    try Effect.try(() => assert.isFalse(tried45, "a copy interrupted after Gradle leaves no record"))
     try files.remove(path.join(product.output, "launcher-debug.apk"), { recursive: true })
 
-    assert.deepStrictEqual(try product.build({ ...watching, signed: true }, signing), { files: ["launcher-debug.apk", "launcher-release.apk"].map((name) => path.join(product.output, name)), archive: null })
-    assert.isFalse(try files.exists(path.join(product.output, "launcher-release-unsigned.apk")), "a variant keeps one release name")
+    const tried46 = try product.build({ ...watching, signed: true }, signing)
+    try Effect.try(() => assert.deepStrictEqual(tried46, { files: ["launcher-debug.apk", "launcher-release.apk"].map((name) => path.join(product.output, name)), archive: null }))
+    const tried47 = try files.exists(path.join(product.output, "launcher-release-unsigned.apk"))
+    try Effect.try(() => assert.isFalse(tried47, "a variant keeps one release name"))
     const beforeUnsigned = product.calls.length
-    assert.match(try product.attempt(watching, signing), /FIXTURE_STORE, FIXTURE_STORE_PASSWORD, FIXTURE_KEY_ALIAS, FIXTURE_KEY_PASSWORD are set but Gradle produced an unsigned launcher release/)
-    assert.deepStrictEqual(product.calls.slice(beforeUnsigned).map((call) => call.command), ["./gradlew"], "an unsigned release under requested signing never reaches the verifier")
-    assert.deepStrictEqual(try product.build(watching, { environment: { ...signing.environment, FIXTURE_KEY_PASSWORD: " " } }), unsigned, "a blank value is not a signing request")
-    assert.strictEqual(ruled({ ...ONE_VARIANT, signing: "AllNamed", signingVariablesSet: SIGNING.length - 1 }), "SigningPartial", "buildAndroid refuses the partly set signing environment the path build reads as no signing request")
+    const tried48 = try product.attempt(watching, signing)
+    try Effect.try(() => assert.match(tried48, /FIXTURE_STORE, FIXTURE_STORE_PASSWORD, FIXTURE_KEY_ALIAS, FIXTURE_KEY_PASSWORD are set but Gradle produced an unsigned launcher release/))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.slice(beforeUnsigned).map((call) => call.command), ["./gradlew"], "an unsigned release under requested signing never reaches the verifier"))
+    const tried49 = try product.build(watching, { environment: { ...signing.environment, FIXTURE_KEY_PASSWORD: " " } })
+    try Effect.try(() => assert.deepStrictEqual(tried49, unsigned, "a blank value is not a signing request"))
+    try Effect.try(() => assert.strictEqual(ruled({ ...ONE_VARIANT, signing: "AllNamed", signingVariablesSet: SIGNING.length - 1 }), "SigningPartial", "buildAndroid refuses the partly set signing environment the path build reads as no signing request"))
 
     const debugOnly = { release: false, mappings: false, record: { name: record.name, metadata: { testMocks: false, release: false } } }
-    assert.deepStrictEqual(try product.build(watching, debugOnly), { files: [path.join(product.output, "launcher-debug.apk")], archive: null })
-    assert.deepStrictEqual(product.calls.at(-2)?.args, ["--no-daemon", ":app:assembleLauncherDebug", ":app:assembleLauncherDebugAndroidTest", ":app:lint"])
-    assert.strictEqual(ruled({ ...ONE_VARIANT, release: false }), "Staged")
+    const tried50 = try product.build(watching, debugOnly)
+    try Effect.try(() => assert.deepStrictEqual(tried50, { files: [path.join(product.output, "launcher-debug.apk")], archive: null }))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.at(-2)?.args, ["--no-daemon", ":app:assembleLauncherDebug", ":app:assembleLauncherDebugAndroidTest", ":app:lint"]))
+    try Effect.try(() => assert.strictEqual(ruled({ ...ONE_VARIANT, release: false }), "Staged"))
     const fast = path.join(product.output, "fast")
-    assert.deepStrictEqual(try product.build({ ...watching, output: "artifacts/fast" }, { ...debugOnly, output: "artifacts/fast", lint: false, androidTest: false, daemon: true, androidTestOutput: null, signing: null }), { files: [path.join(fast, "launcher-debug.apk")], archive: null })
-    assert.deepStrictEqual(product.calls.at(-2)?.args, ["--daemon", ":app:assembleLauncherDebug"])
-    assert.deepStrictEqual(Object.keys(try published(fast)), ["apk-manifest.json", "build-config.json", "launcher-debug.apk"])
+    const tried51 = try product.build({ ...watching, output: "artifacts/fast" }, { ...debugOnly, output: "artifacts/fast", lint: false, androidTest: false, daemon: true, androidTestOutput: null, signing: null })
+    try Effect.try(() => assert.deepStrictEqual(tried51, { files: [path.join(fast, "launcher-debug.apk")], archive: null }))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.at(-2)?.args, ["--daemon", ":app:assembleLauncherDebug"]))
+    const tried52 = try published(fast)
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried52), ["apk-manifest.json", "build-config.json", "launcher-debug.apk"]))
 
     const seen: unknown[] = []
     const beforeSteps = product.calls.length
-    assert.strictEqual(try product.attempt(watching, { lint: false, androidTest: false, androidTestOutput: null, prepare: [{ command: "sync", args: [] }, prepareSteps(seen).recording, { gradleTasks: [":updater:assembleDebug", ":updater:assembleRelease"] }] }), "built")
-    assert.deepStrictEqual(seen, [{ root: product.root, environment: {} }])
-    assert.deepStrictEqual(product.calls.slice(beforeSteps).map((call) => [call.command, ...call.args]), [["sync"], ["./gradlew", "--no-daemon", ":app:assembleLauncherDebug", ":app:assembleLauncherRelease", ":updater:assembleDebug", ":updater:assembleRelease"], ["verify"]])
+    const tried53 = try product.attempt(watching, { lint: false, androidTest: false, androidTestOutput: null, prepare: [{ command: "sync", args: [] }, prepareSteps(seen).recording, { gradleTasks: [":updater:assembleDebug", ":updater:assembleRelease"] }] })
+    try Effect.try(() => assert.strictEqual(tried53, "built"))
+    try Effect.try(() => assert.deepStrictEqual(seen, [{ root: product.root, environment: {} }]))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.slice(beforeSteps).map((call) => [call.command, ...call.args]), [["sync"], ["./gradlew", "--no-daemon", ":app:assembleLauncherDebug", ":app:assembleLauncherRelease", ":updater:assembleDebug", ":updater:assembleRelease"], ["verify"]]))
 
     try writeTree(product.root, { "android/app/build/intermediates/merged_native_libs/arm64-v8a/libagent.so": "packaged", "android/app/build/intermediates/javac/Home.class": "compiled" })
     const beforeSequential = product.calls.length
-    assert.strictEqual(try product.attempt(watching, { sequential: true, androidTestOutput: "" }), "built")
-    assert.deepStrictEqual(product.calls.slice(beforeSequential).map((call) => call.args.slice(1)), [[":app:assembleLauncherDebug", ":app:assembleLauncherDebugAndroidTest"], [":app:assembleLauncherRelease"], [":app:lint"], []])
-    assert.deepStrictEqual(Object.keys(try readTree(path.join(product.root, "android/app/build/intermediates"))), ["javac/Home.class"], "only packaging intermediates are discarded between variants")
-    assert.isTrue(try files.exists(path.join(product.output, "launcher-androidTest.apk")))
+    const tried54 = try product.attempt(watching, { sequential: true, androidTestOutput: "" })
+    try Effect.try(() => assert.strictEqual(tried54, "built"))
+    try Effect.try(() => assert.deepStrictEqual(product.calls.slice(beforeSequential).map((call) => call.args.slice(1)), [[":app:assembleLauncherDebug", ":app:assembleLauncherDebugAndroidTest"], [":app:assembleLauncherRelease"], [":app:lint"], []]))
+    const tried55 = try readTree(path.join(product.root, "android/app/build/intermediates"))
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(tried55), ["javac/Home.class"], "only packaging intermediates are discarded between variants"))
+    const tried56 = try files.exists(path.join(product.output, "launcher-androidTest.apk"))
+    try Effect.try(() => assert.isTrue(tried56))
     const linked = try pathConsumer("path-linked", { sequential: true, archive: null })
     try writeTree(linked.root, { "android/app/build/intermediates": { kind: "symlink", target: linked.root } })
-    assert.match(try linked.attempt(), /Unsafe packaging intermediate path/)
-    assert.deepStrictEqual(linked.calls, [])
+    const tried57 = try linked.attempt()
+    try Effect.try(() => assert.match(tried57, /Unsafe packaging intermediate path/))
+    try Effect.try(() => assert.deepStrictEqual(linked.calls, []))
   }
 })

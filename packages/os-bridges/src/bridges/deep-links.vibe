@@ -1,4 +1,5 @@
 // spec/os/android/deepLinks.md, "Story: Open the link I followed exactly once, even across a cold start"; spec/os/android/deepLinks.md, "Story: Keep two links I followed apart, even when they are the same URL"
+import { ranSync } from "@elizaos/total"
 import type { PluginListenerHandle } from "@capacitor/core"
 import { Machine, machine, type DeepLinks, type LinkOutcome } from "../../gen/os__android__deepLinks.effect.vibe"
 import { MalformedReply, nativeCall, nativeReply, settled } from "./bridge.vibe"
@@ -109,7 +110,7 @@ effect function stop(session: Session) {
 }
 
 export function deepLinksClient(open: LinkOpener, plugin: DeepLinksNativePlugin = deepLinksPlugin()): DeepLinksClient {
-  const session: Session = { links: Effect.runSync(held()), urls: new Map(), plugin, open, handle: undefined }
+  const session: Session = { links: ranSync(held()), urls: new Map(), plugin, open, handle: undefined }
   return {
     start: () => settled(start(session)),
     ready: () => settled(ready(session)),

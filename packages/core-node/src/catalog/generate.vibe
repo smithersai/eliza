@@ -1,4 +1,5 @@
 // spec/core/catalog.md, "Story: Discover and register first-party capabilities"
+import { jsonText } from "@elizaos/total"
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import { Effect } from "effect"
 import { Foreign, thrown } from "@elizaos/core"
@@ -162,7 +163,7 @@ export effect function collectFirstPartyEntries() {
 }
 
 function asJson(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`
+  return `${jsonText(value, null, 2)}\n`
 }
 
 effect function render(entries: RegistryEntry[]) {

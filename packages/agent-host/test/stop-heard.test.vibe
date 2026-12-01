@@ -168,7 +168,7 @@ it.live('A spoken reply over 64 KiB is heard against its whole stored text, the 
   const chat = try open(agent)
   const runtime = agent.agent.runtime
   const heardPart = "Here is the long answer."
-  const whole = `${heardPart}${" More words.".repeat(6_000)}`
+  const whole = `${heardPart}${(try orDie(Effect.try(() => " More words.".repeat(6_000))))}`
   const seeded = try host("seed long reply", () => seedLongReply(runtime, chat.roomId, "Tell me everything.", whole))
   const heard = (body: object) => ask(agent, { method: "POST", path: `/api/conversations/${chat.id}/messages/${seeded.id}/heard`, body })
   const wholeHeard = try heard({ heardText: whole })

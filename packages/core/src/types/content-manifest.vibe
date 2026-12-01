@@ -199,7 +199,7 @@ export effect function validateCompactionContentManifest(value: unknown): Compac
     modifiedFiles,
     pendingProcesses,
   }
-  if (utf8ByteLength(JSON.stringify(manifest)) > COMPACTION_CONTENT_MANIFEST_MAX_BYTES) throw invalid("content manifest exceeds its serialized byte bound")
+  if (utf8ByteLength((try orDie(Effect.try(() => JSON.stringify(manifest))))) > COMPACTION_CONTENT_MANIFEST_MAX_BYTES) throw invalid("content manifest exceeds its serialized byte bound")
   return manifest
 }
 

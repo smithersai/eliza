@@ -113,9 +113,9 @@ effect function stageRuntime(consumer: string) {
   const elf = try files.readFile(path.join(payload, "node-x86_64.so"))
   const digest = sha256(elf)
   const built = path.join(payload, "node-x86_64")
-  try writeTree(built, { "libeliza_node.so": elf, "node-runtime.json": JSON.stringify({ schema: 1, abi: "x86_64", ...NODE, sha256: digest }) })
+  try writeTree(built, { "libeliza_node.so": elf, "node-runtime.json": (try orDie(Effect.try(() => JSON.stringify({ schema: 1, abi: "x86_64", ...NODE, sha256: digest })))) })
   try writeTree(payload, {
-    "node.lock.json": JSON.stringify({ ...NODE, sourceSha256: "e".repeat(64), buildCommit: "c".repeat(40), entries: [{ abi: "x86_64", sha256: digest, archiveSha256: "a".repeat(64), url: "https://example.invalid/node-x86_64.zip" }] }),
+    "node.lock.json": (try orDie(Effect.try(() => JSON.stringify({ ...NODE, sourceSha256: (try orDie(Effect.try(() => "e".repeat(64)))), buildCommit: (try orDie(Effect.try(() => "c".repeat(40)))), entries: [{ abi: "x86_64", sha256: digest, archiveSha256: (try orDie(Effect.try(() => "a".repeat(64)))), url: "https://example.invalid/node-x86_64.zip" }] })))),
   })
   const staged = try stageRuntimePayload({ abi: ["x86_64"], bundleDir: path.join(payload, "bundle"), lock: path.join(payload, "node.lock.json"), runtimes: [{ kind: "built", dir: built }], output: path.join(consumer, "runtime") })
   return staged.output
@@ -145,58 +145,63 @@ it.effect.skipIf(skipped !== null)(`Generate the fixture host, refuse a partial 
       buildAndroid({ root: consumer, project: "host", output: "artifacts", variants: [...FLAVORS], environment, verify, pin, lint: false, androidTest: false })
 
     const partial = (effect { try build(signing.partial, PASSES); return "built" } catch (error) => message(error))
-    assert.match(partial, /FIXTURE_STORE_PASSWORD/)
-    assert.match(partial, /FIXTURE_KEY_PASSWORD/)
-    assert.isFalse(try files.exists(path.join(host, "app", "build")), "a partial signing set is refused before Gradle runs")
+    try Effect.try(() => assert.match(partial, /FIXTURE_STORE_PASSWORD/))
+    try Effect.try(() => assert.match(partial, /FIXTURE_KEY_PASSWORD/))
+    const tried1 = try files.exists(path.join(host, "app", "build"))
+    try Effect.try(() => assert.isFalse(tried1, "a partial signing set is refused before Gradle runs"))
 
     try build(signing.all, PASSES)
     const first = try published(output)
-    assert.deepStrictEqual(Object.keys(first).filter((name) => name.includes("-release")).sort(), FLAVORS.map((flavor) => releaseName(flavor, true)).sort())
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(first).filter((name) => name.includes("-release")).sort(), FLAVORS.map((flavor) => releaseName(flavor, true)).sort()))
     const manifestText = try files.readFileString(path.join(output, "apk-manifest.json"))
     const rows: readonly ManifestRow[] = try Effect.try(() => JSON.parse(manifestText))
     for (const flavor of FLAVORS) {
       const apk = path.join(output, releaseName(flavor, true))
       const signerDigest = try readApkSignerDigest(apk, { apksigner: tools.apksigner })
-      assert.strictEqual(signerDigest, signer.certificateSha256)
-      assert.deepStrictEqual(rows.filter((row) => row.flavor === flavor), [{ flavor, name: releaseName(flavor, true), sha256: first[releaseName(flavor, true)], signer: signerDigest }])
+      try Effect.try(() => assert.strictEqual(signerDigest, signer.certificateSha256))
+      try Effect.try(() => assert.deepStrictEqual(rows.filter((row) => row.flavor === flavor), [{ flavor, name: releaseName(flavor, true), sha256: first[releaseName(flavor, true)], signer: signerDigest }]))
 
       const entries = try listAndroidArtifactEntries(apk)
-      assert.include(entries, "lib/x86_64/libeliza_node.so")
-      assert.deepStrictEqual(entries.filter((entry) => INFERENCE.test(entry)), [])
+      try Effect.try(() => assert.include(entries, "lib/x86_64/libeliza_node.so"))
+      try Effect.try(() => assert.deepStrictEqual(entries.filter((entry) => INFERENCE.test(entry)), []))
       for (const name of ["host.json", "character.json", "policy.json"]) {
-        assert.strictEqual((try archiveDigest(apk, `assets/agent/${name}`)).sha256, sha256(try files.readFile(path.join(consumer, "agent", name))))
+        const tried2 = try archiveDigest(apk, `assets/agent/${name}`)
+        const tried3 = try files.readFile(path.join(consumer, "agent", name))
+        try Effect.try(() => assert.strictEqual((tried2).sha256, sha256(tried3)))
       }
 
       const tree = try aaptManifestTree(apk, { aapt: tools.aapt })
       const facts = manifestFacts(tree)
-      assert.deepStrictEqual(facts.permissions.filter((permission) => !permission.startsWith(`${identity.appId}.`)).sort(), [...REQUESTED].sort())
-      assert.deepStrictEqual(facts.exported.map((component) => component.name), ["example.fixture.host.MainActivity"])
+      try Effect.try(() => assert.deepStrictEqual(facts.permissions.filter((permission) => !permission.startsWith(`${identity.appId}.`)).sort(), [...REQUESTED].sort()))
+      try Effect.try(() => assert.deepStrictEqual(facts.exported.map((component) => component.name), ["example.fixture.host.MainActivity"]))
       const services = (function walk(node: ReturnType<typeof parseXmlTree>): ReturnType<typeof parseXmlTree>[] {
         return node.children.flatMap((child) => [...(child.name === "service" ? [child] : []), ...walk(child)])
       })(parseXmlTree(tree))
       const agent = services.find((service) => service.attrs.name === "example.fixture.host.FixtureAgentService")
-      assert.strictEqual(agent?.attrs.foregroundServiceType, SPECIAL_USE, "the agent service declares the specialUse type")
+      try Effect.try(() => assert.strictEqual(agent?.attrs.foregroundServiceType, SPECIAL_USE, "the agent service declares the specialUse type"))
     }
 
     const gradleFile = path.join(host, "app", "build.gradle")
     const gradle = try files.readFileString(gradleFile)
     const stripped = gradle.replace("if (hostSigning) signingConfig signingConfigs.release", "")
-    assert.notStrictEqual(stripped, gradle, "the generated host signs the release through hostSigning")
+    try Effect.try(() => assert.notStrictEqual(stripped, gradle, "the generated host signs the release through hostSigning"))
     try files.writeFileString(gradleFile, stripped)
     const unsigned = (effect { try build(signing.all, PASSES); return "built" } catch (error) => message(error))
     try files.writeFileString(gradleFile, gradle)
-    assert.notStrictEqual(unsigned, "built", "every signing variable is set, so an unsigned release fails the build")
-    assert.deepStrictEqual(try published(output), first)
+    try Effect.try(() => assert.notStrictEqual(unsigned, "built", "every signing variable is set, so an unsigned release fails the build"))
+    const tried4 = try published(output)
+    try Effect.try(() => assert.deepStrictEqual(tried4, first))
 
     const unverified = (effect { try build(signing.none, FAILS); return "built" } catch (error) => message(error))
-    assert.notStrictEqual(unverified, "built", "a failed verification publishes nothing")
-    assert.deepStrictEqual(try published(output), first)
+    try Effect.try(() => assert.notStrictEqual(unverified, "built", "a failed verification publishes nothing"))
+    const tried5 = try published(output)
+    try Effect.try(() => assert.deepStrictEqual(tried5, first))
 
     try build(signing.none, PASSES)
     const second = try published(output)
-    assert.deepStrictEqual(Object.keys(second).filter((name) => name.includes("-release")).sort(), FLAVORS.map((flavor) => releaseName(flavor, false)).sort())
+    try Effect.try(() => assert.deepStrictEqual(Object.keys(second).filter((name) => name.includes("-release")).sort(), FLAVORS.map((flavor) => releaseName(flavor, false)).sort()))
     const unsignedText = try files.readFileString(path.join(output, "apk-manifest.json"))
     const unsignedRows: readonly ManifestRow[] = try Effect.try(() => JSON.parse(unsignedText))
-    assert.deepStrictEqual(unsignedRows, FLAVORS.map((flavor) => ({ flavor, name: releaseName(flavor, false), sha256: second[releaseName(flavor, false)], signer: null })), "an unsigned release build lists each flavor's unsigned release APK with no signer")
+    try Effect.try(() => assert.deepStrictEqual(unsignedRows, FLAVORS.map((flavor) => ({ flavor, name: releaseName(flavor, false), sha256: second[releaseName(flavor, false)], signer: null })), "an unsigned release build lists each flavor's unsigned release APK with no signer"))
   }
 }, 1_800_000)
